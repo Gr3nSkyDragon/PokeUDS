@@ -5,7 +5,7 @@ PokeUDS trades over the internet in two ways:
 | | what it is | state |
 |---|---|---|
 | **The GTS** | list a banked Pokemon against what you want; anyone can offer on it, at any time. Bank to bank, no console needed at either end. | working: a GTS trade run against the public relays (2026-11-14) |
-| **Online trades** (experimental) | two players trade live, each with their own 3DS beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games: in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); **never run on hardware** |
+| **Online trades** (experimental) | two players trade live, each with their own 3DS beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games: in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23). Gen 7 and the Virtual Console have not been run on hardware, and two real 3DSs have never traded |
 
 Both ride on [Nostr](https://github.com/nostr-protocol/nips) relays: public servers that keep and pass on signed
 JSON events. Nobody runs a PokeUDS server, there is no account, and no relay has to be trusted with anything but
@@ -254,6 +254,10 @@ each beside the demo radio's X, through a loopback relay, with PKHeX checking ea
 `OnlineEngine`s: Gen 1, Gen 2 with mail, the Time Capsule meeting Red, a decline, a block held until the partner's
 comes and a bad one refused, a partner gone in the trade menu; then Red and Blue over the simulated air and the relays,
 and two `pokeuds vc trade --online-code desk` processes beside the demo radio's Red and Blue.
+
+On hardware (2026-11-23): a Gen 6 trade worked between a retail 3DS on a board and a second PokeUDS beside the
+demo radio's X, over the default public relays (Testing with one console, below). Not yet on hardware: Gen 7, the
+Virtual Console, and a trade between two real 3DSs.
 
 ### Using it
 
