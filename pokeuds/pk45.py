@@ -83,6 +83,28 @@ def decrypt(raw: bytes) -> bytes:
     return bytes(out)
 
 
+def fix_checksum(data: bytes) -> bytes:
+    out = bytearray(data)
+    struct.pack_into("<H", out, 6, checksum(out))
+    return bytes(out)
+
+
+def encrypt(plain_record: bytes) -> bytes:
+    """A decrypted record (box or party) as a game sends it: checksum set, blocks shuffled, both parts XORed."""
+    out = bytearray(fix_checksum(plain_record))
+    pid, chk = struct.unpack_from("<I", out, 0)[0], struct.unpack_from("<H", out, 6)[0]
+    blocks = [bytes(out[8 + BLOCK_SIZE * i:8 + BLOCK_SIZE * (i + 1)]) for i in range(4)]
+    order = BLOCK_POSITION[((pid >> 13) & 31) % 24]
+    shuffled = [b""] * 4
+    for i in range(4):
+        shuffled[order[i]] = blocks[i]
+    out[8:STORED_SIZE] = b"".join(shuffled)
+    _crypt(out, 8, STORED_SIZE, chk)
+    if len(out) > STORED_SIZE:
+        _crypt(out, STORED_SIZE, len(out), pid)
+    return bytes(out)
+
+
 def plain(raw: bytes, gen: int) -> bytes:
     """The decrypted record, from either form; ValueError if it is neither."""
     if len(raw) not in sizes(gen):
@@ -102,6 +124,22 @@ def _text(raw: bytes, gen: int) -> str:
             break
         chars.append(_G4.get(code, "?") if gen == 4 else _G5.get(code, chr(code)))
     return "".join(chars)
+
+
+def encode_g4(text: str, chars: int) -> bytes:
+    """A name in Gen 4's characters: ``chars`` 16-bit codes, ended by 0xFFFF and padded with zeros. ValueError for a
+    character outside what this module knows (letters, digits, space, common punctuation) or a name too long."""
+    codes = {v: k for k, v in _G4.items()}
+    if len(text) >= chars:
+        raise ValueError(f"{text!r} is longer than {chars - 1} characters")
+    try:
+        out = [codes[c] for c in text]
+    except KeyError as exc:
+        raise ValueError(f"{text!r}: Gen 4 names here take letters, digits, spaces and common punctuation, "
+                         f"not {exc.args[0]!r}") from None
+    out.append(0xFFFF)
+    out += [0] * (chars - len(out))
+    return struct.pack(f"<{chars}H", *out)
 
 
 def summary(data: bytes, gen: int) -> Summary:

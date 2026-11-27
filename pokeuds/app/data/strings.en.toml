@@ -9,6 +9,7 @@
 ", OT " = ", OT "
 ".{value0} (Generation {value1})" = ".{value0} (Generation {value1})"
 ".{value0} (Sword/Shield)" = ".{value0} (Sword/Shield)"
+"0 to {value0}" = "0 to {value0}"
 "3DS connected" = "3DS connected"
 ": the queue holds {value0}" = ": the queue holds {value0}"
 "A .pcd or .wc4 (856 bytes, the Gen 4 card; a .wc4 may keep its Pokemon unencrypted), or a .myg (936 bytes: the gift file the DS beacons carry)." = "A .pcd or .wc4 (856 bytes, the Gen 4 card; a .wc4 may keep its Pokemon unencrypted), or a .myg (936 bytes: the gift file the DS beacons carry)."

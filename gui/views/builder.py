@@ -294,24 +294,33 @@ class BuilderPanel(View):
         shown = (1, 2, 3, 5) if gen <= 2 else range(6)
         names = {3: "Spc"} if gen <= 2 else {}
 
-        def box(label: str, value, on_blur, width: int = 76) -> ft.TextField:
+        best_iv, best_ev = builder.stat_limits(gen)
+
+        def box(label: str, value, on_blur, limit: int, width: int = 76) -> ft.TextField:
+            # Digits only, no more than the limit has (the value itself is held to the limit on blur, _set_iv/_set_ev).
             return ft.TextField(label=label, value="" if value is None else str(value), width=width, dense=True,
                                 disabled=busy, hint_text="any" if value is None else None, on_blur=on_blur,
-                                keyboard_type=ft.KeyboardType.NUMBER)
+                                keyboard_type=ft.KeyboardType.NUMBER, input_filter=ft.NumbersOnlyInputFilter(),
+                                max_length=len(str(limit)), counter=ft.Text("", size=0),
+                                tooltip=f"0 to {limit}")
 
+        # What the boxes change is drawn in place (_show_stats): redrawing the builder on every box's blur took the
+        # focus away from the box just tabbed or clicked into.
+        self.stats_shown = {"hp_dv": ft.Container(), "ev_total": ft.Container(), "hidden_power": ft.Container()}
         iv_row: list[ft.Control] = []
         if gen <= 2:
-            iv_row.append(t.label(f"HP {builder.gb_hp_dv(ivs)}", size=12))
-        iv_row += [box(names.get(i, STATS[i]), None if ivs[i] < 0 else ivs[i], lambda e, i=i: self._set_iv(i, e))
-                   for i in shown]
+            iv_row.append(self.stats_shown["hp_dv"])
+        iv_row += [box(names.get(i, STATS[i]), None if ivs[i] < 0 else ivs[i], lambda e, i=i: self._set_iv(i, e),
+                       best_iv) for i in shown]
         ev_shown = (0, 1, 2, 3, 5) if gen <= 2 else range(6)
-        ev_row: list[ft.Control] = [box(names.get(i, STATS[i]), evs[i], lambda e, i=i: self._set_ev(i, e),
+        ev_row: list[ft.Control] = [box(names.get(i, STATS[i]), evs[i], lambda e, i=i: self._set_ev(i, e), best_ev,
                                         92 if gen <= 2 else 76) for i in ev_shown]
         if gen >= 3:
-            ev_row.append(t.label(f"{sum(evs)} / 510", size=12, color=t.BAD if sum(evs) > 510 else t.MUTED))
+            ev_row.append(self.stats_shown["ev_total"])         # red over 510 (a paste can bring that)
+        self.clear_stats_button = t.secondary("Clear them", self._clear_stats, disabled=busy or not set_any)
         rows: list[ft.Control] = [
             ft.Row([toggle, t.secondary("Best DVs" if gb else "Best IVs", self._best_ivs, disabled=busy),
-                    t.secondary("Clear them", self._clear_stats, disabled=busy or not set_any)], spacing=12, wrap=True),
+                    self.clear_stats_button], spacing=12, wrap=True),
             t.label("DVs (0 to 15; empty: the encounter rolls it)" if gen <= 2
                     else "IVs (0 to 31; empty: the encounter rolls it)", size=12),
             ft.Row(iv_row, spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -320,15 +329,39 @@ class BuilderPanel(View):
             ft.Row(ev_row, spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ]
         if gen >= 2:
-            kind = builder.hidden_power(w.ivs, gen)
-            now = (f"Hidden Power: {HIDDEN_POWER[kind]}" if kind is not None
-                   else "Hidden Power: set the Attack and Defense DVs to see its type" if gen == 2
-                   else "Hidden Power: set every IV to see its type")
             rows.append(ft.Row([self._dd("Hidden Power type", ANY, [(ANY, "Keep the IVs" if gen >= 3 else "Keep the DVs")]
                                          + [(str(i), n) for i, n in enumerate(HIDDEN_POWER)], self._hidden_power,
                                          disabled=busy),
-                                t.label(now, size=12)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+                                self.stats_shown["hidden_power"]], spacing=12,
+                               vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        self._fill_stats(gen)
         return rows
+
+    def _fill_stats(self, gen: int, in_place: bool = False) -> None:
+        """The HP DV (Gen 1/2), the EV total and Hidden Power, from the wishes. ``in_place``: translated here, as the
+        builder's redraw (which translates everything it draws) does not run."""
+        tr = translate if in_place else (lambda control: control)
+        w = self.wish
+        ivs, evs = w.ivs or [-1] * 6, w.evs or [0] * 6
+        shown = self.stats_shown
+        shown["hp_dv"].content = tr(t.label(f"HP {builder.gb_hp_dv(ivs)}", size=12))
+        shown["ev_total"].content = tr(t.label(f"{sum(evs)} / {builder.EV_TOTAL}", size=12,
+                                               color=t.BAD if sum(evs) > builder.EV_TOTAL else t.MUTED))
+        kind = builder.hidden_power(w.ivs, gen) if gen >= 2 else None
+        now = (f"Hidden Power: {HIDDEN_POWER[kind]}" if kind is not None
+               else "Hidden Power: set the Attack and Defense DVs to see its type" if gen == 2
+               else "Hidden Power: set every IV to see its type")
+        shown["hidden_power"].content = tr(t.label(now, size=12))
+
+    def _show_stats(self) -> None:
+        """A box's value changed: what shows it, without redrawing the builder (and the boxes with it)."""
+        self._fill_stats(builder.generation(self.wish.game), in_place=True)
+        self.clear_stats_button.disabled = self.building or (self.wish.ivs is None and self.wish.evs is None)
+        for control in (*self.stats_shown.values(), self.clear_stats_button):
+            try:
+                control.update()
+            except RuntimeError:                 # not on the page (the section is closed, or another game's)
+                pass
 
     def _toggle_stats(self, e) -> None:
         self.stats_open = not self.stats_open
@@ -337,26 +370,53 @@ class BuilderPanel(View):
     @staticmethod
     def _number(e) -> int | None:
         text = (e.control.value or "").strip()
-        return int(text) if text.lstrip("-").isdigit() else None
+        return int(text) if text.isdigit() else None
+
+    @staticmethod
+    def _show_held(e, value: int | None) -> None:
+        """The box shows the value kept, when it was held to a limit."""
+        shown = "" if value is None else str(value)
+        if (e.control.value or "").strip() != shown:
+            e.control.value = shown
+            try:
+                e.control.update()
+            except RuntimeError:
+                pass
 
     def _set_iv(self, index: int, e) -> None:
         gen = builder.generation(self.wish.game)
         ivs = list(self.wish.ivs or [-1] * 6)
         value = self._number(e)
+        if value is not None:
+            value = min(value, builder.stat_limits(gen)[0])
+            self._show_held(e, value)
         ivs[index] = -1 if value is None else value
         if gen <= 2 and index == 3:
             ivs[4] = ivs[3]                          # Special is one DV
-        self.wish.ivs = ivs if any(v >= 0 for v in ivs) else None
-        self._changed()
+        new = ivs if any(v >= 0 for v in ivs) else None
+        if new == self.wish.ivs:
+            return                                   # left as it was (tabbing through)
+        self.wish.ivs = new
+        self._changed(self._show_stats)
 
     def _set_ev(self, index: int, e) -> None:
         gen = builder.generation(self.wish.game)
         evs = list(self.wish.evs or [0] * 6)
-        evs[index] = self._number(e) or 0
+        value = self._number(e)
+        if value is not None:
+            # At most the stat's limit and, from Gen 3 on, what the other five leave of the 510 in all.
+            value = min(value, builder.stat_limits(gen)[1])
+            if gen >= 3:
+                value = min(value, max(0, builder.EV_TOTAL - (sum(evs) - evs[index])))
+            self._show_held(e, value)
+        evs[index] = value or 0
         if gen <= 2 and index == 3:
             evs[4] = evs[3]
-        self.wish.evs = evs if any(evs) else None
-        self._changed()
+        new = evs if any(evs) else None
+        if new == self.wish.evs:
+            return
+        self.wish.evs = new
+        self._changed(self._show_stats)
 
     def _best_ivs(self, e) -> None:
         best, _ = builder.stat_limits(builder.generation(self.wish.game))

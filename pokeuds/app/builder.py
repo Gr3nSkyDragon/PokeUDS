@@ -102,6 +102,9 @@ class Trainer:
 # stat, Special again in SpA and SpD. An IV of -1 is left to the encounter.
 
 
+EV_TOTAL = 510                  # from Gen 3 on, a Pokemon's EVs together
+
+
 def stat_limits(gen: int) -> tuple[int, int]:
     """The highest IV (or DV) and EV (or stat experience) of a generation."""
     return (15, 65535) if gen <= 2 else (31, 252)
@@ -230,7 +233,7 @@ class Wish:
         if self.evs is not None:
             if len(self.evs) != 6 or any(not 0 <= v <= best_ev for v in self.evs):
                 out.append(f"{'stat experience' if gen <= 2 else 'an EV'} is 0 to {best_ev}")
-            elif gen >= 3 and sum(self.evs) > 510:
+            elif gen >= 3 and sum(self.evs) > EV_TOTAL:
                 out.append("EVs total at most 510")
             elif gen <= 2 and any(self.evs) and not all(self.evs[:4] + self.evs[5:]):
                 out.append("in Gen 1 and 2 every battle gives stat experience to all five stats: give each at least 1, "
