@@ -14,12 +14,14 @@ from .. import species as species_names
 GAMES = {
     "rby": ("Red / Blue / Yellow", 1, 151),
     "gsc": ("Gold / Silver / Crystal", 2, 251),
+    "dppt_hgss": ("DPPt / HGSS", 4, 493),          # the PKHeX helper's games for all of Gen 4, and of Gen 5
+    "bw_b2w2": ("BW / B2W2", 5, 649),
     "xy": ("X / Y", 6, 721),
     "oras": ("Omega Ruby / Alpha Sapphire", 6, 721),
     "sm": ("Sun / Moon", 7, 802),
     "usum": ("Ultra Sun / Ultra Moon", 7, 807),
 }
-NAME_LIMITS = {1: (10, 7), 2: (10, 7), 6: (12, 12), 7: (12, 12), 8: (12, 12)}      # (nickname, OT) characters
+NAME_LIMITS = {1: (10, 7), 2: (10, 7), 4: (10, 7), 5: (10, 7), 6: (12, 12), 7: (12, 12), 8: (12, 12)}      # (nickname, OT) characters
 # The game language a built Pokemon comes from: PokeUDS's key -> (name, PKHeX's LanguageID). It sets the species name
 # a Pokemon without a nickname gets, and for Gen 1/2 the record itself (Japanese names are 6 bytes; pokeuds.vc.gbtext).
 LANGUAGES = {"en": ("English", 2), "jp": ("Japanese", 1), "fr": ("French", 3), "it": ("Italian", 4),

@@ -34,8 +34,9 @@ class TradeView(View):
         super().__init__(app)
         key = app.settings.last_game if app.settings.last_game in catalog.BY_KEY else "rby"
         self.entry = catalog.BY_KEY[key]
-        self.role = "join"
+        self.role = "join" if self.entry.can_join else "host"
         self.host_title = ""
+        self.ds_join_dismissed = False       # the DS games' "Joins is disabled" notice, closed for this run
         self.queue: list[catalog.Offer] = []        # the trade queue: offered in order, one per trade
         self.show_log = False
         self.building = False                # the "Build one" panel is open
@@ -189,7 +190,7 @@ class TradeView(View):
         self.entry = catalog.BY_KEY[key]
         self.tool = ""
         self.app.settings.last_game = key
-        self.role = "join"
+        self.role = "join" if self.entry.can_join else "host"     # a DS game: PokeUDS can only host
         self.host_title = ""
         self.note = ""
         self.builder.set_game(key)
@@ -330,7 +331,8 @@ class TradeView(View):
             rows.append(ft.Container(
                 ft.Row([ft.Text(entry.name, size=14, color=t.TEXT, weight=ft.FontWeight.W_600 if chosen else None,
                                 expand=True),
-                        t.pill("alpha", t.MUTED) if not entry.complete else ft.Container()], spacing=6),
+                        t.pill("planned" if entry.key in catalog.DS_KEYS else "alpha", t.MUTED)
+                        if not entry.complete else ft.Container()], spacing=6),
                 bgcolor=t.ACCENT_SOFT if chosen else None, border_radius=10, padding=ft.Padding(12, 10, 12, 10),
                 on_click=lambda e, k=entry.key: self.pick_game(k), ink=True,
                 disabled=self.app.busy() and not chosen))
@@ -423,11 +425,14 @@ class TradeView(View):
         # the PSS (Gen 6) and for the VC that is also who hosts the trade network; in the Festival Plaza (Gen 7) the
         # invited player hosts it, so Joins runs PokeUDS hosting there and Hosts runs it joining (docs/gui.md, docs/gen7.md).
         # Literal texts, so scripts/extract_strings.py lists them for language packs.
-        segments = [ft.Segment("join", label=ft.Text("Joins")), ft.Segment("host", label=ft.Text("Hosts"))]
+        # A DS game grays Joins out (catalog.DS_NO_JOIN says why, below the buttons).
+        segments = [ft.Segment("join", label=ft.Text("Joins"), disabled=not entry.can_join,
+                               tooltip=None if entry.can_join else catalog.DS_NO_JOIN),
+                    ft.Segment("host", label=ft.Text("Hosts"))]
         role = ft.SegmentedButton(
             segments=segments,
             selected=[self.role], on_change=self._role_changed, disabled=busy)
-        how = entry.join_steps if self.role == "join" else entry.host_steps
+        how = entry.join_steps if self.role == "join" and entry.can_join else entry.host_steps
         controls: list[ft.Control] = [
             ft.Row([t.title(entry.name), t.label(f"with {entry.console}")], spacing=12,
                    vertical_alignment=ft.CrossAxisAlignment.END),
@@ -443,7 +448,20 @@ class TradeView(View):
                             options=[ft.DropdownOption(key=k, text=catalog.host_title_label(k))
                                      for k in entry.host_titles],
                             on_select=self._host_title_changed, disabled=busy)], spacing=12))
-        if not entry.complete:
+        if not entry.can_join:
+            # Also the grayed-out Joins's tooltip; dismissed here, it stays away until PokeUDS is started again.
+            if not self.ds_join_dismissed:
+                controls.append(ft.Container(ft.Row([
+                    ft.Icon(ft.Icons.INFO_OUTLINE, color=t.INFO, size=18),
+                    ft.Text(catalog.DS_NO_JOIN, color=t.TEXT, size=13, expand=True),
+                    ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
+                    spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
+            controls.append(t.notice(
+                f"{entry.name} is not in PokeUDS yet. The board can already host a DS trade for melonDS "
+                "(esp32-uds-bridge's NiFi host mode; a Gen 4 trade has gone through with a retail DS); PokeUDS's own "
+                "side of the Union Room trade comes later." + (" Gen 5 has not been tried at all." if entry.key ==
+                                                               "bw_b2w2" else ""), t.INFO))
+        elif not entry.complete:
             controls.append(t.notice(f"{entry.name} is session-only for now: PokeUDS joins or hosts and records what the "
                                      "3DS sends, but cannot offer its Pokemon until the trade messages are mapped from "
                                      "captures.", t.INFO))
@@ -599,6 +617,10 @@ class TradeView(View):
         self.app.start("probe", ["probe", "--radio", self.app.settings.radio_spec()], timeout=PROBE_TIMEOUT,
                        timeout_note=f"The radio gave no answer in {PROBE_TIMEOUT:g} s; Check stopped. Unplug the board, "
                                     "plug it back in and check it on the Board page.")
+
+    def _dismiss_ds_join(self, e=None) -> None:
+        self.ds_join_dismissed = True
+        self.refresh()
 
     def _role_changed(self, e) -> None:
         self.role = next(iter(e.control.selected), "join")

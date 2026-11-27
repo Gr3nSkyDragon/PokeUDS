@@ -5,7 +5,8 @@ folder); what the app knows about it is a ``.json`` of the same name in the hidd
 bank shows only Pokemon:
 
     Gen 6/20261104-153012_025_Sparky_1a2b3c4d.pk6    the record, as PKHeX writes it (decrypted, stored): Gen 1 .pk1,
-                                                     Gen 2 .pk2, Gen 6 .pk6, Gen 7 .pk7, Gen 8 .pk8 (a Sword/Shield
+                                                     Gen 2 .pk2, Gen 4 .pk4, Gen 5 .pk5, Gen 6 .pk6, Gen 7 .pk7,
+                                                     Gen 8 .pk8 (a Sword/Shield
                                                      copy the Escape Rope made)
     Gen 2/20261104-153012_155_Cynda_1a2b3c4d.mail    a Gen 2 Pokemon's mail, when it holds one (beside its .pk2,
                                                      where the trade reads it)
@@ -35,11 +36,11 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import gbpk, pk8, pkx, species
+from .. import gbpk, pk45, pk8, pkx, species
 from .settings import data_dir, system_data_dir
 
-EXTENSIONS = (".pk1", ".pk2", ".pk6", ".pk7", ".pk8")
-IMPORTABLE = EXTENSIONS + (".ek6", ".ek7", ".ek8")
+EXTENSIONS = (".pk1", ".pk2", ".pk4", ".pk5", ".pk6", ".pk7", ".pk8")
+IMPORTABLE = EXTENSIONS + (".ek4", ".ek5", ".ek6", ".ek7", ".ek8")
 SOURCES = {"received": "Received", "imported": "Imported", "built": "Built", "converted": "Converted",
            "gift": "Mystery Gift", "migrated": "Migrated", "gts": "GTS"}
 _UNSAFE = re.compile(r"[^\w\-]+", re.UNICODE)
@@ -51,7 +52,7 @@ INFO = ".info"              # inside a bank: the records' .json and received.jso
 SEEN = "received.json"
 # Each format in its own folder, named as the Bank page's filters name the generations. One folder per format, not
 # per filter: the Game Boy filter holds two formats, and a .mail goes with a .pk2 only.
-FOLDERS = {"pk1": "Gen 1", "pk2": "Gen 2", "pk6": "Gen 6", "pk7": "Gen 7", "pk8": "Gen 8"}
+FOLDERS = {"pk1": "Gen 1", "pk2": "Gen 2", "pk4": "Gen 4", "pk5": "Gen 5", "pk6": "Gen 6", "pk7": "Gen 7", "pk8": "Gen 8"}
 _portable: dict[Path, Path | None] = {}
 _tidied: set[Path] = set()
 
@@ -130,7 +131,7 @@ def portable_folder(app_folder: Path) -> Path | None:
 class Entry:
     id: str
     path: Path
-    extension: str           # "pk1", "pk2", "pk6", "pk7", "pk8"
+    extension: str           # "pk1", "pk2", "pk4", "pk5", "pk6", "pk7", "pk8"
     generation: int
     dex: int
     species: str
@@ -148,7 +149,7 @@ class Entry:
     report: str = ""
     has_mail: bool = False
     meta: dict = field(default_factory=dict, compare=False, repr=False)
-    form: int = 0            # Gen 6-8: the form (Alolan, Unown's letter...), for its sprite
+    form: int = 0            # Gen 4-8: the form (Alolan, Unown's letter...), for its sprite
 
     @property
     def when(self) -> str:
@@ -171,7 +172,7 @@ class Entry:
 
 @dataclass
 class Parsed:
-    content: bytes           # what the bank writes: a .pk1/.pk2 as is, a Gen 6-8 record decrypted and stored
+    content: bytes           # what the bank writes: a .pk1/.pk2 as is, a Gen 4-8 record decrypted and stored
     extension: str
     generation: int
     dex: int
@@ -186,7 +187,7 @@ class Parsed:
 
 
 def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Parsed:
-    """Read a .pk1/.pk2/.pk6/.pk7/.pk8/.ek6/.ek7/.ek8, or raise ValueError saying why it is not one. ``language`` is a Game
+    """Read a .pk1/.pk2/.pk4/.pk5/.pk6/.pk7/.pk8 (or an .ek4-.ek8), or raise ValueError saying why it is not one. ``language`` is a Game
     Boy record's game language, which tells a Korean one (the size tells a Japanese one)."""
     path = Path(path)
     raw = Path(path).expanduser().read_bytes() if raw is None else raw
@@ -200,6 +201,18 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
         shiny = record.generation == 2 and _gen2_shiny(record.data[21:23])   # Gen 1 has no shininess
         return Parsed(raw, ext[1:], record.generation, record.dex, record.nickname_text(), record.level,
                       shiny, record.ot_text(), record.ot_id, record.held_item, family=record.family)
+    if ext in (".pk4", ".pk5", ".ek4", ".ek5"):
+        gen = pk45.generation_of(ext)
+        try:
+            plain = pk45.plain(raw, gen)
+        except ValueError as exc:
+            raise ValueError(f"{path.name}: {exc}") from None
+        s = pk45.summary(plain, gen)
+        if not 0 < s.species <= pk45.MAX_SPECIES[gen]:
+            raise ValueError(f"{path.name}: species {s.species} does not exist in Generation {gen}")
+        level = s.level or species.level_for_exp(s.species, s.exp)
+        return Parsed(plain[:pk45.STORED_SIZE], f"pk{gen}", gen, s.species, s.nickname, level, s.shiny, s.ot_name,
+                      s.tid, s.held_item, form=s.form)
     if ext in (".pk6", ".pk7", ".ek6", ".ek7"):
         if len(raw) not in pkx.SIZES:
             raise ValueError(f"{path.name}: {len(raw)} bytes is not a Generation 6/7 record (232 or 260)")
@@ -611,6 +624,8 @@ def pkhex_game(entry: Entry) -> str:
         return "rby" if entry.extension == "pk1" else "gsc"
     if entry.extension == "pk8":
         return "swsh"
+    if entry.extension in ("pk4", "pk5"):         # the helper's games for every Gen 4 or Gen 5 game at once
+        return "dppt_hgss" if entry.extension == "pk4" else "bw_b2w2"
     version = pkx.summary(entry.data()).version
     if entry.extension == "pk6":
         return "oras" if version in (26, 27) else "xy"

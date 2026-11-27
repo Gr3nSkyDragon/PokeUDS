@@ -37,9 +37,22 @@ class Entry:
     host_titles: tuple[str, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
     max_queue: int = 6           # the most one session trades: a Game Boy party; a 3DS game's boxes and party
+    can_join: bool = True        # PokeUDS can join the console's session (not a DS's: see DS_NO_JOIN)
 
 
-ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, then the Virtual Console
+# Why the Trade page grays out Joins for the DS games. In DS multiplayer the host polls its clients (a CMD) and each
+# client's answer has to start a SIFS, about 11 microseconds, after the poll ends: the DS's Wi-Fi hardware sends it on
+# its own. The board hears a poll only once it is over and handed to its software, far later than that, so a DS host
+# would count PokeUDS missing on every poll. Hosting works: the DS answers in time, and the board sends the host's
+# acknowledgement itself (esp32-uds-bridge's NiFi host mode).
+DS_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how a real DS communicates, an ESP32 "
+              "can't communicate fast enough to join a real DS, but it can approximate the connection well enough to "
+              "complete a trade if the DS requests from PokeUDS.")
+DS_KEYS = ("dppt_hgss", "bw_b2w2")
+
+
+ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, the Virtual Console, then the DS
+
     Entry("xy", "X / Y", "Generation 6", "Pokemon X or Y", ("pk6",),
           "On the 3DS, open the PSS with local wireless on. PokeUDS trainer appears there: tap it and ask for a trade. PokeUDS answers and joins.",
           "On the 3DS, open the PSS with local wireless on. PokeUDS asks the first trainer it hears for a trade: accept it on the 3DS.",
@@ -64,6 +77,16 @@ ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, then the 
           "On the 3DS, choose Host in the VC link menu, then go to the Pokemon Center's Trade Center (or the Time Capsule for a .pk1) and sit at the table. PokeUDS joins.",
           'On the 3DS, choose Join in the VC link menu once PokeUDS is waiting, then go to the Trade Center (or the Time Capsule for a .pk1) and sit at the table.',
           True, _host_titles(2)),
+    Entry("dppt_hgss", "DPPt / HGSS", "Nintendo DS", "a Gen 4 DS game (Diamond, Pearl, Platinum, HeartGold or SoulSilver)",
+          ("pk4",), DS_NO_JOIN,
+          "On the DS, go to the Union Room (a Pokemon Center's upstairs counter). PokeUDS's trainer appears there: "
+          "talk to it and choose Trade.",
+          False, can_join=False),
+    Entry("bw_b2w2", "BW / B2W2", "Nintendo DS", "a Gen 5 DS game (Black, White, Black 2 or White 2)",
+          ("pk5",), DS_NO_JOIN,
+          "On the DS, go to the Union Room (a Pokemon Center's link counter). PokeUDS's trainer appears there: "
+          "talk to it and choose Trade.",
+          False, can_join=False),
 )
 BY_KEY = {e.key: e for e in ENTRIES}
 
@@ -95,6 +118,21 @@ def describe_offer(entry: Entry, path: str) -> Offer:
 def _describe_offer(entry: Entry, path: str) -> Offer:
     suffix = Path(path).suffix.lower().lstrip(".")
     try:
+        if entry.key in DS_KEYS:
+            from .. import species as names
+            from .bank import parse
+
+            generation = 4 if entry.key == "dppt_hgss" else 5
+            if suffix not in entry.extensions:
+                return Offer(path, Path(path).name, generation=generation,
+                             problem=f"{entry.name} takes a .{entry.extensions[0]}, not a .{suffix or 'file without a suffix'}")
+            try:
+                record = parse(path)
+            except ValueError as exc:            # its message names the file already
+                return Offer(path, "", problem=str(exc), generation=generation)
+            name = names.name(record.dex)
+            nick = f" '{record.nickname}'" if record.nickname.upper() != name.upper() else ""
+            return Offer(path, f"{name}{nick}, OT {record.ot}, ID {record.tid:05d}", generation=generation)
         if entry.key in ("rby", "gsc"):
             from .. import gbpk
 
@@ -128,6 +166,8 @@ def trade_mode(entry: Entry, offer: Offer) -> str:
         return "Gen 1 trade" if offer.generation == 1 else "Time Capsule: PokeUDS plays a Gen 2 game"
     if entry.key == "gsc":
         return "Gen 2 Trade Center, with mail" if offer.generation == 2 else "Time Capsule: PokeUDS plays a Gen 1 game"
+    if entry.key in DS_KEYS:
+        return "Union Room trade: PokeUDS hosts and the DS joins"
     if entry.group == "Generation 6":
         return "PSS trade: PokeUDS offers right away and confirms as soon as the console does"
     if entry.complete:
@@ -136,7 +176,7 @@ def trade_mode(entry: Entry, offer: Offer) -> str:
 
 
 def profile_gaps(entry: Entry) -> list[str]:
-    if entry.complete:
+    if entry.complete or entry.key in DS_KEYS:   # the DS games have no profile: their trade is not in PokeUDS yet
         return []
     from ..games import profile
 
@@ -195,6 +235,12 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
     """Everything that stops a run from starting, in the words the app shows. ``offer``: one, or the queue; none is
     needed ``online``, where the partner's Pokemon is offered and PKHeX checks it, or in a Touch Trade (``touch``)."""
     problems = []
+    if entry.key in DS_KEYS:
+        # The board can host a DS trade (esp32-uds-bridge's NiFi host mode, with melonDS), but PokeUDS has no DS
+        # trade of its own yet; the console keys are a 3DS's and do not matter here.
+        problems.append(f"PokeUDS cannot trade in {entry.name} yet: the DS Union Room trade is not implemented")
+        queue = [] if offer is None else [offer] if isinstance(offer, Offer) else list(offer)
+        return problems + [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
     if not settings.radio_spec().startswith("demo") and (keys := settings.keys_problem()):
         problems.append(f"Console keys: {keys} (Settings)")
     if online or touch:

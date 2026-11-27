@@ -22,7 +22,7 @@ from .common import View, awaiting, open_folder
 from .sprite import sprite
 
 # "8": the Sword/Shield .pk8 copies the Escape Rope made.
-FILTERS = (("all", "All"), ("gb", "Game Boy"), ("6", "Gen 6"), ("7", "Gen 7"), ("8", "Gen 8"), ("illegal", "Not legal"))
+FILTERS = (("all", "All"), ("gb", "Game Boy"), ("ds", "DS"), ("6", "Gen 6"), ("7", "Gen 7"), ("8", "Gen 8"), ("illegal", "Not legal"))
 # Apart from the others, at the row's far end: everything Sword/Shield can take, each with its .pk8 copy to make.
 ESCAPE_ROPE = (("swsh", "Escape Rope"),)
 SOURCE_COLORS = {"received": t.GOOD, "imported": t.MUTED, "built": t.INFO, "converted": t.WARN, "gift": t.ACCENT,
@@ -108,7 +108,7 @@ class BankView(View):
 
         if not entries:
             listing = t.card(t.label("The bank is empty. Pokemon the 3DS sends land here after each trade; "
-                                     "Import adds .pk1, .pk2, .pk6, .pk7, .pk8 (or .ek6/.ek7/.ek8) files you have."))
+                                     "Import adds .pk1, .pk2, .pk4, .pk5, .pk6, .pk7, .pk8 (or .ek4 to .ek8) files you have."))
         elif not shown:
             listing = t.card(t.label("Nothing in the bank can go to Sword or Shield." if self.filter == "swsh" else
                                      "Nothing here matches."))
@@ -124,6 +124,7 @@ class BankView(View):
         if self.app.bank_for:
             return self.app.bank_for in bank.games_for(e) or self.app.bank_for in bank.migrates_to(e)
         return (self.filter == "all" or (self.filter == "gb" and e.generation <= 2)
+                or (self.filter == "ds" and e.generation in (4, 5))
                 or (self.filter == "illegal" and e.legal is False) or self.filter == str(e.generation)
                 or (self.filter == "swsh" and bank.reaches_swsh(e)))
 

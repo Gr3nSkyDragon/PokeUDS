@@ -252,7 +252,9 @@ class BuilderPanel(View):
             wishes.append(self._dd("Nature", ANY if w.nature is None else str(w.nature),
                                    [(ANY, "Any")] + [(str(v), n) for v, n in sorted(lists["natures"], key=lambda x: x[1])],
                                    self._nature, disabled=busy))
-            wishes.append(self._dd("Ability", w.ability or ANY, [(k or ANY, v) for k, v in ABILITIES.items()],
+            # Hidden abilities came with Gen 5.
+            wishes.append(self._dd("Ability", w.ability or ANY, [(k or ANY, v) for k, v in ABILITIES.items()
+                                                                 if gen >= 5 or k != "hidden"],
                                    self._ability, disabled=busy))
         rows.append(ft.Row(wishes, wrap=True, spacing=12, vertical_alignment=MIDDLE))
         carried: list[ft.Control] = []
