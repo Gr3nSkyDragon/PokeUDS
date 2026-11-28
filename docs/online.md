@@ -5,7 +5,7 @@ PokeUDS trades over the internet in two ways:
 | | what it is | state |
 |---|---|---|
 | **The GTS** | list a banked Pokemon against what you want; anyone can offer on it, at any time. Bank to bank, no console needed at either end. | working: a GTS trade run against the public relays (2026-11-14) |
-| **Online trades** (experimental) | two players trade live, each with their own 3DS beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games: in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23). Gen 7 and the Virtual Console have not been run on hardware, and two real 3DSs have never traded |
+| **Online trades** (experimental) | two players trade live, each with their own 3DS beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games: in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23), and the Virtual Console's Gen 1 and Gen 2 trades the same way (2026-11-28); the Time Capsule is not confirmed. Gen 7 has not been run on hardware, and two real 3DSs have never traded |
 
 Both ride on [Nostr](https://github.com/nostr-protocol/nips) relays: public servers that keep and pass on signed
 JSON events. Nobody runs a PokeUDS server, there is no account, and no relay has to be trusted with anything but
@@ -230,7 +230,9 @@ Where this comes from:
   client for the GB-Link adapter, read for the same design. [Celio-Link](https://github.com/Celio-Link) trades
   Generation 3 only for now, so nothing of it applies yet.
 
-Measured on hardware: nothing. The engine relies on the 3DS sending each block in one burst (measured for local
+On hardware (2026-11-28): Gen 1 and Gen 2 Trade Center trades worked between a retail 3DS and the demo console's
+PokeUDS over the public relays; the Time Capsule (a Gen 2 game with Red, Blue or Yellow) is not confirmed. Nothing
+is measured yet: the engine relies on the 3DS sending each block in one burst (measured for local
 trades, mgba_LDN `wiki/vc_link.md`) and on its waiting, with no timer, for the partner's block and choice: how long it
 waits decides how far apart in time the two players may sit down at the table. If it gives up, the fallback is a
 gate before the round opening, or Lorenzooone's stand-in round.
@@ -255,9 +257,10 @@ each beside the demo radio's X, through a loopback relay, with PKHeX checking ea
 comes and a bad one refused, a partner gone in the trade menu; then Red and Blue over the simulated air and the relays,
 and two `pokeuds vc trade --online-code desk` processes beside the demo radio's Red and Blue.
 
-On hardware (2026-11-23): a Gen 6 trade worked between a retail 3DS on a board and a second PokeUDS beside the
-demo radio's X, over the default public relays (Testing with one console, below). Not yet on hardware: Gen 7, the
-Virtual Console, and a trade between two real 3DSs.
+On hardware, each between a retail 3DS on a board and a second PokeUDS beside a demo console, over the default
+public relays (Testing with one console, below): a Gen 6 trade with the demo X (2026-11-23), and the Virtual
+Console's Gen 1 and Gen 2 Trade Center trades (2026-11-28). Not yet confirmed on hardware: the Time Capsule, Gen 7,
+and a trade between two real 3DSs.
 
 ### Using it
 
@@ -296,7 +299,8 @@ table or on the trade screen.
 **Not yet done:**
 
 * VC trades across language families, and battles.
-* Anything on hardware. Unmeasured until then:
+* On hardware: Gen 7, the VC Time Capsule, and two real 3DSs (one 3DS with a demo partner has traded Gen 6 and
+  VC Gen 1 and Gen 2). Unmeasured until then:
   * how long each game waits at the offer and at "Trade?" while the partner decides;
   * whether a Sun/Moon offers before PokeUDS's screen shows a Pokemon (online, PokeUDS has none to show until the
     partner's has come; the engine standing in for a console waits up to `SCREEN_WAIT`, 20 s, then offers);

@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from pokeuds import gbpk
+from pokeuds import gbpk, status
 from pokeuds.radio.demo import sample_mon
 from pokeuds.vc import link, online
 from pokeuds.vc.model import Driver, Model3DS
@@ -24,6 +24,7 @@ class Pair:
         def __init__(self, pair, index):
             self.pair, self.index = pair, index
             self.box, self.round, self.mode, self.refused, self.left = {}, 0, None, [], ""
+            self.shown = []                  # what the app was told the partner's console offers
 
         @property
         def other(self):
@@ -46,6 +47,9 @@ class Pair:
 
         def gone(self):
             return self.left
+
+        def offered(self, what):
+            self.shown.append(what)
 
 
 class Desk:
@@ -93,6 +97,8 @@ def test_two_gen1_consoles_trade_through_their_engines():
     assert a.model.received == [b_mon] and b.model.received == [a_mon]
     assert [t.sent for t in a.engine.trades] == [a_mon] and [t.received for t in a.engine.trades] == [b_mon]
     assert pair.sides[0].mode is link.GEN1 and online.room_name(link.GEN1, "intl") == "gb1"
+    # The app is told what the partner's console offers (the Trade page's "Their 3DS offers"), then that it is gone.
+    assert pair.sides[0].shown == [b_mon.describe(), ""] and pair.sides[1].shown == [a_mon.describe(), ""]
     # Each console saw the other's real party, its trainer name included.
     assert gbpk.decode_name(a.model.partner_parties[0].trainer_name) == "MISTY"
     assert a.model.partner_parties[1].mons[-1] == a_mon      # the second round: Misty's party holds Sparky now
@@ -253,7 +259,7 @@ def test_two_command_line_runs_trade_vc_online_through_a_relay(tmp_path):
 
     root = Path(__file__).resolve().parents[1]
     url, stop = serve(Store())
-    env = dict(os.environ, POKEUDS_RELAYS=url, POKEUDS_DATA=str(tmp_path / "data"))
+    env = dict(os.environ, POKEUDS_RELAYS=url, POKEUDS_DATA=str(tmp_path / "data"), POKEUDS_STATUS="1")
     runs = [subprocess.Popen([sys.executable, "-m", "pokeuds", "vc", "trade", "--radio", f"demo:{title}",
                               "--online-code", "desk", "--output", str(tmp_path / title), "--run-seconds", "60"],
                              cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -264,6 +270,9 @@ def test_two_command_line_runs_trade_vc_online_through_a_relay(tmp_path):
         for text in outputs:
             assert "[online] looking for a partner: gb1, code desk" in text and "[done] trade 1 complete" in text
             assert "0 file(s) written" in text
+            # The app's session panel is told what the partner's console offers, as for Gen 6/7.
+            events = [e for e in map(status.parse, text.splitlines()) if e and e["event"] == "online"]
+            assert any(e.get("offer") for e in events), events
     finally:
         for run in runs:
             if run.poll() is None:

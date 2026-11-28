@@ -29,7 +29,7 @@ import os
 from collections import deque
 from typing import Callable, Protocol
 
-from .. import gbpk
+from .. import gbpk, status
 from . import link
 from .link import (ACCEPT, CANCEL, CELEBI, DECLINE, GEN1, GEN2, LAYOUTS, MAIL_ITEMS, MEW, NO_DATA, PREAMBLE,
                    TIME_CAPSULE, Decision, LinkMode, Party, State, Trade, is_sync, parse_mail, parse_party, rn_block)
@@ -61,6 +61,9 @@ class Remote(Protocol):
 
     def gone(self) -> str:
         """Why the partner is no longer there, or ""."""
+
+    # Optional: ``offered(what)``, what the partner's console offers now ("" once it no longer does), for the app's
+    # session panel (``PartnerRemote``). A remote without it is told nothing.
 
 
 def room_name(mode: LinkMode, family: str) -> str:
@@ -148,6 +151,7 @@ class OnlineEngine:
         self._step = 0                         # choices made in this round of trades: the two sides count alike
         self._told: tuple[str, int] | None = None
         self._console_pick = self._remote_pick = 0
+        self._shown = ""                       # what the remote was last told the partner offers
 
     # Public ---------------------------------------------------------------------------------
 
@@ -163,6 +167,14 @@ class OnlineEngine:
     def _note(self, text: str) -> None:
         self.log.append(text)
         log.info(text)
+
+    def _show_offer(self, mon: gbpk.Record | None) -> None:
+        """Tell the remote what the partner's console offers now (None: nothing), for the app, when it can be told."""
+        what = mon.describe() if mon else ""
+        show = getattr(self.remote, "offered", None)
+        if show is not None and what != self._shown:
+            self._shown = what
+            show(what)
 
     def _hold(self, why: str) -> None:
         if why != self.waiting:
@@ -393,7 +405,9 @@ class OnlineEngine:
                 self._decision = Decision.CONFIRM
                 mon = self._mon(self.remote_party, partner)
                 self._note(f"partner offers slot {partner}: {mon.describe() if mon else '?'}")
+                self._show_offer(mon)
         elif self._decision is Decision.CONFIRM:
+            self._show_offer(None)                # traded, or declined: back to choosing
             if console == ACCEPT and partner == ACCEPT:
                 self._trade()
                 self._decision = Decision.AFTER_TRADE
@@ -458,6 +472,18 @@ class PartnerRemote:
 
     def refuse(self, reason: str) -> None:
         self.partner.refuse(reason)
+
+    def offered(self, what: str) -> None:
+        """What the partner's console offers now, or "": an ``online`` status event, as a Gen 6/7 partner's offer
+        is (the session panel's "Their 3DS offers ...")."""
+        p = self.partner
+        if p is None:
+            return
+        name = p.peer_name or "the partner"
+        if what:
+            log.info("online: %s offers %s", name, what)
+        status.emit("online", state=p.state, partner=p.peer_name, offer=what,
+                    **({"text": f"{name} offers {what}"} if what else {}))
 
     def gone(self) -> str:
         if self.partner is not None and self.partner.state in ("lost", "closed"):
