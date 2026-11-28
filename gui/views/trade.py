@@ -13,7 +13,7 @@ from pokeuds import plugins
 from pokeuds.games import vc as vc_titles
 from pokeuds.app import board, catalog, i18n
 from pokeuds.app.builder import Trainer
-from pokeuds.app.progress import STEP_LABELS, STEPS
+from pokeuds.app.progress import STEPS
 from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
@@ -456,11 +456,15 @@ class TradeView(View):
                     ft.Text(catalog.DS_NO_JOIN, color=t.TEXT, size=13, expand=True),
                     ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
                     spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
-            controls.append(t.notice(
-                f"{entry.name} is not in PokeUDS yet. The board can already host a DS trade for melonDS "
-                "(esp32-uds-bridge's NiFi host mode; a Gen 4 trade has gone through with a retail DS); PokeUDS's own "
-                "side of the Union Room trade comes later." + (" Gen 5 has not been tried at all." if entry.key ==
-                                                               "bw_b2w2" else ""), t.INFO))
+            if entry.complete:
+                controls.append(t.label(
+                    "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines anything "
+                    "else, and it trades the queue in order. After the trade, the DS may ask whether to register "
+                    "PokeUDS in its Pal Pad: either answer is fine."))
+            else:
+                controls.append(t.notice(
+                    f"{entry.name} is not in PokeUDS yet. Gen 4 trades work (DPPt / HGSS); Gen 5's Union Room "
+                    "trade has not been mapped or tried.", t.INFO))
         elif not entry.complete:
             controls.append(t.notice(f"{entry.name} is session-only for now: PokeUDS joins or hosts and records what the "
                                      "3DS sends, but cannot offer its Pokemon until the trade messages are mapped from "
@@ -556,7 +560,7 @@ class TradeView(View):
         steps = ft.Row([
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if p.steps[s] else ft.Icons.RADIO_BUTTON_UNCHECKED,
                             color=t.GOOD if p.steps[s] else t.MUTED, size=18),
-                    t.label(STEP_LABELS[s], color=t.TEXT if p.steps[s] else t.MUTED)], spacing=6)
+                    t.label(p.step_label(s), color=t.TEXT if p.steps[s] else t.MUTED)], spacing=6)
             for s in STEPS], spacing=18, wrap=True)
         controls: list[ft.Control] = [
             ft.Row([t.heading("Session"), t.pill(state_word, color)], spacing=10),
@@ -648,7 +652,9 @@ class TradeView(View):
         limit = i18n.tr(f"up to {entry.max_queue}, a Game Boy party") if entry.key in ("rby", "gsc") else \
             i18n.tr(f"up to {entry.max_queue}")
         kinds = ", ".join(f".{x}" for x in entry.extensions)
-        head = (f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; PokeUDS leaves "
+        head = (f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; after the last, "
+                f"PokeUDS offers what it received ({limit})." if many and entry.key in catalog.DS_KEYS else
+                f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; PokeUDS leaves "
                 f"after the last ({limit})." if many else
                 f"The Pokemon to offer. Add more to trade them one after another, {limit}." if self.queue else
                 f"Choose the Pokemon to offer: {kinds}. Add more to trade them one after another, {limit}.")

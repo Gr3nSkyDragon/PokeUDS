@@ -3,11 +3,11 @@ their messages into the host's polls (CMDs) and the clients' replies. From pokep
 (the parallel transmission used in the Union Room and the trade room) and checked against captures.
 
 On the air (after the 802.11 header):
-- A CMD from the host: reply_time u16, client_mask u16, then the MP header u16 (0x9E60: 192 bytes follow; 0x8000:
-  none) and 192 bytes: five 38-byte slots, one per machine (net ID 0, the host, to 4). A slot is 0xFF when that
+- A CMD from the host: reply_time u16, client_mask u16, then the MP header u16 (0x9E60: 192 bytes follow, then the
+  MP sequence number u16 and the clients the data is for u16; 0x8000: nothing follows) and 192 bytes: five 38-byte slots, one per machine (net ID 0, the host, to 4). A slot is 0xFF when that
   machine is not connected, 0x0E when it is and has sent nothing new, or that machine's own 38-byte buffer as the host
   last took it: the host relays every machine's data to every other.
-- A reply from a client: the MP header u16 (0x8E13) and the client's 38-byte buffer.
+- A reply from a client: the MP header u16 (0x8E13), the client's 38-byte buffer and its MP sequence number u16.
 - A machine's buffer: a flags byte (bit 0: the previous buffer did not hold everything queued; bit 1: nothing to
   send; bits 4-7: a sequence number counting the buffers with data), then 37 bytes of its message stream.
 
@@ -85,14 +85,17 @@ def parent_payload(slots: list[bytes | None]) -> bytes:
     out = bytearray()
     for i in range(SLOTS):
         s = slots[i] if i < len(slots) else None
-        out += bytes([ABSENT]) * SLOT if s is None else (bytes([IDLE]) + bytes([FILL]) * DATA if not s else
-                                                         s.ljust(SLOT, bytes([FILL])))
+        # A machine not connected (0xFF) or with nothing new (0x0E) is that byte and the buffer's 0xEE fill.
+        out += bytes([ABSENT]) + bytes([FILL]) * DATA if s is None else (bytes([IDLE]) + bytes([FILL]) * DATA if not s
+                                                                        else s.ljust(SLOT, bytes([FILL])))
     return bytes(out).ljust(PARENT_SIZE, bytes([FILL]))     # the send buffer's last 2 bytes stay 0xEE
 
 
-def cmd_body(slots: list[bytes | None], reply_time_us: int, client_mask: int) -> bytes:
-    """A CMD's body: reply time, the clients polled, the MP header and the 192 bytes."""
-    return struct.pack("<HHH", reply_time_us, client_mask, PARENT_HEADER) + parent_payload(slots)
+def cmd_body(slots: list[bytes | None], reply_time_us: int, client_mask: int, mp_seq: int = 1) -> bytes:
+    """A CMD's body: reply time, the clients polled, the MP header, the 192 bytes, then the MP sequence number and
+    the clients the data is for (a real host's every full CMD ends so: its header says they follow)."""
+    return (struct.pack("<HHH", reply_time_us, client_mask, PARENT_HEADER) + parent_payload(slots)
+            + struct.pack("<HH", mp_seq, client_mask))
 
 
 def buffer_has_data(buf: bytes) -> bool:

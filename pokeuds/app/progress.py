@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 STEPS = ("radio", "console", "link", "trade")
 STEP_LABELS = {"radio": "Radio ready", "console": "3DS connected", "link": "Link up", "trade": "Pokemon received"}
+DS_STEP_LABELS = {"console": "DS connected", "link": "In the trade room"}       # a DS trade (pokeuds ds trade)
 
 PHASES = {
     "room": "At the Pokemon Center: walk to the Trade Center table",
@@ -46,6 +47,10 @@ class Progress:
     online: str = ""                     # an online partner: connecting, searching, paired, lost, closed ("": none)
     partner: str = ""                    # its name
     partner_offer: str = ""              # what its 3DS offers now, as PKHeX read it
+    console: str = "3DS"                 # "DS" once a DS trade says so (its "ds" events)
+
+    def step_label(self, step: str) -> str:
+        return DS_STEP_LABELS.get(step, STEP_LABELS[step]) if self.console == "DS" else STEP_LABELS[step]
 
     def start(self) -> None:
         self.__init__()
@@ -75,6 +80,18 @@ class Progress:
                 self.headline = "Link up" if state == "joined" else "Connected: recording what the 3DS sends"
             elif state == "closed":
                 self.detail = "The 3DS closed the link"
+        elif kind == "ds":                  # a DS trade: PokeUDS hosts in the Union Room
+            self.console = "DS"
+            state = event.get("state")
+            if state == "hosting":
+                self.headline = "Waiting for the DS: talk to PokeUDS's trainer in the Union Room"
+                self.detail = f"Union Room, channel {event.get('channel')}"
+            elif state == "connected":
+                self.steps["console"] = True
+                self.headline, self.detail = "DS connected", ""
+            elif state == "trade room":
+                self.steps["link"] = True
+                self.headline = "In the trade room: choose a Pokemon on the DS"
         elif kind == "mode":
             self.detail = {"gen1": "Gen 1 trade", "gen2": "Gen 2 trade", "timecapsule": "Time Capsule"}.get(event.get("mode"), "")
         elif kind == "phase":

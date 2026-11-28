@@ -28,6 +28,7 @@ import queue
 import struct
 import threading
 import time
+import zlib
 from pathlib import Path
 
 from ... import pk45
@@ -46,11 +47,27 @@ CHATOT_CRY = bytes(4) + b"\x88" * 1000      # no cry recorded (valid = 0), as th
 STAGGER = 0x12
 
 
+DWC_FLAGS_SHIFT = 11                     # NitroDWC: id_data's bits 0-10 are the user ID's top bits, the flags above
+DWC_LOGIN_ID = 1                         # the flags' type (bits 0-1): 0 no data, 1 login ID, 2 friend key, 3 profile ID
+
+
+def friend_data(trainer: bytes) -> bytes:
+    """PokeUDS's DWCFriendData (12 bytes): a login ID, as DWC_CreateExchangeToken makes for a DS never online
+    (id_data with the type and the user ID's top 11 bits, the user ID's low 32 bits, a player ID). It has to be valid
+    (a type other than 0): once both quit the trade room, the DS checks its partner's against its Pal Pad, and the
+    retail game asserts on invalid data (the "communication error"). The IDs are PokeUDS's own, the same for a
+    trainer every time."""
+    user_id = zlib.crc32(b"PokeUDS user " + trainer[16:20]) or 1
+    player_id = zlib.crc32(b"PokeUDS player " + trainer[:20]) or 1
+    return struct.pack("<III", DWC_LOGIN_ID << DWC_FLAGS_SHIFT, user_id, player_id)
+
+
 def player_info(trainer: bytes, mac: bytes, net_id: int) -> bytes:
-    """pokeplatinum's CommPlayerInfo (104 bytes): regulation (none), TrainerInfo, friend data (none), a name buffer
-    left empty, the MAC, the net id, country and region (unset)."""
+    """pokeplatinum's CommPlayerInfo (104 bytes): regulation (none), TrainerInfo, friend data (``friend_data``), a
+    name buffer left empty, the MAC, the net id, country and region (unset)."""
     info = bytearray(104)
     info[32:64] = trainer
+    info[64:76] = friend_data(trainer)
     info[76:78] = b"\xff\xff"
     info[92:98] = mac
     info[98] = net_id
@@ -91,19 +108,22 @@ class Session:
     """PokeUDS's side of one DS's visit, as the host (net id 0; the DS is 1).
 
     ``offer`` is the encrypted party record PokeUDS trades (in its party's first slot; ``filler`` fills a second slot,
-    since a party of one cannot trade). ``on_event(kind, detail)``: "joined", "proposal", "trade room", "party", "chose",
-    "traded" (detail: the DS's encrypted record), "quit", "left"."""
+    since a party of one cannot trade); after a trade the slot holds the next of ``queued``, or once that is empty
+    what the DS sent. ``on_event(kind, detail)``: "joined", "proposal", "trade room", "party", "chose", "traded"
+    (detail: the DS's encrypted record), "quit", "left"."""
 
-    def __init__(self, trainer: bytes, mac: bytes, ds_mac: bytes, offer: bytes, *, filler: bytes | None = None,
-                 on_event=None) -> None:
+    def __init__(self, trainer: bytes, mac: bytes, ds_mac: bytes, offer: bytes, *, queued=(),
+                 filler: bytes | None = None, on_event=None) -> None:
         self.trainer, self.mac, self.ds_mac = trainer, mac, ds_mac
         self.party = [offer, filler or offer]
+        self.queued = list(queued)
         self.our_slot = 0
         self.on_event = on_event or (lambda kind, detail=None: None)
         self.writer = comm.Writer()
         self.ds = comm.Stream(handler=self._handle)
         self.relay: collections.deque[bytes] = collections.deque()
         self._relay_seq: int | None = None
+        self.ds_seen = False                     # the DS has sent data: its slot says connected from then on
         self.ds_info: bytes | None = None
         self.ds_party: list[bytes] = []
         self.ds_cursor = 0
@@ -121,6 +141,7 @@ class Session:
         messages back from there, as every machine does) and read for its messages."""
         if not comm.buffer_has_data(buffer):
             return
+        self.ds_seen = True
         seq = buffer[0] >> 4
         if seq == self._relay_seq:
             return                                   # the same buffer again: the DS did not hear our ACK
@@ -129,9 +150,11 @@ class Session:
         self.ds.feed_buffer(buffer)                  # each message goes to _handle as it is read
 
     def next_slots(self) -> list[bytes | None]:
-        """The slots of the next new CMD: PokeUDS's next buffer and the DS's next one to relay (b"" when nothing)."""
+        """The slots of the next new CMD: PokeUDS's next buffer and the DS's next one to relay (b"" when nothing; None,
+        "not connected", until the DS's first buffer with data: melonDS's Platinum kept it so through the DS's empty
+        replies)."""
         ours = self.writer.next_buffer() or b""
-        theirs = self.relay.popleft() if self.relay else b""
+        theirs = self.relay.popleft() if self.relay else (b"" if self.ds_seen else None)
         return [ours, theirs, None, None, None]
 
     # -- the conversation ---------------------------------------------------------------------------------------------
@@ -213,7 +236,8 @@ class Session:
                 self._send(24, bytes([STATUS_CONFIRMED]))
                 got = self.ds_party[self.ds_choice]
                 self.received.append(got)
-                self.party[self.our_slot] = got    # PokeUDS's party now, for the room's next opening
+                # PokeUDS's party for the room's next opening: the next offer, else what it received.
+                self.party[self.our_slot] = self.queued.pop(0) if self.queued else got
                 self.trades += 1
                 self.on_event("traded", got)
             elif status == STATUS_DECLINED:
@@ -254,45 +278,97 @@ def assoc_response(mac: bytes, ds: bytes, seq: int, aid: int = 1) -> bytes:
             + struct.pack("<HHH", 0x0021, 0, 0xC000 | aid) + b"\x01\x02\x82\x84")
 
 
-def cmd_mpdu(mac: bytes, seq: int, slots: list[bytes | None], client_mask: int = 0x0002) -> bytes:
-    """A CMD: the 802.11 header, then the polled clients and the 192 bytes, or an empty CMD (MP header 0x8000) when
-    no slot has anything new."""
+def cmd_mpdu(mac: bytes, seq: int, slots: list[bytes | None], client_mask: int = 0x0002, *,
+             empty: bool = False, mp_seq: int = 1) -> bytes:
+    """A CMD: the 802.11 header, then the polled clients, the 192 bytes and the MP sequence number (``mp_seq``: new
+    data's, the same again on a resend); ``empty``, an empty CMD (MP header 0x8000) instead, as a host's first one
+    after an association is."""
     header = struct.pack("<HH", 0x0228, CMD_DURATION) + MP_BROADCAST + mac + mac + _seq_control(seq)
-    if all(not s for s in slots):
+    if empty:
         return header + struct.pack("<HHH", REPLY_TIME_US, client_mask, comm.PARENT_EMPTY)
-    return header + comm.cmd_body(slots, REPLY_TIME_US, client_mask)
+    return header + comm.cmd_body(slots, REPLY_TIME_US, client_mask, mp_seq)
 
 
 # -- on the board ------------------------------------------------------------------------------------------------------
 
+class SessionLog:
+    """A run's record, as melonDS's bridge keeps one: ds-trade-<time>.log (the events and the reasons a DS gives) and
+    ds-trade-<time>.pcap (every frame the board heard and every one PokeUDS sent, 802.11, no FCS). Read the pcap with
+    ``python -m pokeuds.games.ds.gen4comm``."""
+
+    def __init__(self, folder: Path) -> None:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        folder.mkdir(parents=True, exist_ok=True)
+        self.text_path = folder / f"ds-trade-{stamp}.log"
+        self.pcap_path = folder / f"ds-trade-{stamp}.pcap"
+        self._lock = threading.Lock()
+        self._start = time.perf_counter()
+        self._text = open(self.text_path, "w", encoding="utf-8")
+        self._pcap = open(self.pcap_path, "wb")
+        self._pcap.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 105))
+
+    def line(self, text: str) -> None:
+        with self._lock:
+            self._text.write(f"{time.perf_counter() - self._start:10.4f} {text}\n")
+            self._text.flush()
+
+    def frame(self, mpdu: bytes) -> None:
+        now = time.time()
+        with self._lock:
+            self._pcap.write(struct.pack("<IIII", int(now), int(now % 1 * 1e6), len(mpdu), len(mpdu)) + mpdu)
+
+    def close(self) -> None:
+        with self._lock:
+            self._text.close()
+            self._pcap.close()
+
+
 class Host(union.UnionRoomHost):
     """The Union Room host on the board, and a Session for the DS that joins: authentication, association, then a CMD
     at a time (``NIFI_CMD``, the board's MP ACK once the reply is heard), each one new after the DS answered the last
-    and the same again when it did not."""
+    and the same again when it did not.
 
-    INTERVAL = 0.004                         # at least this long between CMDs
+    As melonDS's bridge did (the setup a retail DS has traded through): the beacons come from here, not the board's
+    timer, and every frame PokeUDS sends takes its sequence number from one counter, a CMD two (its ACK, sent by the
+    board, takes the one after). A beacon's timestamp is a whole number of beacon intervals from the first, less 936 us
+    as a retail Platinum host's are: a joined DS sleeps between beacons and wakes when that says the next one comes."""
+
+    INTERVAL = 0.008                         # at least this long between CMDs (melonDS's settled near 70 a second)
     REPORT_TIMEOUT = 0.05
+    FIRST_CMD_DELAY = 0.02                   # after the association response: melonDS's first CMD came 15 ms after it
+    BEACON_LEAD_US = 936                     # a retail host's beacon timestamps are this far before a TBTT
+    VBLANK_US = 16715
 
-    def __init__(self, radio, *, offer: bytes, filler: bytes | None = None, on_event=None, **trainer) -> None:
+    def __init__(self, radio, *, offer: bytes, queued=(), filler: bytes | None = None, on_event=None,
+                 **trainer) -> None:
         super().__init__(radio, on_event=on_event, **trainer)
-        self.offer, self.filler = offer, filler
+        self.offer, self.queued, self.filler = offer, list(queued), filler
         self.trainer_info = self.info[0x10:0x30]
         self.events = on_event or (lambda kind, detail=None: None)
         self.session: Session | None = None
         self.ds_mac: bytes | None = None
         self._inbox: queue.Queue = queue.Queue()
-        self._mgmt_seq = 0
+        self._seq = 0                            # the last sequence number used, for every frame sent from here
+        self._seq_lock = threading.Lock()
         self._cmd_seq = 0
+        self._beacon_thread: threading.Thread | None = None
+        self._mp_seq = 0                         # the full CMDs' own count, in their last 4 bytes
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.stats = collections.Counter()
+        self.associated_at = 0.0
+        self.log = None                          # a SessionLog, when the run keeps one
+        self._trainer = trainer
 
     # The reader thread: everything goes to the inbox, the host thread acts on it.
     def _intercept(self, frame) -> None:
         if frame.type == EVT_NIFI_TX:
             p = frame.payload
             if len(p) >= 18 and p[0] == 1:          # {kind, result, seq, queued, done, reply_us, fail}: 18 bytes
-                _, result, seq, _, _, reply_us = struct.unpack_from("<BBHIII", p, 0)
+                _, result, seq, queued, done, reply_us = struct.unpack_from("<BBHIII", p, 0)
+                if self.log:
+                    self.log.line(f"CMD {seq} report: result {result}, sent {done - queued if done else -1} us after "
+                                  f"queued, reply {'at ' + str(reply_us) if reply_us else 'none'}")
                 self._inbox.put(("tx", seq, result, reply_us))
             return
         if frame.type != union.EVT_NIFI_RX:
@@ -302,6 +378,8 @@ class Host(union.UnionRoomHost):
         if len(p) < 16 + 24:
             return
         mpdu = p[16:-4] if p[3] & 0x02 else p[16:]
+        if self.log:
+            self.log.frame(mpdu)
         if mpdu[0] == 0x80:
             super()._intercept(frame)            # Union Room DSes heard hosting
         elif mpdu[4:10] == self.mac:
@@ -309,39 +387,96 @@ class Host(union.UnionRoomHost):
 
     def start(self) -> None:
         super().start()
+        self.radio.set_beacon(None)              # the board's own beacons off: they come from _beacons
+        self._beacon_thread = threading.Thread(target=self._beacons, name="gen4-beacons", daemon=True)
+        self._beacon_thread.start()
         self._thread = threading.Thread(target=self._run, name="gen4-host", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread:
-            self._thread.join(2)
+        for t in (self._thread, self._beacon_thread):
+            if t:
+                t.join(2)
         super().stop()
+
+    def _next_seq(self, count: int = 1) -> int:
+        """The next sequence number, and ``count`` - 1 more kept for frames the board sends after it."""
+        with self._seq_lock:
+            first = (self._seq + 1) & 0x0FFF
+            self._seq = (self._seq + count) & 0x0FFF
+            return first
+
+    def _beacons(self) -> None:
+        interval = union.BEACON_INTERVAL_TU * 1024
+        vtsf_at = 24 + 12 + 4 + 3 + 7 + 2 + 6     # Nintendo's element (after its tag and length) + 6
+        epoch, k = time.perf_counter(), 0
+        while not self._stop.is_set():
+            k += 1
+            due = epoch + k * interval / 1e6
+            while (left := due - time.perf_counter()) > 0.002:
+                time.sleep(left - 0.002)
+            while time.perf_counter() < due:
+                pass
+            now = time.perf_counter()
+            if now - due > interval / 1e6:       # fell behind (a stall): the next TBTT on the schedule
+                k = int((now - epoch) * 1e6 // interval)
+                continue
+            tsf = int((now - epoch) * 1e6) + interval - self.BEACON_LEAD_US
+            frame = bytearray(self.frame)
+            struct.pack_into("<Q", frame, 24, tsf)
+            frame[22:24] = _seq_control(self._next_seq())
+            struct.pack_into("<H", frame, vtsf_at, ((tsf - tsf % self.VBLANK_US) >> 6) & 0xFFFF)
+            self.radio._send(CMD_TX_FRAME, bytes([0, TX_RATE_2M]) + bytes(frame))   # as melonDS's bridge sent its
+            if self.log:
+                self.log.frame(bytes(frame))
 
     def wait(self, timeout: float | None = None) -> bool:
         """Until the DS leaves (or ``timeout``); true if it left."""
         return self._stop.wait(timeout)
 
     def _tx_frame(self, mpdu: bytes) -> None:
+        if self.log:
+            self.log.frame(mpdu)
         self.radio._send(CMD_TX_FRAME, bytes([0, TX_RATE_2M]) + mpdu)
+
+    def _beacon_for(self, *, players: int, group=(), activity: int = 0) -> None:
+        """The beacon's user info as a real host keeps it: the players connected, and who joined to talk."""
+        t = self._trainer
+        info = union.user_info(t["name"], t["tid"], t["sid"], female=t["female"], look=t["look"],
+                               game=t.get("game", "platinum"), players=players, group=group, activity=activity)
+        self.frame = self.frame[:len(self.frame) - len(info)] + info     # _beacons sends it from the next one
 
     def _management(self, mpdu: bytes) -> None:
         kind, ds = mpdu[0], mpdu[10:16]
         if kind == 0xB0 and len(mpdu) >= 30 and struct.unpack_from("<H", mpdu, 26)[0] == 1:
-            self._mgmt_seq += 1
-            self._tx_frame(auth_response(self.mac, ds, self._mgmt_seq))
+            self._tx_frame(auth_response(self.mac, ds, self._next_seq()))
             self.events("authenticated", ds.hex(":"))
         elif kind == 0x00:
-            self._mgmt_seq += 1
-            self._tx_frame(assoc_response(self.mac, ds, self._mgmt_seq))
+            self._tx_frame(assoc_response(self.mac, ds, self._next_seq()))
             if self.session is None or self.ds_mac != ds:
                 self.ds_mac = ds
-                self.session = Session(self.trainer_info, self.mac, ds, self.offer, filler=self.filler,
-                                       on_event=self.events)
+                self.session = Session(self.trainer_info, self.mac, ds, self.offer, queued=self.queued,
+                                       filler=self.filler, on_event=self._session_event)
+                self.associated_at = time.perf_counter()   # the beacon says 2 players once it has joined, as melonDS's did
             self.events("associated", ds.hex(":"))
         elif kind in (0xC0, 0xA0) and ds == self.ds_mac:      # deauthentication, disassociation
-            self.events("disconnected", ds.hex(":"))
+            reason = struct.unpack_from("<H", mpdu, 24)[0] if len(mpdu) >= 26 else -1
+            how = "deauthentication" if kind == 0xC0 else "disassociation"
+            self.events("disconnected", f"{ds.hex(':')} ({how}, reason {reason})")
+            if self.log:
+                self.log.line(f"disconnected: {how}, reason {reason}")
             self._stop.set()
+
+    def _session_event(self, kind: str, detail=None) -> None:
+        if kind == "joined" and self.session and self.session.ds_info:
+            ti = self.session.ds_info[32:64]          # the DS's TrainerInfo: its ID, gender and look in the beacon
+            self._beacon_for(players=2, group=[(struct.unpack_from("<I", ti, 16)[0], ti[27] | ti[24] << 7)],
+                             activity=0x0B)
+        if self.log:
+            shown = describe_record(detail) if kind == "traded" else detail
+            self.log.line(f"event {kind}" + (f": {shown}" if shown is not None else ""))
+        self.events(kind, detail)
 
     def _drain(self, until_tx: int | None = None, timeout: float = 0.0):
         """Act on what came in; with ``until_tx``, wait (up to ``timeout``) for that CMD's report: (result, reply_us)."""
@@ -372,20 +507,25 @@ class Host(union.UnionRoomHost):
         last = 0.0
         while not self._stop.is_set():
             self._drain()
-            if self.session is None:
-                time.sleep(0.005)
+            if self.session is None or time.perf_counter() - self.associated_at < self.FIRST_CMD_DELAY:
+                time.sleep(0.002)
                 continue
             # Every CMD has its own 802.11 sequence number (a real host's never repeat); its data is new only after
-            # the DS answered the last one.
-            self._cmd_seq = (self._cmd_seq + 1) & 0x0FFF
-            if replied or frame is None:
-                frame = cmd_mpdu(self.mac, self._cmd_seq, self.session.next_slots())
+            # the DS answered the last one. The first is empty, the rest full (every slot says where its machine is).
+            self._cmd_seq = self._next_seq(2)           # and the board's ACK the one after
+            if frame is None:
+                frame = cmd_mpdu(self.mac, self._cmd_seq, [], empty=True)
+            elif replied:
+                self._mp_seq = (self._mp_seq + 1) & 0xFFFF
+                frame = cmd_mpdu(self.mac, self._cmd_seq, self.session.next_slots(), mp_seq=self._mp_seq)
             else:
                 frame = frame[:22] + _seq_control(self._cmd_seq) + frame[24:]
             while time.perf_counter() - last < self.INTERVAL:
                 pass
             last = time.perf_counter()
             self.radio._send(CMD_NIFI_CMD, struct.pack("<BHH", ACK_MODE_REPLY, ACK_DELAY_US, ACK_COUNT) + frame)
+            if self.log:
+                self.log.frame(frame)
             self.stats["cmds"] += 1
             report = self._drain(until_tx=self._cmd_seq, timeout=self.REPORT_TIMEOUT)
             replied = bool(report and report[0] == 0 and report[1])
@@ -410,6 +550,93 @@ def offer_record(path: str) -> bytes:
     return pk45.encrypt(record)
 
 
+def save_received(encrypted: bytes, folder: Path) -> Path:
+    """The DS's Pokemon as a .pk4 (the 136-byte box record, decrypted) in ``folder``, where the bank finds it."""
+    record = pk45.plain(encrypted, 4)[:pk45.STORED_SIZE]
+    s = pk45.summary(record, 4)
+    path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}_dppt_hgss_{s.species:03d}_{s.pid:08x}.pk4"
+    path.write_bytes(record)
+    return path
+
+
+def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, sid: int, female: bool = False,
+        look: int | None = None, game: str = "platinum", channel: int = 7, log_folder: str | Path | None = None) -> int:
+    """A Union Room session with PokeUDS hosting, until the DS leaves (or Ctrl+C, or the app's Stop): each trade
+    takes the next of ``offers`` and saves what the DS sends in ``output``. What happens is printed and, for the
+    app, sent as ``pokeuds.status`` events. The run's log and pcap (SessionLog) go in ``log_folder`` (default:
+    ``output``/ds-logs)."""
+    from ... import status
+
+    if not offers:
+        raise ValueError("choose a .pk4 to offer")
+    look = look if look is not None else union.DEFAULT_LOOK[female]
+    out = Path(output)
+    out.mkdir(parents=True, exist_ok=True)
+    trades = 0
+
+    def say(text: str) -> None:
+        print(text, flush=True)
+
+    def note(text: str) -> None:
+        say(text)
+        status.emit("note", text=text)
+
+    def event(kind: str, detail=None) -> None:
+        nonlocal trades
+        if kind == "associated":
+            status.emit("ds", state="connected")
+            say(f"a DS joined: {detail}")
+        elif kind == "joined":
+            note(f"{detail} is talking to {name}")
+        elif kind == "proposal":
+            note("the DS asks for a trade: accepted" if detail == ACTIVITY_TRADE else
+                 "the DS ends the chat" if detail == ACTIVITY_DECLINED else
+                 f"the DS asks for activity {detail}: PokeUDS only trades, so it declines")
+        elif kind == "trade room":
+            status.emit("ds", state="trade room")
+            say("in the trade room: choose a Pokemon on the DS")
+        elif kind == "party":
+            note("the DS's party: " + "; ".join(detail))
+        elif kind == "chose":
+            note(f"the DS offers its Pokemon in slot {detail + 1}")
+        elif kind == "traded":
+            trades += 1
+            path = save_received(detail, out)
+            summary = describe_record(detail)
+            say(f"[done] trade {trades} complete: {summary} -> {path}")
+            status.emit("received", trade=trades, path=str(path), summary=summary, files=[str(path)])
+            if trades < len(offers):
+                note(f"next in the queue: {describe_record(offers[trades])}")
+        elif kind == "quit":
+            note("the DS left the trade room")
+        elif kind == "disconnected":
+            say(f"the DS left: {detail}")
+
+    host = Host(radio, offer=offers[0], queued=offers[1:], name=name, tid=tid, sid=sid, female=female, look=look,
+                game=game, channel=channel, on_event=event)
+    host.log = SessionLog(Path(log_folder) if log_folder else out / "ds-logs")
+    host.log.line(f"offering {describe_record(offers[0])} (and {len(offers) - 1} more) as {name} ({look}) on "
+                  f"channel {channel}")
+    try:
+        host.start()
+        status.emit("radio", description=radio.describe())
+        status.emit("ds", state="hosting", channel=channel)
+        say(f"{radio.describe()}: {name} is in the Union Room on channel {channel}, offering "
+            f"{describe_record(offers[0])}. Talk to them on the DS and choose Trade.")
+        while not host.wait(0.5):
+            pass
+        status.emit("stopped", reason="session-ended")
+    except KeyboardInterrupt:
+        status.emit("stopped", reason="user")
+    finally:
+        host.stop()
+        summary = f"CMDs {host.stats['cmds']}, unanswered {host.stats['missed']}, DS buffers {host.stats['buffers']}"
+        host.log.line(summary)
+        host.log.close()
+        say(f"{summary}; log {host.log.text_path}, pcap {host.log.pcap_path}")
+    return 0
+
+
 def _main() -> None:
     from ...app.settings import Settings
     from ...radio.esp32 import Esp32Radio
@@ -417,68 +644,29 @@ def _main() -> None:
     settings = Settings.load()
     trainer = settings.trainer or {}
     parser = argparse.ArgumentParser(prog="python -m pokeuds.games.ds.gen4trade",
-                                     description="Trade with a Gen 4 DS in its Union Room, PokeUDS hosting.")
-    parser.add_argument("--offer", required=True, help="the .pk4 PokeUDS offers")
+                                     description="Trade with a Gen 4 DS in its Union Room, PokeUDS hosting "
+                                                 "(pokeuds ds trade does the same, for the app).")
+    parser.add_argument("--offer", required=True, action="append",
+                        help="a .pk4 PokeUDS offers; repeat it to queue more, one per trade")
     parser.add_argument("--port", default=settings.port if settings.radio == "esp32" else "")
     parser.add_argument("--channel", type=int, default=7, choices=(1, 7, 13))
     parser.add_argument("--name", default=(settings.trainer_name or "POKEUDS")[:7])
     parser.add_argument("--tid", type=int, default=int(trainer.get("tid", 12345)))
     parser.add_argument("--sid", type=int, default=int(trainer.get("sid", 54321)))
-    parser.add_argument("--female", action="store_true", default=bool(trainer.get("female", False)))
-    parser.add_argument("--look", type=int)
+    # A male Psychic unless --female, whatever the saved trainer is (for testing, for now).
+    parser.add_argument("--female", action="store_true")
+    parser.add_argument("--look", type=int, help="the trainer class shown (default Psychic, or Ace Trainer for --female)")
     parser.add_argument("--game", default="platinum", choices=sorted(union.GAMES))
     parser.add_argument("--output", default=settings.output or ".", help="where the received .pk4 goes")
     parser.add_argument("-v", "--verbose", action="store_true", help="every message from the DS")
     args = parser.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")
-    look = args.look if args.look is not None else (14 if args.female else 11)
-    offer = offer_record(args.offer)
-    out = Path(args.output)
-    out.mkdir(parents=True, exist_ok=True)
-    print(f"offering {describe_record(offer)}", flush=True)
-
-    def event(kind: str, detail=None) -> None:
-        if kind == "ds":
-            print(f"heard {detail['name']} ({detail['game']}) in the Union Room on channel {detail['channel']}")
-        elif kind == "join":
-            pass
-        elif kind == "party":
-            print("the DS's party: " + "; ".join(f"{i + 1}. {d}" for i, d in enumerate(detail)))
-        elif kind == "proposal":
-            print("the DS asks for a trade: accepted" if detail == ACTIVITY_TRADE else
-                  f"the DS asks for activity {detail}: PokeUDS only trades" if detail != ACTIVITY_DECLINED else
-                  "the DS ends the chat")
-        elif kind == "chose":
-            print(f"the DS chose its Pokemon in slot {detail + 1}; PokeUDS offers its own")
-        elif kind == "traded":
-            record = pk45.plain(detail, 4)[:pk45.STORED_SIZE]
-            s = pk45.summary(record, 4)
-            path = out / f"{time.strftime('%Y%m%d-%H%M%S')}_dppt_hgss_{s.species:03d}_{s.pid:08x}.pk4"
-            path.write_bytes(record)
-            print(f"traded: received {describe_record(detail)} -> {path}")
-        else:
-            print(f"{kind}" + (f": {detail}" if detail not in (None, "") else ""))
-        sys_flush()
-
-    def sys_flush() -> None:
-        import sys
-        sys.stdout.flush()
-
     radio = Esp32Radio(args.port or None)
-    host = Host(radio, offer=offer, name=args.name, tid=args.tid, sid=args.sid, female=args.female, look=look,
-                game=args.game, channel=args.channel, on_event=event)
-    host.start()
-    print(f"{radio.describe()}: {args.name} is in the Union Room on channel {args.channel}. Talk to them on the DS "
-          "and choose Trade. Ctrl+C stops.", flush=True)
     try:
-        while not host.wait(1.0):
-            pass
-    except KeyboardInterrupt:
-        pass
+        run(radio, [offer_record(p) for p in args.offer], output=args.output, name=args.name, tid=args.tid,
+            sid=args.sid, female=args.female, look=args.look, game=args.game, channel=args.channel)
     finally:
-        host.stop()
         radio.close()
-        print(f"CMDs {host.stats['cmds']}, unanswered {host.stats['missed']}, DS buffers {host.stats['buffers']}")
 
 
 if __name__ == "__main__":

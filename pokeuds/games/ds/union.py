@@ -46,6 +46,7 @@ LOOKS = {
     1: {6: "Lass", 7: "Battle Girl", 13: "Beauty", 14: "Ace Trainer", 35: "Idol", 37: "Socialite", 42: "Cowgirl",
         63: "Lady"},
 }
+DEFAULT_LOOK = {False: 70, True: 14}        # PokeUDS's trainer: a Psychic (the women's looks have none: Ace Trainer)
 LANGUAGE_ENGLISH = 2
 BEACON_INTERVAL_TU = 51          # what the games use
 
@@ -66,8 +67,10 @@ USER_INFO_SIZE = 0x5C
 
 
 def user_info(name: str, tid: int, sid: int, *, female: bool, look: int, game: str = "platinum",
-              players: int = 0) -> bytes:
-    """The 92 bytes of a Union Room host's beacon user info (the layout above)."""
+              players: int = 1, group=(), activity: int = 0) -> bytes:
+    """The 92 bytes of a Union Room host's beacon user info (the layout above). ``players`` counts the host (a host
+    alone says 1, as a real one does while it hosts); ``group`` is the joined players' (trainer ID, look | gender << 7)
+    and ``activity`` the host's (0x0B once a player has joined to talk), as UnionRoom_UpdateMemberInfo writes them."""
     gender = 1 if female else 0
     if look not in LOOKS[gender]:
         raise ValueError(f"look {look} is not a {'female' if female else 'male'} Union Room trainer: "
@@ -81,6 +84,10 @@ def user_info(name: str, tid: int, sid: int, *, female: bool, look: int, game: s
     struct.pack_into("<II", trainer, 16, trainer_id, 0)
     trainer[24:30] = bytes([gender, LANGUAGE_ENGLISH, 0xFF, look, GAMES[game], 0x03])
     info[0x10:0x30] = trainer
+    for i, (member_id, look_gender) in enumerate(list(group)[:4]):
+        struct.pack_into("<I", info, 0x30 + 4 * i, member_id)
+        info[0x30 + 0x18 + i] = look_gender
+    info[0x30 + 0x1C] = activity
     return bytes(info)
 
 
@@ -219,15 +226,16 @@ def _main() -> None:
     parser.add_argument("--name", default=(settings.trainer_name or "POKEUDS")[:7])
     parser.add_argument("--tid", type=int, default=int(trainer.get("tid", 12345)))
     parser.add_argument("--sid", type=int, default=int(trainer.get("sid", 54321)))
-    parser.add_argument("--female", action="store_true", default=bool(trainer.get("female", False)))
-    parser.add_argument("--look", type=int, help="the trainer class shown (default Ace Trainer); "
+    # A male Psychic unless --female, whatever the saved trainer is (for testing, for now).
+    parser.add_argument("--female", action="store_true")
+    parser.add_argument("--look", type=int, help="the trainer class shown (default Psychic, or Ace Trainer for --female); "
                         + "; ".join(f"{'female' if g else 'male'}: " + ", ".join(f"{k} {v}" for k, v in looks.items())
                                     for g, looks in LOOKS.items()))
     parser.add_argument("--game", default="platinum", choices=sorted(GAMES))
     parser.add_argument("--seconds", type=float, default=0, help="stop after this long (default: until Ctrl+C)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    look = args.look if args.look is not None else (14 if args.female else 11)
+    look = args.look if args.look is not None else DEFAULT_LOOK[args.female]
 
     def event(kind: str, what) -> None:
         if kind == "ds":
