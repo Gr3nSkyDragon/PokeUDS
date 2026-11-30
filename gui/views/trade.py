@@ -238,8 +238,12 @@ class TradeView(View):
         return self.app.settings.online and catalog.online_ready(self.entry)
 
     @property
+    def is_ds(self) -> bool:
+        return self.entry.key in catalog.DS_KEYS
+
+    @property
     def touch(self) -> bool:
-        """A Touch Trade: the 3DS's own offer is offered back (the same games trade this way as online)."""
+        """A Touch Trade: the console's own offer is offered back (the same games trade this way as online)."""
         return self.app.settings.touch_trade and not self.online and catalog.online_ready(self.entry)
 
     def problems(self) -> list[str]:
@@ -264,10 +268,11 @@ class TradeView(View):
         self.save()
 
     def touch_switch(self) -> ft.Control:
-        """The Touch Trade switch, beside Online: offer back what the 3DS offers, for trade evolutions."""
+        """The Touch Trade switch, beside Online: offer back what the console offers, for trade evolutions."""
+        tip = ("PokeUDS offers back whatever the DS offers, so a trade evolution happens on the DS" if self.is_ds else
+               "PokeUDS offers back whatever the 3DS offers, so a trade evolution happens on the 3DS")
         return ft.Switch(label="Touch Trade (experimental)", value=self.touch, on_change=self._touch_changed,
-                         disabled=self.app.busy(),
-                         tooltip="PokeUDS offers back whatever the 3DS offers, so a trade evolution happens on the 3DS")
+                         disabled=self.app.busy(), tooltip=tip)
 
     def _code_changed(self, e) -> None:
         code = (e.control.value or "").strip()
@@ -276,8 +281,8 @@ class TradeView(View):
             self.save()
 
     def online_switch(self) -> ft.Control:
-        """The Online switch, beside PokeUDS's Joins/Hosts choice: trade with a player far away, each 3DS beside its
-        own PokeUDS."""
+        """The Online switch, beside PokeUDS's Joins/Hosts choice: trade with a player far away, each console beside
+        its own PokeUDS."""
         return ft.Switch(label="Online (experimental)", value=self.online, on_change=self._online_changed,
                          disabled=self.app.busy(),
                          tooltip="Trade with a player far away, through public relays (docs/online.md)")
@@ -291,6 +296,10 @@ class TradeView(View):
                     t.label("Your partner types the same code. Leave it empty to meet anyone trading online "
                             "without one.", size=12, expand=True)],
                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            t.label("In the trade room your DS sees your partner's party as PokeUDS's, and theirs yours: PokeUDS "
+                    "picks what your partner picks, and says yes only once both DSes have. Your partner's Pokemon "
+                    "are checked with PKHeX before your DS sees them. Not yet tried with two real DSes.")
+            if self.is_ds else
             t.label("Your 3DS is offered your partner's Pokemon, and theirs yours: each 3DS trades only once both "
                     "have said yes, and what arrives is checked before your 3DS sees it. Not yet tried with two "
                     "real 3DSs."),
@@ -457,10 +466,11 @@ class TradeView(View):
                     ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
                     spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
             if entry.complete:
-                controls.append(t.label(
-                    "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines anything "
-                    "else, and it trades the queue in order. After the trade, the DS may ask whether to register "
-                    "PokeUDS in its Pal Pad: either answer is fine."))
+                if not self.online and not self.touch:       # the queue's trade (online and Touch say their own)
+                    controls.append(t.label(
+                        "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines "
+                        "anything else, and it trades the queue in order. After the trade, the DS may ask whether to "
+                        "register PokeUDS in its Pal Pad: either answer is fine."))
             else:
                 controls.append(t.notice(
                     f"{entry.name} is not in PokeUDS yet. Gen 4 trades work (DPPt / HGSS); Gen 5's Union Room "
@@ -471,6 +481,11 @@ class TradeView(View):
                                      "captures.", t.INFO))
         if self.online:
             controls.append(self.online_control())
+        elif self.touch and self.is_ds:
+            controls.append(t.label(
+                "Touch Trade: in the trade room PokeUDS shows your DS its own party and offers whatever your DS "
+                "offers, so your DS receives its own Pokemon and a trade evolution (Kadabra, Machoke, Graveler, "
+                "Haunter, or one holding its item) happens there. PokeUDS keeps nothing. Not yet tried with a real DS."))
         elif self.touch:
             controls.append(t.label(
                 "Touch Trade: offer the Pokemon to evolve on your 3DS, and PokeUDS offers the same Pokemon back in "
@@ -598,7 +613,8 @@ class TradeView(View):
                                            *([t.label(p.partner, color=t.TEXT)] if p.partner else [])],
                                           spacing=10, wrap=True)]
         if p.partner_offer:
-            lines.append(t.label(f"Their 3DS offers {p.partner_offer}", color=t.TEXT))
+            lines.append(t.label(f"Their DS offers {p.partner_offer}" if p.console == "DS" else
+                                 f"Their 3DS offers {p.partner_offer}", color=t.TEXT))
         return ft.Column(lines, spacing=4, tight=True)
 
     # -- events ---------------------------------------------------------------------------------

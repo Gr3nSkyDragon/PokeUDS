@@ -16,6 +16,10 @@ melonDS's capture of it), in the order pokeplatinum's code does it:
 Session is the protocol alone (``from_ds`` takes the DS's buffers, ``next_slots`` gives PokeUDS's), so it runs against
 a capture as well as the air; Host drives it on the board.
 
+A Touch Trade and an online trade play someone else's party to the DS instead of the queue: the DS's own
+(``remote.MirrorRemote``) or a far-away player's (``remote.PartnerRemote``). The Session then sends what the DS does
+to the remote and plays the partner's party, pick and answers back (``Session.tick``).
+
     python -m pokeuds.games.ds.gen4trade --offer my.pk4 [--port COM5] [--channel 7] [--name LUCAS]
 """
 
@@ -45,6 +49,7 @@ ACTIVITY_TRADE, ACTIVITY_DECLINED = 3, 7
 FREAK_ANSWER = b"\x01GAME\x00"
 CHATOT_CRY = bytes(4) + b"\x88" * 1000      # no cry recorded (valid = 0), as the games send it
 STAGGER = 0x12
+HOLD_PROPOSAL = 60.0                     # online: how long the DS's trade proposal waits for a partner
 
 
 DWC_FLAGS_SHIFT = 11                     # NitroDWC: id_data's bits 0-10 are the user ID's top bits, the flags above
@@ -91,14 +96,20 @@ def party_struct(records: list[bytes]) -> bytes:
 
 
 def party_records(party: bytes) -> list[bytes]:
+    if len(party) < 8:
+        return []
     _, count = struct.unpack_from("<II", party, 0)
-    return [party[8 + PARTY_SIZE * i:8 + PARTY_SIZE * (i + 1)] for i in range(min(count, 6))]
+    return [party[8 + PARTY_SIZE * i:8 + PARTY_SIZE * (i + 1)] for i in range(min(count, 6))
+            if len(party) >= 8 + PARTY_SIZE * (i + 1)]
 
 
 def describe_record(encrypted: bytes) -> str:
     from ... import species
 
-    s = pk45.summary(pk45.plain(encrypted, 4), 4)
+    try:
+        s = pk45.summary(pk45.plain(encrypted, 4), 4)
+    except ValueError:
+        return "a record PokeUDS cannot read"
     name = species.name(s.species)
     nick = f" '{s.nickname}'" if s.nickname.upper() != name.upper() else ""
     return f"{name}{nick} Lv {s.level}, OT {s.ot_name} {s.tid:05d}" + (" (shiny)" if s.shiny else "")
@@ -110,13 +121,25 @@ class Session:
     ``offer`` is the encrypted party record PokeUDS trades (in its party's first slot; ``filler`` fills a second slot,
     since a party of one cannot trade); after a trade the slot holds the next of ``queued``, or once that is empty
     what the DS sent. ``on_event(kind, detail)``: "joined", "proposal", "trade room", "party", "chose", "traded"
-    (detail: the DS's encrypted record), "quit", "left"."""
+    (detail: the DS's encrypted record), "quit", "left".
 
-    def __init__(self, trainer: bytes, mac: bytes, ds_mac: bytes, offer: bytes, *, queued=(),
-                 filler: bytes | None = None, on_event=None) -> None:
+    With a ``remote`` (``remote.Remote``) there is no ``offer``: PokeUDS's party, pick and answers are the remote
+    partner's (``tick`` plays them as they come), and ``check(record) -> (reason or None, what)`` passes each of the
+    partner's Pokemon first. More events then: "waiting" (a trade proposal held for a partner), "no partner",
+    "partner party" (detail: what PokeUDS's party now holds), "refused" (detail: the reasons), "partner chose"
+    (detail: the record), "partner declined", "partner quit", "partner gone" (detail: why)."""
+
+    def __init__(self, trainer: bytes, mac: bytes, ds_mac: bytes, offer: bytes | None, *, queued=(),
+                 filler: bytes | None = None, on_event=None, remote=None, check=None) -> None:
         self.trainer, self.mac, self.ds_mac = trainer, mac, ds_mac
-        self.party = [offer, filler or offer]
+        if offer is None and remote is None:
+            raise ValueError("a Session needs an offer, or a remote partner")
+        self.party = [offer, filler or offer] if offer is not None else []
         self.queued = list(queued)
+        self.remote, self.check = remote, check
+        self.last_trade: tuple[bytes, bytes] | None = None     # (what the DS sent, what it received)
+        self._held: float | None = None          # online: when the DS proposed a trade that waits for a partner
+        self._round_reset()
         self.our_slot = 0
         self.on_event = on_event or (lambda kind, detail=None: None)
         self.writer = comm.Writer()
@@ -172,6 +195,7 @@ class Session:
             # The DS's trade room registered its table before this sync: what it sends next, and reads from here on,
             # is the trade room's.
             self.ds.table = "trade"
+            self._quit_sent = False
             self._send(31, bytes([STAGGER]))         # the host's stagger delay, then the ribbons (none to give)
             self._send(32, bytes(14))
             self.on_event("trade room", self.trades)
@@ -202,7 +226,10 @@ class Session:
         elif m.table == "union" and m.cmd == 99 and m.data:
             proposal = m.data[0]
             self.on_event("proposal", proposal)
-            if proposal == ACTIVITY_TRADE:
+            if proposal == ACTIVITY_TRADE and self.remote is not None and not self.remote.ready():
+                self._held = time.monotonic()        # answered by tick once a partner is there
+                self.on_event("waiting")
+            elif proposal == ACTIVITY_TRADE:
                 self.agreed = True
                 self._send(103, bytes([ACTIVITY_TRADE]))
             elif proposal != ACTIVITY_DECLINED:
@@ -214,8 +241,14 @@ class Session:
         if m.cmd == 22:                              # the DS's party (it goes first): PokeUDS's in answer
             self.ds_party = party_records(m.data)
             self.ds_choice = None
-            self._send(22, party_struct(self.party))
             self.on_event("party", [describe_record(r) for r in self.ds_party])
+            if self.remote is not None:              # the partner's party answers it, once it is here (tick)
+                self._round_reset(keep_quit=True)
+                self._party_due = True
+                self.remote.send("party", m.data)
+                self.tick()
+            else:
+                self._send(22, party_struct(self.party))
         elif m.cmd == 27:                            # the DS has PokeUDS's party: PalPad next
             self._send(28, pal_pad(self.trainer))
         elif m.cmd == 28:                            # the DS's PalPad: the Chatot cry next
@@ -229,25 +262,162 @@ class Session:
             if status == STATUS_CHOSE and self.ds_cursor < 6:
                 self.ds_choice = self.ds_cursor
                 self.on_event("chose", self.ds_choice)
+                if self.remote is not None:          # PokeUDS chooses when the partner does (tick)
+                    self._picks = (self._picks + 1) & 0xFF
+                    self._ds_answer = 0
+                    self.remote.send("pick", bytes([self._picks, self.ds_choice]))
+                    self.tick()
+                    return
                 self._send(23, bytes([self.our_slot]))
                 self._send(24, bytes([STATUS_CHOSE]))
                 self._send(23, bytes([self.our_slot]))
             elif status == STATUS_CONFIRMED and self.ds_choice is not None:
+                if self.remote is not None:          # PokeUDS says yes once the partner has (tick)
+                    self._ds_answer = STATUS_CONFIRMED
+                    self.remote.send("answer", bytes([self._picks, STATUS_CONFIRMED]))
+                    self.tick()
+                    return
                 self._send(24, bytes([STATUS_CONFIRMED]))
-                got = self.ds_party[self.ds_choice]
-                self.received.append(got)
-                # PokeUDS's party for the room's next opening: the next offer, else what it received.
-                self.party[self.our_slot] = self.queued.pop(0) if self.queued else got
-                self.trades += 1
-                self.on_event("traded", got)
+                self._traded()
             elif status == STATUS_DECLINED:
                 self._send(24, bytes([STATUS_DECLINED]))
                 self.ds_choice = None
+                if self.remote is not None:
+                    self._ds_answer = STATUS_DECLINED
+                    self._partner_chose = False
+                    self.remote.send("answer", bytes([self._picks, STATUS_DECLINED]))
             elif status == STATUS_QUIT:
-                self._send(23, bytes([SLOT_QUIT]))
-                self._send(24, bytes([STATUS_QUIT]))
-                self._send(23, bytes([SLOT_QUIT]))
+                if not self._quit_sent:
+                    self._quit_ds()
+                if self.remote is not None:
+                    self.remote.send("quit", b"\x01")
                 self.on_event("quit", self.trades)
+
+    def _traded(self) -> None:
+        """Both said yes: each side takes the other's chosen Pokemon."""
+        got = self.ds_party[self.ds_choice]
+        self.received.append(got)
+        self.last_trade = (got, self.party[self.our_slot])
+        if self.remote is None:
+            # PokeUDS's party for the room's next opening: the next offer, else what it received.
+            self.party[self.our_slot] = self.queued.pop(0) if self.queued else got
+        self.trades += 1
+        self.on_event("traded", got)
+
+    def _quit_ds(self) -> None:
+        """PokeUDS leaves the trade room (the DS did, or the partner did)."""
+        self._quit_sent = True
+        self._send(23, bytes([SLOT_QUIT]))
+        self._send(24, bytes([STATUS_QUIT]))
+        self._send(23, bytes([SLOT_QUIT]))
+
+    # -- a remote partner (Touch Trade, online) ------------------------------------------------------------------------
+
+    def _round_reset(self, keep_quit: bool = False) -> None:
+        """What one round of the trade room (up to one completed trade) knows about both sides."""
+        self._party_due = False                  # the DS's party went to the partner; theirs is not here yet
+        self._slots: dict[int, int] = {}         # the partner's party slot -> PokeUDS's
+        self._picks = 0                          # the DS's picks this round
+        self._ds_answer = 0                      # its answer to its last pick: 0, STATUS_CONFIRMED or STATUS_DECLINED
+        self._their_pick = b""                   # the partner's last pick and answer, as received
+        self._their_answer = b""
+        self._partner_chose = False              # PokeUDS's cursor said it chose (the partner's pick)
+        if not keep_quit:
+            self._quit_sent = False
+
+    def tick(self) -> None:
+        """Play what the remote partner did since the last tick: called after every exchange (Host), and after
+        each of the DS's moves. Without a remote it does nothing."""
+        r = self.remote
+        if r is None:
+            return
+        if self._held is not None:               # the DS proposed a trade before a partner was there
+            if r.ready():
+                self._held = None
+                self.agreed = True
+                self._send(103, bytes([ACTIVITY_TRADE]))
+            elif r.gone() or time.monotonic() - self._held > HOLD_PROPOSAL:
+                self._held = None
+                self._send(103, bytes([ACTIVITY_DECLINED]))
+                self.on_event("no partner", r.gone())
+            return
+        if self.ds.table != "trade" or self._quit_sent:
+            return
+        if why := r.gone():
+            self._quit_ds()
+            self.on_event("partner gone", why)
+            return
+        if self._party_due:
+            data = r.get("party")
+            if data is None:
+                return
+            self._party_due = False
+            if not self._partner_party(data):
+                return
+        # The partner's answer to the pick already shown goes first: a no and the next pick can come together.
+        self._partner_answer(r.get("answer"))
+        pick = r.get("pick")
+        if pick and len(pick) == 2 and pick != self._their_pick:
+            self._their_pick, self._their_answer = pick, b""
+            slot = self._slots.get(pick[1])
+            if slot is None:                     # a Pokemon this DS was never shown (refused, or not in the party)
+                self._partner_chose = False
+                self.on_event("refused", [f"the partner chose slot {pick[1] + 1}, which this DS was not shown"])
+            else:
+                self.our_slot, self._partner_chose = slot, True
+                self._send(23, bytes([slot]))
+                self._send(24, bytes([STATUS_CHOSE]))
+                self._send(23, bytes([slot]))
+                self.on_event("partner chose", self.party[slot])
+            self._partner_answer(r.get("answer"))
+        if self._ds_answer == STATUS_CONFIRMED and self._partner_chose and self.ds_choice is not None \
+                and self._their_answer[1:] == bytes([STATUS_CONFIRMED]):
+            self._send(24, bytes([STATUS_CONFIRMED]))
+            self._traded()
+            r.next_round()
+            self._round_reset(keep_quit=True)
+            self.ds_choice = None
+            return
+        if r.get("quit"):
+            self._quit_ds()
+            self.on_event("partner quit")
+
+    def _partner_answer(self, answer: bytes | None) -> None:
+        """The partner's yes or no to its pick (``_their_pick``): a no sends the DS back to choose, unless the DS
+        said no itself."""
+        if not answer or len(answer) != 2 or answer == self._their_answer or not self._their_pick \
+                or answer[0] != self._their_pick[0]:
+            return
+        self._their_answer = answer
+        if answer[1] == STATUS_DECLINED:
+            was_shown, self._partner_chose = self._partner_chose, False
+            if self._ds_answer != STATUS_DECLINED and was_shown:     # the DS's own no was answered already
+                self._send(24, bytes([STATUS_DECLINED]))
+                self.ds_choice = None
+                self.on_event("partner declined")
+
+    def _partner_party(self, data: bytes) -> bool:
+        """The partner's party becomes PokeUDS's, less what fails ``check``; False if nothing is left (PokeUDS
+        leaves the room)."""
+        records, refused = party_records(data), []
+        party, slots = [], {}
+        for i, record in enumerate(records):
+            reason, _ = self.check(record) if self.check else (None, "")
+            if reason:
+                refused.append(f"slot {i + 1}: {reason}")
+            else:
+                slots[i] = len(party)
+                party.append(record)
+        if refused:
+            self.remote.refuse("; ".join(refused))
+            self.on_event("refused", refused)
+        if not party:
+            self._quit_ds()
+            return False
+        self.party, self._slots = party, slots
+        self._send(22, party_struct(party))
+        self.on_event("partner party", [describe_record(r) for r in party])
+        return True
 
 
 # -- frames ------------------------------------------------------------------------------------------------------------
@@ -339,10 +509,11 @@ class Host(union.UnionRoomHost):
     BEACON_LEAD_US = 936                     # a retail host's beacon timestamps are this far before a TBTT
     VBLANK_US = 16715
 
-    def __init__(self, radio, *, offer: bytes, queued=(), filler: bytes | None = None, on_event=None,
-                 **trainer) -> None:
+    def __init__(self, radio, *, offer: bytes | None, queued=(), filler: bytes | None = None, on_event=None,
+                 remote=None, check=None, **trainer) -> None:
         super().__init__(radio, on_event=on_event, **trainer)
         self.offer, self.queued, self.filler = offer, list(queued), filler
+        self.remote, self.check = remote, check     # a Touch Trade's or an online trade's partner (Session)
         self.trainer_info = self.info[0x10:0x30]
         self.events = on_event or (lambda kind, detail=None: None)
         self.session: Session | None = None
@@ -457,7 +628,8 @@ class Host(union.UnionRoomHost):
             if self.session is None or self.ds_mac != ds:
                 self.ds_mac = ds
                 self.session = Session(self.trainer_info, self.mac, ds, self.offer, queued=self.queued,
-                                       filler=self.filler, on_event=self._session_event)
+                                       filler=self.filler, on_event=self._session_event, remote=self.remote,
+                                       check=self.check)
                 self.associated_at = time.perf_counter()   # the beacon says 2 players once it has joined, as melonDS's did
             self.events("associated", ds.hex(":"))
         elif kind in (0xC0, 0xA0) and ds == self.ds_mac:      # deauthentication, disassociation
@@ -474,7 +646,7 @@ class Host(union.UnionRoomHost):
             self._beacon_for(players=2, group=[(struct.unpack_from("<I", ti, 16)[0], ti[27] | ti[24] << 7)],
                              activity=0x0B)
         if self.log:
-            shown = describe_record(detail) if kind == "traded" else detail
+            shown = describe_record(detail) if kind in ("traded", "partner chose") else detail
             self.log.line(f"event {kind}" + (f": {shown}" if shown is not None else ""))
         self.events(kind, detail)
 
@@ -507,6 +679,8 @@ class Host(union.UnionRoomHost):
         last = 0.0
         while not self._stop.is_set():
             self._drain()
+            if self.session is not None:
+                self.session.tick()                     # the remote partner's moves (Touch Trade, online)
             if self.session is None or time.perf_counter() - self.associated_at < self.FIRST_CMD_DELAY:
                 time.sleep(0.002)
                 continue
@@ -560,19 +734,25 @@ def save_received(encrypted: bytes, folder: Path) -> Path:
 
 
 def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, sid: int, female: bool = False,
-        look: int | None = None, game: str = "platinum", channel: int = 7, log_folder: str | Path | None = None) -> int:
+        look: int | None = None, game: str = "platinum", channel: int = 7, log_folder: str | Path | None = None,
+        remote=None, check=None, touch: bool = False) -> int:
     """A Union Room session with PokeUDS hosting, until the DS leaves (or Ctrl+C, or the app's Stop): each trade
     takes the next of ``offers`` and saves what the DS sends in ``output``. What happens is printed and, for the
     app, sent as ``pokeuds.status`` events. The run's log and pcap (SessionLog) go in ``log_folder`` (default:
-    ``output``/ds-logs)."""
+    ``output``/ds-logs).
+
+    With a ``remote`` there are no ``offers``: PokeUDS plays the remote's party to the DS (``Session``), a Touch
+    Trade (``touch``, ``remote.MirrorRemote``) or an online partner's (``remote.PartnerRemote``, its Pokemon passed
+    through ``check``). Nothing is saved then: the DS's Pokemon went to the partner, or came back to it."""
     from ... import status
 
-    if not offers:
+    if not offers and remote is None:
         raise ValueError("choose a .pk4 to offer")
     look = look if look is not None else union.DEFAULT_LOOK[female]
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
     trades = 0
+    host: Host | None = None
 
     def say(text: str) -> None:
         print(text, flush=True)
@@ -580,6 +760,10 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
     def note(text: str) -> None:
         say(text)
         status.emit("note", text=text)
+
+    def offered(what: str) -> None:
+        if hasattr(remote, "offered"):
+            remote.offered(what)
 
     def event(kind: str, detail=None) -> None:
         nonlocal trades
@@ -589,40 +773,74 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
         elif kind == "joined":
             note(f"{detail} is talking to {name}")
         elif kind == "proposal":
-            note("the DS asks for a trade: accepted" if detail == ACTIVITY_TRADE else
+            note("the DS asks for a trade" + ("" if remote is not None and not remote.ready() else ": accepted")
+                 if detail == ACTIVITY_TRADE else
                  "the DS ends the chat" if detail == ACTIVITY_DECLINED else
                  f"the DS asks for activity {detail}: PokeUDS only trades, so it declines")
+        elif kind == "waiting":
+            note(f"no online partner yet: the DS waits up to {HOLD_PROPOSAL:.0f} s for one before PokeUDS declines")
+        elif kind == "no partner":
+            note("no online partner came, so PokeUDS declined the trade" + (f" ({detail})" if detail else "")
+                 + ": talk to it again once your partner's PokeUDS is running")
         elif kind == "trade room":
             status.emit("ds", state="trade room")
-            say("in the trade room: choose a Pokemon on the DS")
+            say("in the trade room: choose a Pokemon on the DS"
+                + ("; PokeUDS shows the DS its own party and picks what it picks" if touch else
+                   "; PokeUDS's party is your partner's, once their DS is in the trade room too" if remote else ""))
         elif kind == "party":
             note("the DS's party: " + "; ".join(detail))
+        elif kind == "partner party" and not touch:
+            note("your partner's party: " + "; ".join(detail))
+        elif kind == "refused":
+            note("left out of your partner's party: " + "; ".join(detail))
         elif kind == "chose":
             note(f"the DS offers its Pokemon in slot {detail + 1}")
+        elif kind == "partner chose" and not touch:
+            what = describe_record(detail)
+            note(f"your partner offers {what}")
+            offered(what)
+        elif kind == "partner declined" and not touch:
+            note("your partner said no: both choose again")
+            offered("")
         elif kind == "traded":
             trades += 1
-            path = save_received(detail, out)
             summary = describe_record(detail)
-            say(f"[done] trade {trades} complete: {summary} -> {path}")
-            status.emit("received", trade=trades, path=str(path), summary=summary, files=[str(path)])
-            if trades < len(offers):
-                note(f"next in the queue: {describe_record(offers[trades])}")
+            if remote is None:
+                path = save_received(detail, out)
+                say(f"[done] trade {trades} complete: {summary} -> {path}")
+                status.emit("received", trade=trades, path=str(path), summary=summary, files=[str(path)])
+                if trades < len(offers):
+                    note(f"next in the queue: {describe_record(offers[trades])}")
+                return
+            if touch:
+                summary = f"{summary}, back to the DS: a trade evolution happens there"
+            else:
+                got = host.session.last_trade[1] if host and host.session and host.session.last_trade else None
+                summary = (f"{describe_record(got)} for " if got else "") + summary
+                offered("")
+            say(f"[done] trade {trades} complete: {summary} (nothing kept)")
+            status.emit("received", trade=trades, path="", summary=summary, files=[])
         elif kind == "quit":
             note("the DS left the trade room")
+        elif kind == "partner quit":
+            note("your partner left the trade room, so PokeUDS leaves it too")
+        elif kind == "partner gone":
+            note(f"your partner is gone ({detail}): PokeUDS leaves the trade room")
         elif kind == "disconnected":
             say(f"the DS left: {detail}")
 
-    host = Host(radio, offer=offers[0], queued=offers[1:], name=name, tid=tid, sid=sid, female=female, look=look,
-                game=game, channel=channel, on_event=event)
+    host = Host(radio, offer=offers[0] if offers else None, queued=offers[1:], name=name, tid=tid, sid=sid,
+                female=female, look=look, game=game, channel=channel, on_event=event, remote=remote, check=check)
     host.log = SessionLog(Path(log_folder) if log_folder else out / "ds-logs")
-    host.log.line(f"offering {describe_record(offers[0])} (and {len(offers) - 1} more) as {name} ({look}) on "
-                  f"channel {channel}")
+    what = ("a Touch Trade (the DS's own party)" if touch else "an online partner's party" if remote is not None else
+            f"{describe_record(offers[0])} (and {len(offers) - 1} more)")
+    host.log.line(f"offering {what} as {name} ({look}) on channel {channel}")
     try:
         host.start()
         status.emit("radio", description=radio.describe())
         status.emit("ds", state="hosting", channel=channel)
-        say(f"{radio.describe()}: {name} is in the Union Room on channel {channel}, offering "
-            f"{describe_record(offers[0])}. Talk to them on the DS and choose Trade.")
+        say(f"{radio.describe()}: {name} is in the Union Room on channel {channel}, offering {what}. Talk to them "
+            "on the DS and choose Trade.")
         while not host.wait(0.5):
             pass
         status.emit("stopped", reason="session-ended")
@@ -630,6 +848,8 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
         status.emit("stopped", reason="user")
     finally:
         host.stop()
+        if remote is not None:
+            remote.close("the DS left")
         summary = f"CMDs {host.stats['cmds']}, unanswered {host.stats['missed']}, DS buffers {host.stats['buffers']}"
         host.log.line(summary)
         host.log.close()

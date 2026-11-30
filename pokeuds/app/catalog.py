@@ -50,6 +50,14 @@ DS_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how
               "complete a trade if the DS requests from PokeUDS.")
 DS_KEYS = ("dppt_hgss", "bw_b2w2")
 DS_NAME_LIMIT = 7              # a Gen 4 trainer name
+# The Debug page's simulated DSes (pokeuds.radio.demo_ds): --radio demo:<game> runs a DS trade without the board.
+DS_DEMOS = ("diamond", "pearl", "platinum", "heartgold", "soulsilver")
+
+
+def is_ds_demo(spec: str) -> bool:
+    """The radio is a simulated DS (``demo:platinum``...), which only the DS games trade with."""
+    kind, _, game = spec.partition(":")
+    return kind == "demo" and game.lower() in DS_DEMOS
 
 
 ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, the Virtual Console, then the DS
@@ -185,10 +193,12 @@ def profile_gaps(entry: Entry) -> list[str]:
 
 
 def online_ready(entry: Entry) -> bool:
-    """Whether the game trades online (docs/online.md): the Virtual Console games, X/Y, ORAS, Sun/Moon and USUM."""
+    """Whether the game trades online and by Touch Trade (docs/online.md): the Virtual Console games, X/Y, ORAS,
+    Sun/Moon, USUM and the DS games (BW and B2W2 once their trade is: ``missing_for_start`` says so until then)."""
     from ..online.trade import ROOMS
 
-    return entry.key in ("rby", "gsc") or (entry.key in ROOMS and (entry.group == "Generation 6" or entry.complete))
+    return entry.key in ("rby", "gsc") or entry.key in DS_KEYS or (
+        entry.key in ROOMS and (entry.group == "Generation 6" or entry.complete))
 
 
 def command(entry: Entry, settings: Settings, *, offer: str | list[str], role: str, host_title: str = "",
@@ -208,9 +218,14 @@ def command(entry: Entry, settings: Settings, *, offer: str | list[str], role: s
         common += ["--keys", settings.keys]
     args = (["-v"] if verbose else [])
     if entry.key in DS_KEYS:
-        # PokeUDS hosts (the DS's Union Room) and offers the queue in order; no console keys: a DS's link is open.
+        # PokeUDS hosts (the DS's Union Room) and offers the queue in order, or plays the partner's party (online)
+        # or the DS's own (a Touch Trade); no console keys: a DS's link is open.
+        code = settings.online_code.strip()
+        mode = (["--online", *(["--online-code", code] if code else [])] if online else
+                ["--touch-trade"] if touch else [])
         return args + ["ds", "trade", entry.key, "--radio", radio, *[x for path in queue for x in ("--offer", path)],
-                       "--output", settings.output, "--name", (settings.trainer_name or "POKEUDS")[:DS_NAME_LIMIT]]
+                       "--output", settings.output, "--name", (settings.trainer_name or "POKEUDS")[:DS_NAME_LIMIT],
+                       *mode]
     if entry.key in ("rby", "gsc"):
         args += ["vc", "trade", *common, "--partner", "gen1" if entry.key == "rby" else "gen2"]
         if trades is not None:
@@ -258,14 +273,25 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
         if not entry.complete:
             problems.append(f"PokeUDS cannot trade in {entry.name} yet: the DS Union Room trade is not implemented")
             return problems + [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
-        if not settings.radio_spec().startswith("esp32"):
-            problems.append("A DS trade needs the ESP32 board: choose it under Connection")
-        if not queue:
-            problems.append("Choose a Pokemon to offer: from the bank, Build one, or a file")
-        problems += [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
+        spec = settings.radio_spec()
+        if not spec.startswith("esp32") and not is_ds_demo(spec):
+            problems.append("A DS trade needs the ESP32 board: choose it under Connection (or a simulated DS on the "
+                            "Debug page)")
+        if online:
+            from .. import pkhex
+
+            if pkhex.helper_path() is None:
+                problems.append("An online trade checks the partner's Pokemon with PKHeX, which is not set up (Settings)")
+        elif not touch:
+            if not queue:
+                problems.append("Choose a Pokemon to offer: from the bank, Build one, or a file")
+            problems += [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
         if why := ds_name_problem(settings.trainer_name):
             problems.append(why)
         return problems
+    if is_ds_demo(settings.radio_spec()):
+        problems.append("The simulated DS trades only in the DS games: choose a simulated 3DS on the Debug page, or "
+                        "a radio under Connection")
     if not settings.radio_spec().startswith("demo") and (keys := settings.keys_problem()):
         problems.append(f"Console keys: {keys} (Settings)")
     if online or touch:
