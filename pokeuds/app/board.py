@@ -38,13 +38,14 @@ from pathlib import Path
 
 FIRMWARE_VERSION = (2, 1)
 FIRMWARE = "2.1-uds"
+FEATURE_NIFI_TSF = 0x40        # games/ds/union.py's: what the DS trades need, in images from 0.2.6 on
 # esptool's chip name -> (the image's chip part, its SHA-256, alpha: not yet seen working on that chip).
 IMAGES = {
-    "ESP32-S3": ("esp32s3", "7970f8ac109bf669f870f8bd3f3d31239236a78cc76e6107c48be4da67b75ed3", False),
-    "ESP32-C3": ("esp32c3", "80d0c45a06845d386b45e7c06238b1d01a33213a89e268c9004fdaf29870fa59", False),
-    "ESP32-C6": ("esp32c6", "5eab752c51a0712d8f9f413c3e8558b0f53ade2b86a232b5f0a043eae34f1984", False),
-    "ESP32": ("esp32", "33c9fee387c22b4d073127805e882a035da64c3afb718ab1035c040795cfeb55", True),
-    "ESP32-S2": ("esp32s2", "6ca0194a0f07e70a1d3c181a0560553ef2a3e655df6781125268a15b22349640", False),
+    "ESP32-S3": ("esp32s3", "cbb1bbf868cf0e13fafb75b3c0053b33bb8e02678ab777153c124ad5c460d052", False),
+    "ESP32-C3": ("esp32c3", "0c634ce63cf2b49827236a8b909057226994fea1c98596b948b8a1814475a95d", False),
+    "ESP32-C6": ("esp32c6", "7023617a944023501e7c9ca132aeae7068f80a1e7bcfd71bfcc6c88206356b70", False),
+    "ESP32": ("esp32", "05b7186202526796182cf3358191dfeb9779f0b1ca923ea3db7a9fe602da8140", True),
+    "ESP32-S2": ("esp32s2", "a0525e9fcd0c6f3be95c08d629e69d37fb44bca922def4a986c7e45b9488b6a2", False),
 }
 CHIPS = tuple(IMAGES)
 IMAGE_BYTES = 8 << 20          # a merged image is well under the flash of the boards it targets
@@ -129,6 +130,7 @@ class Identity:
     firmware: str
     mac: str
     build: str             # "uds", "ldn", "aio" (2.0 on; 2.0's uds is "ldn"); "gblink", "vcadapter" (1.8, 1.9); ""
+    features: int = -1     # HELLO_ACK's features byte; -1 when not known
 
 
 STANDALONE = ("aio", "vcadapter")   # the standalone VC-Adapter board's lines (2.0 on, 1.9)
@@ -170,7 +172,7 @@ def identify(port: str) -> Identity:
         elif radio.version >= (1, 8):
             build = "vcadapter" if board_line else "gblink"
         return Identity(radio.port_name, radio.version, f"{radio.version[0]}.{radio.version[1]}",
-                        ":".join(f"{b:02X}" for b in radio.factory_mac), build)
+                        ":".join(f"{b:02X}" for b in radio.factory_mac), build, radio.features)
     finally:
         radio.close()
 
@@ -215,6 +217,9 @@ def advice(identity: Identity) -> str:
                 "line for a board on a computer; installing replaces it.")
     if identity.version < FIRMWARE_VERSION:
         return f"PokeUDS includes firmware {FIRMWARE}, newer than this board's {identity.firmware}."
+    if identity.build == "uds" and identity.features >= 0 and not identity.features & FEATURE_NIFI_TSF:
+        return (f"PokeUDS includes a newer {FIRMWARE}, which trades with the Gen 4 and Gen 5 DS games. Install it for those; "
+                "the 3DS games work with this one.")
     if has_switch(identity.version, identity.build) and not has_switch(FIRMWARE_VERSION, FIRMWARE.split("-")[1]):
         return (f"Optional: this board's firmware ({identity.firmware}, {describe(identity)}) works, but restarts into its "
                 f"3DS mode each time PokeUDS connects. PokeUDS's {FIRMWARE} has the 3DS side only and never restarts. "

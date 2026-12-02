@@ -72,6 +72,18 @@ def test_what_to_install():
         assert "standalone" in text and "2.1-uds" in text
 
 
+def test_a_board_without_the_ds_trades_is_offered_the_new_image():
+    """2.1-uds images before 0.2.6's say 2.1 too; their HELLO features tell them apart."""
+    def advice(features):
+        return board.advice(board.Identity("COM4", (2, 1), "2.1", "", "uds", features))
+
+    from pokeuds.games.ds import union
+
+    assert board.FEATURE_NIFI_TSF == union.FEATURE_NIFI_TSF
+    assert "Gen 5" in advice(0x04) and "Gen 5" in advice(0x1C)
+    assert advice(0x1C | board.FEATURE_NIFI_TSF) == "" and advice(-1) == ""
+
+
 def test_the_3ds_only_line_is_offered_as_optional():
     """A board on 2.1-ldn works but is told 2.1-uds need not restart; 2.0-uds is older, so it is told so."""
     assert board.FIRMWARE == "2.1-uds" and board.FIRMWARE_VERSION == (2, 1)

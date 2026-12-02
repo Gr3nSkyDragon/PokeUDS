@@ -185,8 +185,9 @@ def test_the_trade_page_runs_a_gen4_trade():
     assert any("ESP32" in p for p in catalog.missing_for_start(entry, Settings(radio="ldnd"), [offer]))
     assert any("Choose a Pokemon" in p for p in catalog.missing_for_start(entry, s, []))
     assert any("trainer name" in p for p in catalog.missing_for_start(entry, Settings(trainer_name="Zoë"), [offer]))
-    gen5 = catalog.BY_KEY["bw_b2w2"]
-    assert not gen5.complete and any("not implemented" in p for p in catalog.missing_for_start(gen5, s, [offer]))
+    gen5 = catalog.BY_KEY["bw_b2w2"]                 # tests/test_ds_gen5trade.py has the rest
+    three = [catalog.Offer(f"{n}.pk5", "Emboar") for n in "abc"]      # three: no fodder, so no PKHeX needed
+    assert gen5.complete and catalog.missing_for_start(gen5, s, three) == []
 
 
 def test_pokeuds_ds_trade_needs_an_offer():

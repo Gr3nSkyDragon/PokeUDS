@@ -48,6 +48,9 @@ Poke Transporter and Pokemon Bank do.
     the distributor app's private key. That key is not shipped: the **Gen 7 Mystery Gift Key** card in Settings
     reads it from your own dump of the Gen 7 Local Distributor (00040000001A8900) and keeps it in `rsa_d_key.txt`
     beside `aes_keys.txt`. Retail game dumps hold only the public key.
+- **DS trades (Gen 4/5), experimental**: a Union Room trade with a retail DS, on the ESP32 board with the firmware PokeUDS
+  includes. In Diamond, Pearl, Platinum, HeartGold and SoulSilver the DS asks PokeUDS's trainer; in Black, White, Black 2
+  and White 2 PokeUDS calls the DS. Tested on the ESP32-S3 ([docs/cli.md](docs/cli.md), [docs/online.md](docs/online.md)).
 - **DS Mystery Gifts (Gen 4/5)**: Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and
   White 2 receive PKHeX's official cards, or a Pokemon or item card you build, over DS local wireless, as a store
   distribution sent them: the Gifts page's Nintendo DS game, on the same board and firmware. Working: Gen 4 on a

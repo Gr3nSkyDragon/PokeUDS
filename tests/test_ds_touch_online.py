@@ -293,7 +293,8 @@ def test_the_trade_page_runs_ds_online_and_touch_trades(monkeypatch):
     assert any("ESP32" in p for p in catalog.missing_for_start(entry, Settings(radio="demo", port="red"), [], touch=True))
     assert any("only in the DS games" in p for p in catalog.missing_for_start(catalog.BY_KEY["xy"], demo, None))
     gen5 = catalog.BY_KEY["bw_b2w2"]
-    assert any("not implemented" in p for p in catalog.missing_for_start(gen5, s, [], online=True))
+    assert any("come later" in p for p in catalog.missing_for_start(gen5, s, [], online=True))
+    assert any("come later" in p for p in catalog.missing_for_start(gen5, s, [], touch=True))
 
 
 @pytest.mark.parametrize("argv,why", [

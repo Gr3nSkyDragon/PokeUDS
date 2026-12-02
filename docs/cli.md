@@ -147,6 +147,24 @@ as the partner's DS does; Touch Trade (experimental) shows the DS its own party.
 is kept ([online.md](online.md), The DS games). `--radio demo:platinum` (diamond, pearl, heartgold, soulsilver) trades
 with a simulated DS instead of the board.
 
+The Gen 5 DS games (Black, White, Black 2, White 2), which need the firmware PokeUDS includes (0.2.6 on). Traded with a
+retail Black on the ESP32-S3:
+
+```bash
+python -m pokeuds ds trade bw_b2w2 --radio esp32 --offer first.pk5 --offer second.pk5
+```
+
+In Gen 5 the DS that walks up to another hosts, and PokeUDS cannot join a DS, so here PokeUDS does the calling: it
+hosts on channel 13, names the first Union Room DS it hears in its beacon, and asks it to trade once it joins. On the
+DS, go to the Union Room and wait for the request; don't walk up to PokeUDS's trainer. In the trade room PokeUDS
+offers the queue's first three Pokemon and takes the DS's **first** offer; the DS picks one of PokeUDS's. The game
+offers exactly three different Pokemon, so a shorter queue is made up with fodder: an Abra named Wrapper and an Absol
+named Optimism, level 5, built legal by PKHeX with PokeUDS's trainer as OT (PKHeX has to be set up for that). If the DS picks a
+fodder, that is what it gets, and a new one takes its place. After each trade the room opens again with the queue's next. `--as black` (white, black2, white2) is
+the game PokeUDS's trainer plays; `--radio demo:white` (black, black2, white2) trades with a simulated Gen 5 DS. Online
+and Touch Trade are Gen 4 only for now. The protocol is in `pokeuds/games/ds/gen5comm.py` (from three retail
+captures) and `gen5trade.py`.
+
 ## Building Pokemon
 
 ```bash

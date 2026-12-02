@@ -316,7 +316,9 @@ class Esp32Radio(Radio):
         next_ping = time.monotonic()
         while not self._stop.is_set():
             try:
-                data = self.serial.read(16384)
+                # What has come, or the first byte that does: read(16384) came back only once its 20 ms had passed, so every
+                # answer from the board reached PokeUDS up to 20 ms late.
+                data = self.serial.read(max(1, getattr(self.serial, "in_waiting", 0)))
             except Exception as exc:  # Unplugged.
                 log.error("ESP32 link lost: %s", exc)
                 break

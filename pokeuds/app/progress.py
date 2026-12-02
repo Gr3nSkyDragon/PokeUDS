@@ -83,9 +83,14 @@ class Progress:
         elif kind == "ds":                  # a DS trade: PokeUDS hosts in the Union Room
             self.console = "DS"
             state = event.get("state")
-            if state == "hosting":
+            if state == "hosting" and event.get("calls"):     # Gen 5: PokeUDS calls the DS (gen5trade)
+                self.headline = "Waiting for the DS: walk into the Union Room and wait for PokeUDS's call"
+                self.detail = f"Union Room, channel {event.get('channel')}. Don't talk to PokeUDS's trainer yourself."
+            elif state == "hosting":
                 self.headline = "Waiting for the DS: talk to PokeUDS's trainer in the Union Room"
                 self.detail = f"Union Room, channel {event.get('channel')}"
+            elif state == "calling":
+                self.headline = f"Calling {event.get('name') or 'the DS'}: say yes to the request on the DS"
             elif state == "connected":
                 self.steps["console"] = True
                 self.headline, self.detail = "DS connected", ""

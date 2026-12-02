@@ -48,16 +48,23 @@ class Entry:
 DS_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how a real DS communicates, an ESP32 "
               "can't communicate fast enough to join a real DS, but it can approximate the connection well enough to "
               "complete a trade if the DS requests from PokeUDS.")
+# Gen 5's: there the DS that walks up hosts, so PokeUDS calls the DS instead (games/ds/gen5trade.py).
+DS5_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how a real DS communicates, an ESP32 "
+               "can't communicate fast enough to join a real DS, but it can approximate the connection well enough "
+               "to complete a trade when PokeUDS calls the DS.")
 DS_KEYS = ("dppt_hgss", "bw_b2w2")
 DS_NAME_LIMIT = 7              # a Gen 4 trainer name
 # The Debug page's simulated DSes (pokeuds.radio.demo_ds): --radio demo:<game> runs a DS trade without the board.
 DS_DEMOS = ("diamond", "pearl", "platinum", "heartgold", "soulsilver")
+DS5_DEMOS = ("black", "white", "black2", "white2")
 
 
-def is_ds_demo(spec: str) -> bool:
-    """The radio is a simulated DS (``demo:platinum``...), which only the DS games trade with."""
+def is_ds_demo(spec: str, entry_key: str = "") -> bool:
+    """The radio is a simulated DS (``demo:platinum``, ``demo:white``...), which only the DS games trade with; with
+    ``entry_key``, one of that game's generation."""
     kind, _, game = spec.partition(":")
-    return kind == "demo" and game.lower() in DS_DEMOS
+    demos = DS5_DEMOS if entry_key == "bw_b2w2" else DS_DEMOS if entry_key else DS_DEMOS + DS5_DEMOS
+    return kind == "demo" and game.lower() in demos
 
 
 ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, the Virtual Console, then the DS
@@ -88,14 +95,15 @@ ENTRIES = (                    # the Trade page's order: Gen 6, Gen 7, the Virtu
           True, _host_titles(2)),
     Entry("dppt_hgss", "DPPt / HGSS", "Nintendo DS", "a Gen 4 DS game (Diamond, Pearl, Platinum, HeartGold or SoulSilver)",
           ("pk4",), DS_NO_JOIN,
-          "On the DS, go to the Union Room (a Pokemon Center's upstairs counter). PokeUDS's trainer appears there: "
+          "On the DS, go into the Union Room. PokeUDS's trainer appears there: "
           "talk to it and choose Trade.",
           True, can_join=False),
     Entry("bw_b2w2", "BW / B2W2", "Nintendo DS", "a Gen 5 DS game (Black, White, Black 2 or White 2)",
-          ("pk5",), DS_NO_JOIN,
-          "On the DS, go to the Union Room (a Pokemon Center's link counter). PokeUDS's trainer appears there: "
-          "talk to it and choose Trade.",
-          False, can_join=False),
+          ("pk5",), DS5_NO_JOIN,
+          "On the DS, go into the Union Room and wait: PokeUDS's trainer calls your DS and asks it to trade, and the "
+          "request shows up on the DS. Say yes. Don't walk up to PokeUDS's trainer yourself. A queue with fewer than "
+          "three Pokemon is filled up with fodder. PokeUDS takes the first Pokemon your DS offers.",
+          True, can_join=False),
 )
 BY_KEY = {e.key: e for e in ENTRIES}
 
@@ -175,6 +183,9 @@ def trade_mode(entry: Entry, offer: Offer) -> str:
         return "Gen 1 trade" if offer.generation == 1 else "Time Capsule: PokeUDS plays a Gen 2 game"
     if entry.key == "gsc":
         return "Gen 2 Trade Center, with mail" if offer.generation == 2 else "Time Capsule: PokeUDS plays a Gen 1 game"
+    if entry.key == "bw_b2w2":
+        return ("Union Room trade: PokeUDS calls the DS and asks; it offers three of the queue, and takes the DS's "
+                "first offer")
     if entry.key in DS_KEYS:
         return "Union Room trade: PokeUDS hosts and the DS asks it for a trade"
     if entry.group == "Generation 6":
@@ -194,7 +205,7 @@ def profile_gaps(entry: Entry) -> list[str]:
 
 def online_ready(entry: Entry) -> bool:
     """Whether the game trades online and by Touch Trade (docs/online.md): the Virtual Console games, X/Y, ORAS,
-    Sun/Moon, USUM and the DS games (BW and B2W2 once their trade is: ``missing_for_start`` says so until then)."""
+    Sun/Moon, USUM and the DS games (for BW and B2W2 ``missing_for_start`` says they are not there yet)."""
     from ..online.trade import ROOMS
 
     return entry.key in ("rby", "gsc") or entry.key in DS_KEYS or (
@@ -250,13 +261,18 @@ def queue_problems(entry: Entry, queue: list[Offer]) -> list[str]:
     return problems
 
 
-def ds_name_problem(name: str) -> str:
+def ds_name_problem(name: str, entry_key: str = "dppt_hgss") -> str:
     """Why the DS games cannot show the trainer's name (Settings), or "": they show the first 7 letters, in their own
-    character set."""
+    character set (Gen 5's: UTF-16)."""
     from .. import pk45
 
     try:
-        pk45.encode_g4((name or "POKEUDS")[:DS_NAME_LIMIT], DS_NAME_LIMIT + 1)
+        if entry_key == "bw_b2w2":
+            from ..games.ds.gen5trade import encode_name
+
+            encode_name((name or "POKEUDS")[:DS_NAME_LIMIT], 16)
+        else:
+            pk45.encode_g4((name or "POKEUDS")[:DS_NAME_LIMIT], DS_NAME_LIMIT + 1)
     except ValueError:
         return f"The DS games cannot show the trainer name {name!r}: choose another in Settings"
     return ""
@@ -274,10 +290,13 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
             problems.append(f"PokeUDS cannot trade in {entry.name} yet: the DS Union Room trade is not implemented")
             return problems + [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
         spec = settings.radio_spec()
-        if not spec.startswith("esp32") and not is_ds_demo(spec):
-            problems.append("A DS trade needs the ESP32 board: choose it under Connection (or a simulated DS on the "
-                            "Debug page)")
-        if online:
+        if not spec.startswith("esp32") and not is_ds_demo(spec, entry.key):
+            problems.append("A DS trade needs the ESP32 board: choose it under Connection (or a simulated DS of this "
+                            "generation on the Debug page)")
+        if entry.key == "bw_b2w2" and (online or touch):
+            problems.append("BW / B2W2 trade from PokeUDS's queue for now: online and Touch Trade come later. Turn "
+                            "the switch off")
+        elif online:
             from .. import pkhex
 
             if pkhex.helper_path() is None:
@@ -286,7 +305,13 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
             if not queue:
                 problems.append("Choose a Pokemon to offer: from the bank, Build one, or a file")
             problems += [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
-        if why := ds_name_problem(settings.trainer_name):
+            if entry.key == "bw_b2w2" and queue and len({Path(o.path) for o in queue}) < 3:
+                from .. import pkhex
+
+                if pkhex.helper_path() is None:
+                    problems.append("BW / B2W2 offer three Pokemon: queue three, or set up PKHeX (Settings) so "
+                                    "PokeUDS can make up the rest with fodder")
+        if why := ds_name_problem(settings.trainer_name, entry.key):
             problems.append(why)
         return problems
     if is_ds_demo(settings.radio_spec()):

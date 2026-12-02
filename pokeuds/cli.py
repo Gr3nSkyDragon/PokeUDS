@@ -564,17 +564,28 @@ def cmd_vc_convert(args) -> int:
 
 
 def cmd_ds_trade(args) -> int:
-    """A Gen 4 Union Room trade: PokeUDS's trainer stands in the DS's Union Room, and the DS asks it for a trade."""
+    """A DS Union Room trade. Gen 4: PokeUDS's trainer stands in the DS's Union Room, and the DS asks it for a trade.
+    Gen 5: PokeUDS calls the DS and asks it."""
     from .app.settings import Settings
     from .games.ds import gen4trade
     from .radio import open_radio
 
-    from .radio.demo_ds import GAMES as DEMO_DS
+    from .radio.demo_ds import GAMES as DEMO_GEN4, GEN5_GAMES as DEMO_GEN5
 
+    gen5 = args.game == "bw_b2w2"
+    demos = DEMO_GEN5 if gen5 else DEMO_GEN4
     kind, _, demo = args.radio.lower().partition(":")
-    if kind != "esp32" and not (kind == "demo" and demo in DEMO_DS):
+    if kind != "esp32" and not (kind == "demo" and demo in demos):
         raise SystemExit("a DS trade needs the ESP32 board (esp32-uds-bridge with its NiFi host mode), or a "
-                         f"simulated DS: --radio demo:{'|'.join(DEMO_DS)}")
+                         f"simulated DS: --radio demo:{'|'.join(demos)}")
+    from .games.ds.gen5trade import VERSIONS as GEN5_VERSIONS
+
+    versions = list(GEN5_VERSIONS) if gen5 else ["diamond", "pearl", "platinum", "heartgold", "soulsilver"]
+    args.as_game = args.as_game or ("black" if gen5 else "platinum")
+    if args.as_game not in versions:
+        raise SystemExit(f"--as {args.as_game}: {args.game} takes {', '.join(versions)}")
+    if gen5:
+        return _ds_trade_gen5(args)
     if args.online_code is not None:
         args.online = True
     if args.touch_trade and args.online:
@@ -615,14 +626,46 @@ def cmd_ds_trade(args) -> int:
     except (RuntimeError, OSError) as exc:
         raise SystemExit(f"error: {exc}") from None
     try:
-        return gen4trade.run(radio, offers, output=args.output, name=args.name[:7], tid=tid, sid=sid,
-                             female=args.female, look=args.look, game=args.as_game, channel=args.channel,
-                             remote=remote, check=check, touch=args.touch_trade)
-    except ValueError as exc:                 # a name the games cannot spell, a look that is not a Union Room one
-        raise SystemExit(f"error: {exc}") from None
         if args.online:
             remote = ds_remote.PartnerRemote(args.game, code, name=args.name[:7], say=lambda text: print(text, flush=True))
             check = ds_remote.checker(args.game)
+        return gen4trade.run(radio, offers, output=args.output, name=args.name[:7], tid=tid, sid=sid,
+                             female=args.female, look=args.look, game=args.as_game, channel=args.channel or 7,
+                             remote=remote, check=check, touch=args.touch_trade)
+    except ValueError as exc:                 # a name the games cannot spell, a look that is not a Union Room one
+        raise SystemExit(f"error: {exc}") from None
+    finally:
+        radio.close()
+
+
+def _ds_trade_gen5(args) -> int:
+    """A Gen 5 Union Room trade: PokeUDS calls the first DS it hears and asks it (games/ds/gen5trade.py)."""
+    from .app.settings import Settings
+    from .games.ds import gen5trade
+    from .radio import open_radio
+
+    if args.online or args.online_code is not None or args.touch_trade:
+        raise SystemExit("BW / B2W2 trade from PokeUDS's queue for now: online and Touch Trade come later")
+    offers = []
+    for path in args.offer or []:
+        try:
+            offers.append(gen5trade.offer_record(_offer_file(path)))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"{path}: {exc}") from None
+    if not offers:
+        raise SystemExit("choose a .pk5 to offer (--offer); repeat it to queue more (three are offered at a time)")
+    trainer = Settings.load().trainer or {}
+    tid = args.tid if args.tid is not None else int(trainer.get("tid", 12345))
+    sid = args.sid if args.sid is not None else int(trainer.get("sid", 54321))
+    try:
+        radio = open_radio(args.radio)
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(f"error: {exc}") from None
+    try:
+        return gen5trade.run(radio, offers, output=args.output, name=args.name[:gen5trade.NAME_LIMIT], tid=tid,
+                             sid=sid, version=args.as_game, channel=args.channel or gen5trade.CHANNEL)
+    except ValueError as exc:                 # a name the game cannot show
+        raise SystemExit(f"error: {exc}") from None
     finally:
         radio.close()
 
@@ -1236,14 +1279,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output")
     p.set_defaults(func=cmd_vc_convert)
 
-    ds = sub.add_parser("ds", help="Nintendo DS games: a Gen 4 Union Room trade, PokeUDS hosting")
+    ds = sub.add_parser("ds", help="Nintendo DS games: a Gen 4 or Gen 5 Union Room trade, PokeUDS hosting")
     dsub = ds.add_subparsers(dest="ds_command", required=True)
-    p = dsub.add_parser("trade", help="trade in a Gen 4 Union Room: PokeUDS's trainer stands there and the DS asks "
-                                      "it for a trade (docs: pokeuds/games/ds/gen4trade.py)")
-    p.add_argument("game", choices=["dppt_hgss"])
+    p = dsub.add_parser("trade", help="trade in a Union Room. Gen 4 (dppt_hgss): PokeUDS's trainer stands there and "
+                                      "the DS asks it for a trade (pokeuds/games/ds/gen4trade.py). Gen 5 (bw_b2w2): "
+                                      "PokeUDS calls the DS and asks it (gen5trade.py)")
+    p.add_argument("game", choices=["dppt_hgss", "bw_b2w2"])
     p.add_argument("--radio", default="esp32", help="esp32[:PORT]: the board, with esp32-uds-bridge's NiFi host mode; "
-                                                    "demo:platinum (diamond, pearl, heartgold, soulsilver): a "
-                                                    "simulated DS")
+                                                    "demo:platinum (diamond, pearl, heartgold, soulsilver; for "
+                                                    "bw_b2w2 black, white, black2, white2): a simulated DS")
     p.add_argument("--online", action="store_true",
                    help="trade with a player far away: their DS's party is PokeUDS's in the trade room and yours "
                         "theirs, each side saying yes only once both DSes have (docs/online.md)")
@@ -1253,17 +1297,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--touch-trade", action="store_true",
                    help="trade evolutions: PokeUDS shows the DS its own party and picks what it picks, so the DS "
                         "receives its own Pokemon and evolves it if a trade evolves it; nothing is kept (no --offer)")
-    p.add_argument("--channel", type=int, default=7, choices=(1, 7, 13), help="the Union Room's channel (default 7)")
-    p.add_argument("--offer", action="append", help="the .pk4 to offer; repeat it to queue more, one per trade")
+    p.add_argument("--channel", type=int, choices=(1, 7, 13),
+                   help="the Union Room's channel (default 7 for Gen 4, 13 for Gen 5)")
+    p.add_argument("--offer", action="append", help="the .pk4 (.pk5) to offer; repeat it to queue more, one per trade "
+                                                    "(Gen 5 offers three at a time)")
     p.add_argument("--output", default="received", help="folder for the Pokemon received (default: received/)")
     p.add_argument("--name", default="POKEUDS", help="the trainer's name in the Union Room (up to 7 letters)")
     p.add_argument("--tid", type=int, help="the trainer ID (default: the app's trainer)")
     p.add_argument("--sid", type=int, help="the secret ID (default: the app's trainer)")
     p.add_argument("--female", action="store_true", help="a female trainer (default: male)")
     p.add_argument("--look", type=int, help="the trainer class shown (default Psychic, or Ace Trainer with --female)")
-    p.add_argument("--as", dest="as_game", default="platinum",
-                   choices=["diamond", "pearl", "platinum", "heartgold", "soulsilver"],
-                   help="the game PokeUDS's trainer says it plays (default platinum)")
+    p.add_argument("--as", dest="as_game",
+                   help="the game PokeUDS's trainer says it plays: diamond, pearl, platinum (default), heartgold, "
+                        "soulsilver; for bw_b2w2 black (default), white, black2, white2")
     p.set_defaults(func=cmd_ds_trade)
 
     bd = sub.add_parser("board", help="ESP32 boards and their esp32-uds-bridge firmware")

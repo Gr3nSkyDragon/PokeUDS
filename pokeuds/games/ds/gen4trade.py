@@ -508,6 +508,8 @@ class Host(union.UnionRoomHost):
     FIRST_CMD_DELAY = 0.02                   # after the association response: melonDS's first CMD came 15 ms after it
     BEACON_LEAD_US = 936                     # a retail host's beacon timestamps are this far before a TBTT
     VBLANK_US = 16715
+    BEACON_INTERVAL_TU = union.BEACON_INTERVAL_TU
+    DTIM_ALTERNATE = False                   # Gen 4: count 0 always, as it has traded; gen5trade: as a retail Black
 
     def __init__(self, radio, *, offer: bytes | None, queued=(), filler: bytes | None = None, on_event=None,
                  remote=None, check=None, **trainer) -> None:
@@ -530,6 +532,7 @@ class Host(union.UnionRoomHost):
         self.associated_at = 0.0
         self.log = None                          # a SessionLog, when the run keeps one
         self._trainer = trainer
+        self._beacon_epoch: float | None = None   # set by _beacons: perf_counter() where its TSF starts
 
     # The reader thread: everything goes to the inbox, the host thread acts on it.
     def _intercept(self, frame) -> None:
@@ -579,9 +582,10 @@ class Host(union.UnionRoomHost):
             return first
 
     def _beacons(self) -> None:
-        interval = union.BEACON_INTERVAL_TU * 1024
+        interval = self.BEACON_INTERVAL_TU * 1024
         vtsf_at = 24 + 12 + 4 + 3 + 7 + 2 + 6     # Nintendo's element (after its tag and length) + 6
         epoch, k = time.perf_counter(), 0
+        self._beacon_epoch = epoch               # the TSF's origin, for anything timed to it (gen5trade's CMDs)
         while not self._stop.is_set():
             k += 1
             due = epoch + k * interval / 1e6
@@ -596,6 +600,8 @@ class Host(union.UnionRoomHost):
             tsf = int((now - epoch) * 1e6) + interval - self.BEACON_LEAD_US
             frame = bytearray(self.frame)
             struct.pack_into("<Q", frame, 24, tsf)
+            if self.DTIM_ALTERNATE and frame[43] == 5:   # the TIM's DTIM count, 1 and 0 in turn (period 2)
+                frame[45] = k % 2
             frame[22:24] = _seq_control(self._next_seq())
             struct.pack_into("<H", frame, vtsf_at, ((tsf - tsf % self.VBLANK_US) >> 6) & 0xFFFF)
             self.radio._send(CMD_TX_FRAME, bytes([0, TX_RATE_2M]) + bytes(frame))   # as melonDS's bridge sent its
@@ -627,9 +633,7 @@ class Host(union.UnionRoomHost):
             self._tx_frame(assoc_response(self.mac, ds, self._next_seq()))
             if self.session is None or self.ds_mac != ds:
                 self.ds_mac = ds
-                self.session = Session(self.trainer_info, self.mac, ds, self.offer, queued=self.queued,
-                                       filler=self.filler, on_event=self._session_event, remote=self.remote,
-                                       check=self.check)
+                self.session = self._new_session(ds)
                 self.associated_at = time.perf_counter()   # the beacon says 2 players once it has joined, as melonDS's did
             self.events("associated", ds.hex(":"))
         elif kind in (0xC0, 0xA0) and ds == self.ds_mac:      # deauthentication, disassociation
@@ -639,6 +643,11 @@ class Host(union.UnionRoomHost):
             if self.log:
                 self.log.line(f"disconnected: {how}, reason {reason}")
             self._stop.set()
+
+    def _new_session(self, ds: bytes):
+        """The protocol for the DS that just associated (gen5trade.Host has its own)."""
+        return Session(self.trainer_info, self.mac, ds, self.offer, queued=self.queued, filler=self.filler,
+                       on_event=self._session_event, remote=self.remote, check=self.check)
 
     def _session_event(self, kind: str, detail=None) -> None:
         if kind == "joined" and self.session and self.session.ds_info:
@@ -666,12 +675,16 @@ class Host(union.UnionRoomHost):
                 continue
             mpdu = item[1]
             if (mpdu[0] & 0x0C) == 0x08 and mpdu[16:22] == MP_REPLY:      # a reply to a CMD
-                if self.session and len(mpdu) >= 24 + 2 + comm.SLOT and \
-                        struct.unpack_from("<H", mpdu, 24)[0] == comm.CHILD_HEADER:
-                    self.session.from_ds(mpdu[26:26 + comm.SLOT])
-                    self.stats["buffers"] += 1
+                self._reply(mpdu)
             elif (mpdu[0] & 0x0C) == 0x00:
                 self._management(mpdu)
+
+    def _reply(self, mpdu: bytes) -> None:
+        """A DS's reply to a CMD: its buffer, to the session (gen5trade.Host reads its own)."""
+        if self.session and len(mpdu) >= 24 + 2 + comm.SLOT and \
+                struct.unpack_from("<H", mpdu, 24)[0] == comm.CHILD_HEADER:
+            self.session.from_ds(mpdu[26:26 + comm.SLOT])
+            self.stats["buffers"] += 1
 
     def _run(self) -> None:
         frame: bytes | None = None

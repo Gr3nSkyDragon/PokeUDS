@@ -237,8 +237,6 @@ trades, mgba_LDN `wiki/vc_link.md`) and on its waiting, with no timer, for the p
 waits decides how far apart in time the two players may sit down at the table. If it gives up, the fallback is a
 gate before the round opening, or Lorenzooone's stand-in round.
 
-
-### Tested, and not
 ### The DS games
 
 A Gen 4 trade room (DPPt, HGSS) has the Game Boy's shape: both machines send their whole party first, then each
@@ -278,6 +276,8 @@ processes through a loopback relay). Not tried with a real DS yet, online or by 
 retail DS waits in the trade room for PokeUDS's party (the partner's DS has to get there too), and whether a retail DS
 takes PokeUDS's "chose" before its own pick (a real partner can pick first, so it should).
 
+
+### Tested, and not
 
 `tests/test_offers.py` drives a Gen 6 and a Gen 7 session from a scripted partner against a second engine standing
 in for the console: offering after the console, the yes held for the partner, a partner taking its offer back, a

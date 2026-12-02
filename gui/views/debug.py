@@ -12,7 +12,8 @@ DEMOS = [("", "Off"), ("red", "Red (Gen 1)"), ("blue", "Blue (Gen 1)"), ("yellow
          ("crystal", "Crystal (Gen 2 Trade Center)"), ("x", "X (Gen 6, in the PSS)"),
          ("sun", "Sun (Gen 7, in the Festival Plaza)"), ("um", "Ultra Moon (Gen 7, in the Festival Plaza)"),
          ("platinum", "Platinum (Gen 4 DS, in the Union Room)"),
-         ("heartgold", "HeartGold (Gen 4 DS, in the Union Room)")]
+         ("heartgold", "HeartGold (Gen 4 DS, in the Union Room)"),
+         ("white", "White (Gen 5 DS, in the Union Room)")]
 
 
 class DebugView(View):

@@ -54,8 +54,16 @@ BEACON_INTERVAL_TU = 51          # what the games use
 # Play (WMB) commands and events: a board tells which it is by its HELLO features (NIFI_HOST is 0x10, WMB's 0x08).
 CMD_NIFI_HOST = 0x21             # {channel:u8, flags:u8, mac[6], beacon_interval_tu:u16} -> STATUS
 CMD_STOP = 0x03
+CMD_SET_BEACON = 0x07            # {mpdu...}: the template the board sends
 EVT_NIFI_RX = 0xA0               # {channel, rssi, rate, flags, match, rx_state, rx_ts:u32, cb_us:u32, sig_len:u16, mpdu+FCS}
 FEATURE_NIFI_HOST = 0x10
+# TSF mode (uds_wire.h, firmware with FEATURE_NIFI_TSF): the radio writes its own TSF counter into every beacon it sends, and
+# a DS times its wake-ups from that, so the board times the beacons on it (NIFI_HOST's beacon_mode) and holds a CMD flagged
+# ACK_AT_VBLANK for the point past the counter's vblank (cmd_offset_us); each beacon is reported as EVT_NIFI_BEACON.
+FEATURE_NIFI_TSF = 0x40          # 0x20 is the unreleased Download Play firmware's
+BEACON_TSF = 0x01                # beacon_mode: TSF mode; bits 1-2 the counter (0 the station's)
+ACK_AT_VBLANK = 0x10
+EVT_NIFI_BEACON = 0xA5           # {seq:u16, counter:u8, flags:u8, tsf:u64, target:u64, esp_us:u32, counters:4 x u32}
 
 # A Union Room beacon from a Platinum game, minus what ``beacon`` writes: the 802.11 header, fixed fields (interval 51
 # TU, capability 0x0021), rates (1 and 2 Mbit/s), the channel, a TIM, then Nintendo's element.
@@ -170,16 +178,19 @@ class UnionRoomHost:
         if r.serial is None:
             r.open()
         if not r.features & FEATURE_NIFI_HOST:
-            raise RuntimeError(f"the board's firmware ({r.firmware}) has no DS host mode: flash esp32-uds-bridge from "
-                               "VC-Adapter's nifi branch (2.1-uds-nifi-host)")
+            raise RuntimeError(f"the board's firmware ({r.firmware}) cannot trade with a DS: install the firmware PokeUDS "
+                               "includes, on the Board page")
         self._dispatch = r._dispatch
         r._dispatch = self._intercept           # NiFi frames come as events Esp32Radio reads as Download Play ones
-        result = _command(r, CMD_NIFI_HOST, bytes([self.channel, 0]) + self.mac
-                          + struct.pack("<H", BEACON_INTERVAL_TU))
+        result = _command(r, CMD_NIFI_HOST, self._host_payload())
         if result != 0:
             raise RuntimeError(f"the board refused DS host mode ({result})")
         r._beacon = None                         # set_beacon skips a template it thinks the board has
         r.set_beacon(self.frame)
+
+    def _host_payload(self) -> bytes:
+        """NIFI_HOST's: channel, flags, MAC and the board's beacon interval (gen5trade adds TSF mode)."""
+        return bytes([self.channel, 0]) + self.mac + struct.pack("<H", BEACON_INTERVAL_TU)
 
     def stop(self) -> None:
         r = self.radio

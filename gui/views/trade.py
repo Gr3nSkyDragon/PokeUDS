@@ -436,7 +436,7 @@ class TradeView(View):
         # Literal texts, so scripts/extract_strings.py lists them for language packs.
         # A DS game grays Joins out (catalog.DS_NO_JOIN says why, below the buttons).
         segments = [ft.Segment("join", label=ft.Text("Joins"), disabled=not entry.can_join,
-                               tooltip=None if entry.can_join else catalog.DS_NO_JOIN),
+                               tooltip=None if entry.can_join else entry.join_steps),
                     ft.Segment("host", label=ft.Text("Hosts"))]
         role = ft.SegmentedButton(
             segments=segments,
@@ -462,10 +462,10 @@ class TradeView(View):
             if not self.ds_join_dismissed:
                 controls.append(ft.Container(ft.Row([
                     ft.Icon(ft.Icons.INFO_OUTLINE, color=t.INFO, size=18),
-                    ft.Text(catalog.DS_NO_JOIN, color=t.TEXT, size=13, expand=True),
+                    ft.Text(entry.join_steps, color=t.TEXT, size=13, expand=True),   # catalog.DS_NO_JOIN, DS5_NO_JOIN
                     ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
                     spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
-            if entry.complete:
+            if entry.complete and entry.key != "bw_b2w2":     # Gen 5's notes are in its steps
                 if not self.online and not self.touch:       # the queue's trade (online and Touch say their own)
                     controls.append(t.label(
                         "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines "

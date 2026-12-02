@@ -262,7 +262,7 @@ menu, on a simulated air, through the real UDS, Pia and Game Boy code; X and Sun
 engines playing a console in the PSS and the Festival Plaza. Each trades once and leaves. It is for trying the app
 and for development, and proves nothing about a real console. It needs no console keys.
 
-It also picks a simulated DS (Platinum, HeartGold), for the DS games' pages: it stands in for the ESP32 board in front
+It also picks a simulated DS (Platinum, HeartGold; White for BW / B2W2, which PokeUDS calls), for the DS games' pages: it stands in for the ESP32 board in front
 of PokeUDS's real Union Room host, and a scripted DS joins, trades once (from the queue, by Touch Trade, or online with
 a second PokeUDS that has one too) and leaves (docs/online.md, The DS games).
 
