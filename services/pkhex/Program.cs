@@ -38,6 +38,9 @@ static partial class Program
         ["hgss"] = new("hgss", [GameVersion.HG, GameVersion.SS], () => new PK4(), () => new SAV4HGSS(), 4),
         ["bw"] = new("bw", [GameVersion.B, GameVersion.W], () => new PK5(), () => new SAV5BW(), 5),
         ["b2w2"] = new("b2w2", [GameVersion.B2, GameVersion.W2], () => new PK5(), () => new SAV5B2W2(), 5),
+        // The Trade page's DS games: every Gen 4 game at once, and every Gen 5 one (the builder and the bank's checks).
+        ["dppt_hgss"] = new("dppt_hgss", [GameVersion.Pt, GameVersion.D, GameVersion.P, GameVersion.HG, GameVersion.SS], () => new PK4(), () => new SAV4HGSS(), 4),
+        ["bw_b2w2"] = new("bw_b2w2", [GameVersion.B2, GameVersion.W2, GameVersion.B, GameVersion.W], () => new PK5(), () => new SAV5B2W2(), 5),
         ["xy"] = new("xy", [GameVersion.X, GameVersion.Y], () => new PK6(), () => new SAV6XY(), 6),
         ["oras"] = new("oras", [GameVersion.OR, GameVersion.AS], () => new PK6(), () => new SAV6AO(), 6),
         ["sm"] = new("sm", [GameVersion.SN, GameVersion.MN], () => new PK7(), () => new SAV7SM(), 7),

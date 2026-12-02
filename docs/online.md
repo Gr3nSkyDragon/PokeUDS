@@ -239,6 +239,45 @@ gate before the round opening, or Lorenzooone's stand-in round.
 
 
 ### Tested, and not
+### The DS games
+
+A Gen 4 trade room (DPPt, HGSS) has the Game Boy's shape: both machines send their whole party first, then each
+picks, then both answer. So the DS trades online the way the VC does (`pokeuds/games/ds/remote.py`,
+`gen4trade.Session` with a remote): PokeUDS hosts its DS's Union Room as in a local trade, and in the trade room it
+plays the partner's DS to its own.
+
+| step | what the DS sends | what PokeUDS answers |
+|---|---|---|
+| the Union Room's trade proposal | activity 3 | yes once a partner is paired; until then the answer is held, up to 60 s, then no |
+| party | its 1424-byte party struct | sent to the partner (`share`: `party`); the partner's party, once it has come and each Pokemon has passed PKHeX (`remote.checker`), as PokeUDS's own. A Pokemon that fails is left out and the partner is told why |
+| pick | cursor and status 2 | sent on (`pick`: [n, slot], the DS's n-th pick this round); PokeUDS's cursor goes where the partner's DS picked, and says it chose, once that pick has come |
+| answer | status 3 yes or 4 no | sent on (`answer`: [n, status]); PokeUDS says yes once both DSes have. A no from either sends both back to choose |
+| quit | slot 12, status 1 | sent on (`quit`); the partner's PokeUDS leaves the room too |
+
+The relay room is `gen4`: Diamond, Pearl, Platinum, HeartGold and SoulSilver meet there, as they trade locally. BW and
+B2W2 get `gen5` once their trade exists. Nothing is written; what the DS sends is the partner's now.
+
+**Touch Trade** on a DS is the same engine with the DS as its own partner (`remote.MirrorRemote`): its party comes
+back as PokeUDS's, its pick as PokeUDS's pick, its answer as PokeUDS's answer, so it receives its own Pokemon and a
+trade evolution happens there.
+
+**Without a DS**: the Debug page's simulated DS (`--radio demo:platinum`, or diamond, pearl, heartgold, soulsilver;
+`pokeuds/radio/demo_ds.py`) stands in for the board. It answers PokeUDS's real Union Room host as the board would and
+plays a DS that asks for a trade, offers the first of its party (a Kadabra; HeartGold and SoulSilver a Machoke), says
+yes, evolves what a trade evolves and leaves. Two PokeUDS runs, each with one, trade with each other online:
+
+```bash
+python -m pokeuds ds trade dppt_hgss --radio demo:platinum --online-code desk
+python -m pokeuds ds trade dppt_hgss --radio demo:soulsilver --online-code desk
+```
+
+Tested: `tests/test_ds_touch_online.py` (Touch Trade, its no and second pick; two online sessions picking, declining
+and trading; a partner's Pokemon refused; a partner leaving the room or gone; a proposal waiting for a partner; the
+demo DS through the real host from the queue, by Touch Trade and online; two `pokeuds ds trade --online-code desk`
+processes through a loopback relay). Not tried with a real DS yet, online or by Touch Trade. Unknown: how long a
+retail DS waits in the trade room for PokeUDS's party (the partner's DS has to get there too), and whether a retail DS
+takes PokeUDS's "chose" before its own pick (a real partner can pick first, so it should).
+
 
 `tests/test_offers.py` drives a Gen 6 and a Gen 7 session from a scripted partner against a second engine standing
 in for the console: offering after the console, the yes held for the partner, a partner taking its offer back, a

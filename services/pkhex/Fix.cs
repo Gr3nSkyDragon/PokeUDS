@@ -324,6 +324,7 @@ static partial class Program
     {
         "rby" => "Red/Blue/Yellow", "gsc" => "Gold/Silver/Crystal", "xy" => "X/Y", "oras" => "Omega Ruby/Alpha Sapphire",
         "sm" => "Sun/Moon", "dp" => "Diamond/Pearl", "pt" => "Platinum", "hgss" => "HeartGold/SoulSilver",
-        "bw" => "Black/White", "b2w2" => "Black 2/White 2", _ => "Ultra Sun/Ultra Moon",
+        "bw" => "Black/White", "b2w2" => "Black 2/White 2",
+        "dppt_hgss" => "Diamond/Pearl/Platinum/HeartGold/SoulSilver", "bw_b2w2" => "Black/White/Black 2/White 2", _ => "Ultra Sun/Ultra Moon",
     };
 }

@@ -24,7 +24,7 @@ other chips can join the firmware list later without renaming anything.
 
 | page | what it does |
 |---|---|
-| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off), the connection, Start; the session panel follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
+| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the DS games have both too, docs/online.md, The DS games), the connection, Start; the session panel follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
 | Bank | every Pokemon the app keeps, received ones included: details, PKHeX legality (a Pokemon from the received folder is checked on its own when it arrives; Check is for files added by hand), offer in a trade, List on the GTS, Time Capsule copy, import, export, delete |
 | GTS | list a banked Pokemon against one to three wants, browse other players' listings by format and species and offer on one, and see where your listings and offers stand (Yours shows what is still going; traded, taken-down and ended ones wait under History); Check now settles them (docs/online.md) |
 | Gifts | Gen 6/7 Mystery Gift cards, and Gen 4/5's under Nintendo DS: PKHeX's official events (Pokemon, items and Gen 4's key items, filtered by what they give, language, shininess and legendary or mythical; the list scrolls and the gift panel stays in view), a `.wc6`/`.wc7` (or full) file (for the DS `.pcd`/`.wc4`/`.myg`, `.pgf`/`.wc5full`/`.bin`), or a custom card from the editor (every field, Customize any card, save as `.udsgift`, export `.wc6`/`.wc7`); the card's Pokemon into the bank and a trade; a Gen 6 or Gen 7 card sent over local wireless as an event distribution did (Gen 7 signed with the key from Settings) (Send over local wireless: Mystery Gift, Get via Local Wireless on the 3DS) (docs/mystery_gift.md, docs/wonder_cards.md) |
@@ -261,6 +261,10 @@ Ultra Moon). Runs then go to `--radio demo:<title>`. A Game Boy title is a model
 menu, on a simulated air, through the real UDS, Pia and Game Boy code; X and Sun are PokeUDS's own Gen 6 and Gen 7
 engines playing a console in the PSS and the Festival Plaza. Each trades once and leaves. It is for trying the app
 and for development, and proves nothing about a real console. It needs no console keys.
+
+It also picks a simulated DS (Platinum, HeartGold), for the DS games' pages: it stands in for the ESP32 board in front
+of PokeUDS's real Union Room host, and a scripted DS joins, trades once (from the queue, by Touch Trade, or online with
+a second PokeUDS that has one too) and leaves (docs/online.md, The DS games).
 
 ## Screenshots
 

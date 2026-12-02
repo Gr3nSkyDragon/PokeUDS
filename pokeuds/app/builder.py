@@ -14,12 +14,14 @@ from .. import species as species_names
 GAMES = {
     "rby": ("Red / Blue / Yellow", 1, 151),
     "gsc": ("Gold / Silver / Crystal", 2, 251),
+    "dppt_hgss": ("DPPt / HGSS", 4, 493),          # the PKHeX helper's games for all of Gen 4, and of Gen 5
+    "bw_b2w2": ("BW / B2W2", 5, 649),
     "xy": ("X / Y", 6, 721),
     "oras": ("Omega Ruby / Alpha Sapphire", 6, 721),
     "sm": ("Sun / Moon", 7, 802),
     "usum": ("Ultra Sun / Ultra Moon", 7, 807),
 }
-NAME_LIMITS = {1: (10, 7), 2: (10, 7), 6: (12, 12), 7: (12, 12), 8: (12, 12)}      # (nickname, OT) characters
+NAME_LIMITS = {1: (10, 7), 2: (10, 7), 4: (10, 7), 5: (10, 7), 6: (12, 12), 7: (12, 12), 8: (12, 12)}      # (nickname, OT) characters
 # The game language a built Pokemon comes from: PokeUDS's key -> (name, PKHeX's LanguageID). It sets the species name
 # a Pokemon without a nickname gets, and for Gen 1/2 the record itself (Japanese names are 6 bytes; pokeuds.vc.gbtext).
 LANGUAGES = {"en": ("English", 2), "jp": ("Japanese", 1), "fr": ("French", 3), "it": ("Italian", 4),
@@ -98,6 +100,9 @@ class Trainer:
 # From Gen 3 on: six IVs of 0-31 and EVs of 0-252 (510 in all). In Gen 1/2: DVs of 0-15 for Atk, Def, Spe and Special
 # (kept in SpA and SpD alike; the HP DV is made of the other four's lowest bits) and stat experience of 0-65535 in each
 # stat, Special again in SpA and SpD. An IV of -1 is left to the encounter.
+
+
+EV_TOTAL = 510                  # from Gen 3 on, a Pokemon's EVs together
 
 
 def stat_limits(gen: int) -> tuple[int, int]:
@@ -228,7 +233,7 @@ class Wish:
         if self.evs is not None:
             if len(self.evs) != 6 or any(not 0 <= v <= best_ev for v in self.evs):
                 out.append(f"{'stat experience' if gen <= 2 else 'an EV'} is 0 to {best_ev}")
-            elif gen >= 3 and sum(self.evs) > 510:
+            elif gen >= 3 and sum(self.evs) > EV_TOTAL:
                 out.append("EVs total at most 510")
             elif gen <= 2 and any(self.evs) and not all(self.evs[:4] + self.evs[5:]):
                 out.append("in Gen 1 and 2 every battle gives stat experience to all five stats: give each at least 1, "

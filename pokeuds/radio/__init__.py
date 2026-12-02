@@ -4,6 +4,8 @@
 - ``ldnd`` or ``ldnd:\\\\.\\pipe\\name``: a USB Wi-Fi adapter through legacy ldnd.exe 0.0.5 (Windows).
 - ``demo:red`` (any VC title; ``gold-tc`` for the Time Capsule; ``x``, ``y``, ``or``, ``as``; ``sun``, ``moon``, ``us``,
   ``um``): a simulated 3DS, no hardware.
+- ``demo:platinum`` (or ``diamond``, ``pearl``, ``heartgold``, ``soulsilver``): a simulated DS in the Union Room, for
+  ``ds trade`` (``demo_ds``).
 """
 
 from __future__ import annotations
@@ -25,6 +27,12 @@ def open_radio(spec: str) -> Radio:
 
         return LdndRadio(arg or DEFAULT_PIPE)
     if kind == "demo":
+        from .demo_ds import GAMES as DS_GAMES
+
+        if arg.lower() in DS_GAMES:          # a simulated DS (the DS games' trades)
+            from .demo_ds import DemoDsRadio
+
+            return DemoDsRadio(arg)
         from .demo import DemoRadio
 
         return DemoRadio(arg)

@@ -128,6 +128,25 @@ Up to six Pokemon queue with `--offer`; a `.pk2` may have a `.mail` beside it. W
 `--as` names the title PokeUDS stands in for, `red-de` or `gold-jp` for another language ([vc.md](vc.md)).
 `vc show` reads a `.pk1`/`.pk2`; `vc convert` converts between them as the Time Capsule does.
 
+The Gen 4 DS games (Diamond, Pearl, Platinum, HeartGold, SoulSilver), PokeUDS hosting in the Union Room on the board:
+
+```bash
+python -m pokeuds ds trade dppt_hgss --radio esp32 --offer my.pk4
+```
+
+```bash
+python -m pokeuds ds trade dppt_hgss --radio esp32 --online-code 1234
+```
+
+```bash
+python -m pokeuds ds trade dppt_hgss --radio esp32 --touch-trade
+```
+
+Online (experimental), the DS sees the partner's party as PokeUDS's in the trade room, and PokeUDS picks and answers
+as the partner's DS does; Touch Trade (experimental) shows the DS its own party. Neither takes `--offer`, and nothing
+is kept ([online.md](online.md), The DS games). `--radio demo:platinum` (diamond, pearl, heartgold, soulsilver) trades
+with a simulated DS instead of the board.
+
 ## Building Pokemon
 
 ```bash

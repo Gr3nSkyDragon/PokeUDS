@@ -13,7 +13,7 @@ from pokeuds import plugins
 from pokeuds.games import vc as vc_titles
 from pokeuds.app import board, catalog, i18n
 from pokeuds.app.builder import Trainer
-from pokeuds.app.progress import STEP_LABELS, STEPS
+from pokeuds.app.progress import STEPS
 from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
@@ -34,8 +34,9 @@ class TradeView(View):
         super().__init__(app)
         key = app.settings.last_game if app.settings.last_game in catalog.BY_KEY else "rby"
         self.entry = catalog.BY_KEY[key]
-        self.role = "join"
+        self.role = "join" if self.entry.can_join else "host"
         self.host_title = ""
+        self.ds_join_dismissed = False       # the DS games' "Joins is disabled" notice, closed for this run
         self.queue: list[catalog.Offer] = []        # the trade queue: offered in order, one per trade
         self.show_log = False
         self.building = False                # the "Build one" panel is open
@@ -189,7 +190,7 @@ class TradeView(View):
         self.entry = catalog.BY_KEY[key]
         self.tool = ""
         self.app.settings.last_game = key
-        self.role = "join"
+        self.role = "join" if self.entry.can_join else "host"     # a DS game: PokeUDS can only host
         self.host_title = ""
         self.note = ""
         self.builder.set_game(key)
@@ -237,8 +238,12 @@ class TradeView(View):
         return self.app.settings.online and catalog.online_ready(self.entry)
 
     @property
+    def is_ds(self) -> bool:
+        return self.entry.key in catalog.DS_KEYS
+
+    @property
     def touch(self) -> bool:
-        """A Touch Trade: the 3DS's own offer is offered back (the same games trade this way as online)."""
+        """A Touch Trade: the console's own offer is offered back (the same games trade this way as online)."""
         return self.app.settings.touch_trade and not self.online and catalog.online_ready(self.entry)
 
     def problems(self) -> list[str]:
@@ -263,10 +268,11 @@ class TradeView(View):
         self.save()
 
     def touch_switch(self) -> ft.Control:
-        """The Touch Trade switch, beside Online: offer back what the 3DS offers, for trade evolutions."""
+        """The Touch Trade switch, beside Online: offer back what the console offers, for trade evolutions."""
+        tip = ("PokeUDS offers back whatever the DS offers, so a trade evolution happens on the DS" if self.is_ds else
+               "PokeUDS offers back whatever the 3DS offers, so a trade evolution happens on the 3DS")
         return ft.Switch(label="Touch Trade (experimental)", value=self.touch, on_change=self._touch_changed,
-                         disabled=self.app.busy(),
-                         tooltip="PokeUDS offers back whatever the 3DS offers, so a trade evolution happens on the 3DS")
+                         disabled=self.app.busy(), tooltip=tip)
 
     def _code_changed(self, e) -> None:
         code = (e.control.value or "").strip()
@@ -275,8 +281,8 @@ class TradeView(View):
             self.save()
 
     def online_switch(self) -> ft.Control:
-        """The Online switch, beside PokeUDS's Joins/Hosts choice: trade with a player far away, each 3DS beside its
-        own PokeUDS."""
+        """The Online switch, beside PokeUDS's Joins/Hosts choice: trade with a player far away, each console beside
+        its own PokeUDS."""
         return ft.Switch(label="Online (experimental)", value=self.online, on_change=self._online_changed,
                          disabled=self.app.busy(),
                          tooltip="Trade with a player far away, through public relays (docs/online.md)")
@@ -290,6 +296,10 @@ class TradeView(View):
                     t.label("Your partner types the same code. Leave it empty to meet anyone trading online "
                             "without one.", size=12, expand=True)],
                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            t.label("In the trade room your DS sees your partner's party as PokeUDS's, and theirs yours: PokeUDS "
+                    "picks what your partner picks, and says yes only once both DSes have. Your partner's Pokemon "
+                    "are checked with PKHeX before your DS sees them. Not yet tried with two real DSes.")
+            if self.is_ds else
             t.label("Your 3DS is offered your partner's Pokemon, and theirs yours: each 3DS trades only once both "
                     "have said yes, and what arrives is checked before your 3DS sees it. Not yet tried with two "
                     "real 3DSs."),
@@ -330,7 +340,8 @@ class TradeView(View):
             rows.append(ft.Container(
                 ft.Row([ft.Text(entry.name, size=14, color=t.TEXT, weight=ft.FontWeight.W_600 if chosen else None,
                                 expand=True),
-                        t.pill("alpha", t.MUTED) if not entry.complete else ft.Container()], spacing=6),
+                        t.pill("planned" if entry.key in catalog.DS_KEYS else "alpha", t.MUTED)
+                        if not entry.complete else ft.Container()], spacing=6),
                 bgcolor=t.ACCENT_SOFT if chosen else None, border_radius=10, padding=ft.Padding(12, 10, 12, 10),
                 on_click=lambda e, k=entry.key: self.pick_game(k), ink=True,
                 disabled=self.app.busy() and not chosen))
@@ -423,11 +434,14 @@ class TradeView(View):
         # the PSS (Gen 6) and for the VC that is also who hosts the trade network; in the Festival Plaza (Gen 7) the
         # invited player hosts it, so Joins runs PokeUDS hosting there and Hosts runs it joining (docs/gui.md, docs/gen7.md).
         # Literal texts, so scripts/extract_strings.py lists them for language packs.
-        segments = [ft.Segment("join", label=ft.Text("Joins")), ft.Segment("host", label=ft.Text("Hosts"))]
+        # A DS game grays Joins out (catalog.DS_NO_JOIN says why, below the buttons).
+        segments = [ft.Segment("join", label=ft.Text("Joins"), disabled=not entry.can_join,
+                               tooltip=None if entry.can_join else catalog.DS_NO_JOIN),
+                    ft.Segment("host", label=ft.Text("Hosts"))]
         role = ft.SegmentedButton(
             segments=segments,
             selected=[self.role], on_change=self._role_changed, disabled=busy)
-        how = entry.join_steps if self.role == "join" else entry.host_steps
+        how = entry.join_steps if self.role == "join" and entry.can_join else entry.host_steps
         controls: list[ft.Control] = [
             ft.Row([t.title(entry.name), t.label(f"with {entry.console}")], spacing=12,
                    vertical_alignment=ft.CrossAxisAlignment.END),
@@ -443,12 +457,35 @@ class TradeView(View):
                             options=[ft.DropdownOption(key=k, text=catalog.host_title_label(k))
                                      for k in entry.host_titles],
                             on_select=self._host_title_changed, disabled=busy)], spacing=12))
-        if not entry.complete:
+        if not entry.can_join:
+            # Also the grayed-out Joins's tooltip; dismissed here, it stays away until PokeUDS is started again.
+            if not self.ds_join_dismissed:
+                controls.append(ft.Container(ft.Row([
+                    ft.Icon(ft.Icons.INFO_OUTLINE, color=t.INFO, size=18),
+                    ft.Text(catalog.DS_NO_JOIN, color=t.TEXT, size=13, expand=True),
+                    ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
+                    spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
+            if entry.complete:
+                if not self.online and not self.touch:       # the queue's trade (online and Touch say their own)
+                    controls.append(t.label(
+                        "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines "
+                        "anything else, and it trades the queue in order. After the trade, the DS may ask whether to "
+                        "register PokeUDS in its Pal Pad: either answer is fine."))
+            else:
+                controls.append(t.notice(
+                    f"{entry.name} is not in PokeUDS yet. Gen 4 trades work (DPPt / HGSS); Gen 5's Union Room "
+                    "trade has not been mapped or tried.", t.INFO))
+        elif not entry.complete:
             controls.append(t.notice(f"{entry.name} is session-only for now: PokeUDS joins or hosts and records what the "
                                      "3DS sends, but cannot offer its Pokemon until the trade messages are mapped from "
                                      "captures.", t.INFO))
         if self.online:
             controls.append(self.online_control())
+        elif self.touch and self.is_ds:
+            controls.append(t.label(
+                "Touch Trade: in the trade room PokeUDS shows your DS its own party and offers whatever your DS "
+                "offers, so your DS receives its own Pokemon and a trade evolution (Kadabra, Machoke, Graveler, "
+                "Haunter, or one holding its item) happens there. PokeUDS keeps nothing. Not yet tried with a real DS."))
         elif self.touch:
             controls.append(t.label(
                 "Touch Trade: offer the Pokemon to evolve on your 3DS, and PokeUDS offers the same Pokemon back in "
@@ -538,7 +575,7 @@ class TradeView(View):
         steps = ft.Row([
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if p.steps[s] else ft.Icons.RADIO_BUTTON_UNCHECKED,
                             color=t.GOOD if p.steps[s] else t.MUTED, size=18),
-                    t.label(STEP_LABELS[s], color=t.TEXT if p.steps[s] else t.MUTED)], spacing=6)
+                    t.label(p.step_label(s), color=t.TEXT if p.steps[s] else t.MUTED)], spacing=6)
             for s in STEPS], spacing=18, wrap=True)
         controls: list[ft.Control] = [
             ft.Row([t.heading("Session"), t.pill(state_word, color)], spacing=10),
@@ -576,7 +613,8 @@ class TradeView(View):
                                            *([t.label(p.partner, color=t.TEXT)] if p.partner else [])],
                                           spacing=10, wrap=True)]
         if p.partner_offer:
-            lines.append(t.label(f"Their 3DS offers {p.partner_offer}", color=t.TEXT))
+            lines.append(t.label(f"Their DS offers {p.partner_offer}" if p.console == "DS" else
+                                 f"Their 3DS offers {p.partner_offer}", color=t.TEXT))
         return ft.Column(lines, spacing=4, tight=True)
 
     # -- events ---------------------------------------------------------------------------------
@@ -599,6 +637,10 @@ class TradeView(View):
         self.app.start("probe", ["probe", "--radio", self.app.settings.radio_spec()], timeout=PROBE_TIMEOUT,
                        timeout_note=f"The radio gave no answer in {PROBE_TIMEOUT:g} s; Check stopped. Unplug the board, "
                                     "plug it back in and check it on the Board page.")
+
+    def _dismiss_ds_join(self, e=None) -> None:
+        self.ds_join_dismissed = True
+        self.refresh()
 
     def _role_changed(self, e) -> None:
         self.role = next(iter(e.control.selected), "join")
@@ -626,7 +668,9 @@ class TradeView(View):
         limit = i18n.tr(f"up to {entry.max_queue}, a Game Boy party") if entry.key in ("rby", "gsc") else \
             i18n.tr(f"up to {entry.max_queue}")
         kinds = ", ".join(f".{x}" for x in entry.extensions)
-        head = (f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; PokeUDS leaves "
+        head = (f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; after the last, "
+                f"PokeUDS offers what it received ({limit})." if many and entry.key in catalog.DS_KEYS else
+                f"Trade queue: {len(self.queue)} Pokemon, offered in this order, one per trade; PokeUDS leaves "
                 f"after the last ({limit})." if many else
                 f"The Pokemon to offer. Add more to trade them one after another, {limit}." if self.queue else
                 f"Choose the Pokemon to offer: {kinds}. Add more to trade them one after another, {limit}.")

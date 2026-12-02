@@ -322,7 +322,7 @@ def test_an_online_trade_offers_no_queue_and_needs_pkhex(data, monkeypatch):
 
     xy, rby = catalog.BY_KEY["xy"], catalog.BY_KEY["rby"]
     online = [k for k, e in catalog.BY_KEY.items() if catalog.online_ready(e)]
-    assert sorted(online) == ["gsc", "oras", "rby", "sm", "usum", "xy"]
+    assert sorted(online) == ["bw_b2w2", "dppt_hgss", "gsc", "oras", "rby", "sm", "usum", "xy"]
     s = Settings(radio="demo", port="x", output="/out", trainer_name="ASH", online_code=" desk ")
     run = catalog.command(xy, s, offer=["a.pk6"], role="join", online=True)
     assert "--offer" not in run and run[-3:] == ["--online", "--online-code", "desk"]

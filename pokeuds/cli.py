@@ -7,6 +7,7 @@
     pkx      show a .pk6/.pk7 (or .ek6/.ek7) file
     vc       Virtual Console Gen 1/2: trade, show or convert a .pk1/.pk2
     trade    trade with a retail console (xy, oras, sm, usum), joining or hosting
+    ds       a Gen 4 DS trade (Diamond, Pearl, Platinum, HeartGold, SoulSilver) in the Union Room, PokeUDS hosting
     board    ESP32 boards (S3, C3, C6, S2; alpha: classic): list, check, or install esp32-uds-bridge 2.1-uds (included)
     build    build a legal Pokemon with PKHeX (docs/pkhex.md)
     pkhex    PKHeX in a source tree: status, build
@@ -560,6 +561,70 @@ def cmd_vc_convert(args) -> int:
     target.write_bytes(out.to_file())
     print(f"{out.describe()} -> {target}")
     return 0
+
+
+def cmd_ds_trade(args) -> int:
+    """A Gen 4 Union Room trade: PokeUDS's trainer stands in the DS's Union Room, and the DS asks it for a trade."""
+    from .app.settings import Settings
+    from .games.ds import gen4trade
+    from .radio import open_radio
+
+    from .radio.demo_ds import GAMES as DEMO_DS
+
+    kind, _, demo = args.radio.lower().partition(":")
+    if kind != "esp32" and not (kind == "demo" and demo in DEMO_DS):
+        raise SystemExit("a DS trade needs the ESP32 board (esp32-uds-bridge with its NiFi host mode), or a "
+                         f"simulated DS: --radio demo:{'|'.join(DEMO_DS)}")
+    if args.online_code is not None:
+        args.online = True
+    if args.touch_trade and args.online:
+        raise SystemExit("--touch-trade and --online do not go together: a Touch Trade is with the DS alone")
+    if (args.online or args.touch_trade) and args.offer:
+        what = "--online plays the partner's party" if args.online else "--touch-trade plays the DS's own party back"
+        raise SystemExit(f"{what} to the DS: leave out --offer")
+    offers = []
+    for path in args.offer or []:
+        try:
+            offers.append(gen4trade.offer_record(_offer_file(path)))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"{path}: {exc}") from None
+    if not offers and not args.online and not args.touch_trade:
+        raise SystemExit("choose a .pk4 to offer (--offer), or trade with a player far away (--online), or "
+                         "--touch-trade")
+    remote = check = None
+    if args.online:
+        from . import pkhex
+        from .games.ds import remote as ds_remote
+
+        if pkhex.helper_path() is None:
+            raise SystemExit("an online trade checks the partner's Pokemon with PKHeX, which is not set up: "
+                             + pkhex.status())
+        code = (args.online_code or "").strip()
+        print(f"online: room {ds_remote.ROOMS[args.game]}, " + (f"code {code}" if code else "no code (anyone without one)"),
+              flush=True)
+    elif args.touch_trade:
+        from .games.ds.remote import MirrorRemote
+
+        remote = MirrorRemote()
+        print("touch trade: the DS is shown its own party and PokeUDS picks what it picks; nothing is kept", flush=True)
+    trainer = Settings.load().trainer or {}
+    tid = args.tid if args.tid is not None else int(trainer.get("tid", 12345))
+    sid = args.sid if args.sid is not None else int(trainer.get("sid", 54321))
+    try:
+        radio = open_radio(args.radio)
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(f"error: {exc}") from None
+    try:
+        return gen4trade.run(radio, offers, output=args.output, name=args.name[:7], tid=tid, sid=sid,
+                             female=args.female, look=args.look, game=args.as_game, channel=args.channel,
+                             remote=remote, check=check, touch=args.touch_trade)
+    except ValueError as exc:                 # a name the games cannot spell, a look that is not a Union Room one
+        raise SystemExit(f"error: {exc}") from None
+        if args.online:
+            remote = ds_remote.PartnerRemote(args.game, code, name=args.name[:7], say=lambda text: print(text, flush=True))
+            check = ds_remote.checker(args.game)
+    finally:
+        radio.close()
 
 
 def cmd_vc_trade(args) -> int:
@@ -1170,6 +1235,36 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("file")
     p.add_argument("--output")
     p.set_defaults(func=cmd_vc_convert)
+
+    ds = sub.add_parser("ds", help="Nintendo DS games: a Gen 4 Union Room trade, PokeUDS hosting")
+    dsub = ds.add_subparsers(dest="ds_command", required=True)
+    p = dsub.add_parser("trade", help="trade in a Gen 4 Union Room: PokeUDS's trainer stands there and the DS asks "
+                                      "it for a trade (docs: pokeuds/games/ds/gen4trade.py)")
+    p.add_argument("game", choices=["dppt_hgss"])
+    p.add_argument("--radio", default="esp32", help="esp32[:PORT]: the board, with esp32-uds-bridge's NiFi host mode; "
+                                                    "demo:platinum (diamond, pearl, heartgold, soulsilver): a "
+                                                    "simulated DS")
+    p.add_argument("--online", action="store_true",
+                   help="trade with a player far away: their DS's party is PokeUDS's in the trade room and yours "
+                        "theirs, each side saying yes only once both DSes have (docs/online.md)")
+    p.add_argument("--online-code", metavar="CODE",
+                   help="with --online (and implies it): the room both players type; without one, PokeUDS meets "
+                        "anyone else trading the same games online without a code")
+    p.add_argument("--touch-trade", action="store_true",
+                   help="trade evolutions: PokeUDS shows the DS its own party and picks what it picks, so the DS "
+                        "receives its own Pokemon and evolves it if a trade evolves it; nothing is kept (no --offer)")
+    p.add_argument("--channel", type=int, default=7, choices=(1, 7, 13), help="the Union Room's channel (default 7)")
+    p.add_argument("--offer", action="append", help="the .pk4 to offer; repeat it to queue more, one per trade")
+    p.add_argument("--output", default="received", help="folder for the Pokemon received (default: received/)")
+    p.add_argument("--name", default="POKEUDS", help="the trainer's name in the Union Room (up to 7 letters)")
+    p.add_argument("--tid", type=int, help="the trainer ID (default: the app's trainer)")
+    p.add_argument("--sid", type=int, help="the secret ID (default: the app's trainer)")
+    p.add_argument("--female", action="store_true", help="a female trainer (default: male)")
+    p.add_argument("--look", type=int, help="the trainer class shown (default Psychic, or Ace Trainer with --female)")
+    p.add_argument("--as", dest="as_game", default="platinum",
+                   choices=["diamond", "pearl", "platinum", "heartgold", "soulsilver"],
+                   help="the game PokeUDS's trainer says it plays (default platinum)")
+    p.set_defaults(func=cmd_ds_trade)
 
     bd = sub.add_parser("board", help="ESP32 boards and their esp32-uds-bridge firmware")
     bsub = bd.add_subparsers(dest="board_command", required=True)
