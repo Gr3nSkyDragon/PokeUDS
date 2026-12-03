@@ -196,6 +196,7 @@ class Built:
     summary: dict
     fixes: list = field(default_factory=list)      # what the build added that nothing asked for (a trade...)
     changes: list = field(default_factory=list)    # what differs from the request: a closest build (fix=True)
+    notes: list = field(default_factory=list)      # what a migrated copy lost on the way (a held item, an HM move)
 
 
 @dataclass
@@ -254,7 +255,8 @@ class Helper:
     def migrate(self, game: str, data: bytes, source: str, *, vc_game: str | None = None,
                 trainer: dict | None = None, language: str = "") -> Built:
         """A Gen 1/2/6 record (``source``: its helper game, rby/gsc/xy/oras) moved to Gen 7 (``game``: sm/usum) as
-        Poke Transporter or Pokemon Bank does it (services/pkhex/Migrate.cs). ``vc_game`` is the Virtual Console game
+        Poke Transporter or Pokemon Bank does it (services/pkhex/Migrate.cs), or a Gen 3, 4 or 5 one (gen3, dppt_hgss,
+        bw_b2w2) moved one generation up (MigrateUp.cs; ``notes`` says what the copy lost). ``vc_game`` is the Virtual Console game
         a Gen 1/2 Pokemon is transferred from (red, blue, yellow, gold, silver, crystal); ``trainer`` runs the app."""
         fields = {"from": source, "data": base64.b64encode(data).decode(), "trainer": trainer or {}}
         if vc_game:
@@ -306,7 +308,7 @@ class Helper:
     def _built(reply: dict) -> Built:
         return Built(reply["legal"], reply["report"], reply.get("encounter") or "", reply["extension"],
                      base64.b64decode(reply["data"]), reply["summary"], [str(f) for f in reply.get("fixes") or []],
-                     [str(c) for c in reply.get("changes") or []])
+                     [str(c) for c in reply.get("changes") or []], [str(n) for n in reply.get("notes") or []])
 
     def close(self) -> None:
         if self.proc.poll() is None:

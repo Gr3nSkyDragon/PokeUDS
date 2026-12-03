@@ -8,10 +8,11 @@
 // Celebi), the nature EXP mod 25 gives, its hidden ability (except the species Transporter leaves on their
 // first), EXP reset to the level's minimum, its moves (not Dizzy Punch) and nickname kept, and its held item and
 // mail left behind. "source" is the VC game it is transferred from, as Transporter reads one game's save.
-// Gen 6 -> Gen 7 is Pokemon Bank's withdrawal into Sun/Moon (PK6.ConvertToPK7). Both are one way.
+// Gen 6 -> Gen 7 is Pokemon Bank's withdrawal into Sun/Moon (PK6.ConvertToPK7); its held item stays behind. Both are one way.
 //
 // The trainer is who runs Transporter or Bank: they become the Pokemon's handling trainer, and their 3DS region
-// its region. Nothing else is official: there is no way from Gen 1/2 to Gen 6, and none backwards.
+// its region. Nothing else is official: there is no way from Gen 1/2 to Gen 6, and none backwards. Gen 3 -> 4 -> 5 -> 6,
+// one step at a time, is MigrateUp.cs.
 //
 //   {"cmd":"migrate","game":"swsh","data":"<base64 .pk7>","from":"sm","trainer":{...}}  -> the .pk8
 //
@@ -47,8 +48,10 @@ static partial class Program
     {
         if (game.Generation == 8)
             return MigrateHome(game, request);
+        if (game.Generation is >= 4 and <= 6)
+            return MigrateUp(game, request);
         if (game.Generation != 7)
-            throw new ArgumentException("Pokemon move to Generation 7 or to Sword/Shield only (Transporter, Bank and HOME go nowhere else)");
+            throw new ArgumentException("Pokemon move up to Generations 4 to 7 and to Sword/Shield only");
         var from = Games.GetValueOrDefault((string?)request["from"] ?? "") ?? throw new ArgumentException("unknown source game");
         var context = from.Generation switch
         {
@@ -59,6 +62,9 @@ static partial class Program
                  ?? throw new ArgumentException("not a Pokemon record PKHeX can read");
         if (pk.IsEgg)
             throw new ArgumentException("an Egg cannot be moved: hatch it first");
+        var notes = new JsonArray();
+        if (from.Generation == 6)
+            LeaveItem(pk, from, notes);
 
         var t = request["trainer"]?.AsObject() ?? new JsonObject();
         var trainer = new SimpleTrainerInfo(game.Versions[0])
@@ -154,7 +160,9 @@ static partial class Program
         }
         if (pk7.Stat_HPMax == 0)
             pk7.ResetPartyStats();
-        return Describe(game, pk7, new LegalityAnalysis(pk7), null);
+        var reply = Describe(game, pk7, new LegalityAnalysis(pk7), null);
+        reply["notes"] = notes;
+        return reply;
     }
 
     // -- Gen 7 to Sword/Shield, as Pokemon HOME --------------------------------------------------
@@ -190,6 +198,8 @@ static partial class Program
                 ? "Sword and Shield do not have this form"
                 : $"{Name(Strings.Species, pk.Species)} is not in Sword or Shield");
 
+        var notes = new JsonArray();
+        LeaveItem(pk, from, notes);
         var t = request["trainer"]?.AsObject() ?? new JsonObject();
         var trainer = new SimpleTrainerInfo(GameVersion.SW)
         {
@@ -221,7 +231,9 @@ static partial class Program
         if (pk8.Stat_HPMax == 0)
             pk8.ResetPartyStats();
         pk8.RefreshChecksum();
-        return Describe(game, pk8, new LegalityAnalysis(pk8), null);
+        var reply = Describe(game, pk8, new LegalityAnalysis(pk8), null);
+        reply["notes"] = notes;
+        return reply;
     }
 
     // Taken out of HOME into Sword/Shield by `trainer`: its handling trainer, even its own OT (PKHeX requires a handler

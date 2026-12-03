@@ -126,7 +126,7 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
   the Bank page opens, files there that it has not seen are deposited; one deleted from the bank is not
   brought back (`.info/received.json` remembers what was seen).
 - **One copy each:** a Pokemon already banked is not added again, whatever its file name, and also after a trade there and back: what a trade writes into a record (Gen 6/7: the handling trainer, geolocations, memories, friendship and affection, the checksum; Gen 2: friendship) does not count. Anything else does, so a Pokemon that levelled up, learned a move or evolved is a new entry. Copies banked before this check existed show a **Remove duplicates** button, which keeps the oldest copy of each and moves an offer on a removed copy to it.
-- **Import** takes `.pk1`, `.pk2`, `.pk6`, `.pk7`, `.pk8`, `.ek6`, `.ek7` and `.ek8` (encrypted records are stored decrypted;
+- **Import** takes `.pk1` to `.pk8` and `.ek3` to `.ek8` (encrypted records are stored decrypted;
   a `.pk8` only of a species the 3DS games have),
   with a `.pk2`'s `.mail` beside it.
 - **Add to a trade queue** lists the games that take the record (a `.pk1` or `.pk2` reaches both VC games,
@@ -138,21 +138,29 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
 - **Check** asks PKHeX (docs/pkhex.md) and keeps the answer with the record.
 - **Check all** (the header) checks every record in turn, with a Stop button; the illegal ones are then shown
   through the **Not legal** filter.
-- **Migrate to .pk7** makes the copy Poke Transporter (a `.pk1`/`.pk2`) or Pokemon Bank (a `.pk6`) would bring
-  into Sun/Moon and Ultra Sun/Ultra Moon, through PKHeX.Core's own versions of those apps (docs/pkhex.md). The
-  original stays in the bank as it was; the copy is a `.pk7` from then on and goes to Gen 7 games only. A record is
-  migrated once: asking again shows the copy made the first time (a second one would have other IVs and PID).
-  A Gen 1/2 Pokemon asks which Virtual Console game it is transferred from, as Transporter reads one game's save.
-  The Gen 7 offer buttons on a Gen 1/2/6 record (**Offer in Sun / Moon (migrates to .pk7)**) and choosing
-  **From the bank** for a Gen 7 game do the same: the Gen 1, 2 and 6 Pokemon are listed, and picking one asks
-  first, migrates it, and offers the copy. Nothing official goes from the Game Boy to Gen 6, or back from Gen 7,
-  so PokeUDS does not either.
-- **Filters:** All, Game Boy (`.pk1` and `.pk2`), Gen 6, Gen 7, **Gen 8** (the `.pk8` copies the Escape Rope made)
+- **Migrate to a later generation** makes a copy for a newer game, the way the real games and apps do it, through
+  PKHeX.Core's own versions of them (docs/pkhex.md). The original stays in the bank as it was. A copy can't go back.
+
+  | From | To | The same as |
+  |---|---|---|
+  | `.pk1`, `.pk2` | `.pk7` | Poke Transporter (Virtual Console) |
+  | `.pk3` | `.pk4` | Pal Park |
+  | `.pk4` | `.pk5` | the Poke Transfer Lab |
+  | `.pk5` | `.pk6` | Poke Transporter, then Pokemon Bank |
+  | `.pk6` | `.pk7` | Pokemon Bank |
+
+  A record can go several steps at once (a `.pk3` straight to `.pk6`): PokeUDS makes each copy on the way and keeps
+  them all. Each step is done once: asking again shows the copy made the first time. A Gen 1/2 Pokemon asks which
+  Virtual Console game it is transferred from, as Transporter reads one game's save. The offer buttons (**Offer in
+  X / Y (migrates to .pk6)**) and choosing **From the bank** for a newer game do the same: picking an older Pokemon
+  asks first, migrates it, and offers the copy. **On the way** in the copy's details lists what it lost (an HM move, a
+  held item). Nothing official goes from the Game Boy to Gen 6, or backwards, so PokeUDS does not either.
+- **Filters:** All, Game Boy (`.pk1` and `.pk2`), GBA (`.pk3`), DS (`.pk4` and `.pk5`), Gen 6, Gen 7, **Gen 8** (the `.pk8` copies the Escape Rope made)
   and Not legal.
 - **Escape Rope** (the filter row's far end) lists everything Sword/Shield can take: the species and forms they
   have (`pokeuds/app/data/swsh_present.json`, from PKHeX: `scripts/swsh_present.py`), and the `.pk8` copies already
   made. A record's **Migrate to SwSh** makes a `.pk8` copy as Pokemon HOME would bring it to Sword/Shield, kept
-  beside the original, once (asking again shows that copy). A Gen 1/2/6 record goes through its `.pk7` copy (the
+  beside the original, once (asking again shows that copy). An older record goes through its `.pk7` copy (the
   one made before, else a new one, kept too), as it would through Transporter and Bank to HOME. The copy keeps the
   game it came from, so the Switch games show its origin mark: the Game Boy for a Virtual Console Pokemon, the
   pentagon for a Gen 6 one, the clover for a Gen 7 one (the detail shows it as **Origin mark** on a `.pk7`/`.pk8`).

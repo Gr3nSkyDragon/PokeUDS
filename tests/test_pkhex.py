@@ -352,3 +352,121 @@ def test_gender_locked_evolutions_come_from_their_pre_evolution(helper, game, sp
     built = helper.build(game, species, level=50, trainer={"ot": "ASH", "tid": 1234, "sid": 4321})
     assert built.legal and from_species in built.encounter and "Wild" in built.encounter
     assert built.summary["gender"] == ("none" if species == 292 else "female")
+
+
+# -- one generation up: Pal Park, the Poke Transfer Lab, Poke Transporter (services/pkhex/MigrateUp.cs) --------------
+
+UP = {"gen3": "dppt_hgss", "dppt_hgss": "bw_b2w2", "bw_b2w2": "xy"}
+KEPT = ("species", "level", "nickname", "shiny", "gender", "ot_name", "tid", "ivs", "evs", "nature", "ball", "origin")
+
+
+def patched(data: bytes, gen: int, species: int | None = None, form: int | None = None, item: int | None = None,
+            moves: tuple = ()) -> bytes:
+    from pokeuds import pk45
+
+    out = bytearray(data)
+    if species is not None:
+        out[0x08:0x0A] = species.to_bytes(2, "little")
+    if item is not None:
+        out[0x0A:0x0C] = item.to_bytes(2, "little")
+    if form is not None:
+        out[0x40] = out[0x40] & 7 | form << 3
+    for i, move in enumerate(moves):
+        out[0x28 + 2 * i:0x2A + 2 * i] = move.to_bytes(2, "little")
+    return pk45.fix_checksum(bytes(out))
+
+
+@pytest.mark.parametrize("species,level,kwargs", [(252, 30, {}), (384, 80, {}), (130, 50, {"shiny": True}),
+                                                  (25, 40, {"nickname": "Sparky"}), (201, 25, {})])
+def test_gen3_pokemon_reach_gen6_with_their_origin_intact(helper, species, level, kwargs):
+    built = helper.build("gen3", species, level=level, trainer={"ot": "BRENDAN", "tid": 1234, "sid": 4321}, **kwargs)
+    assert built.legal and built.extension == "pk3", built.report
+    source, data, steps = "gen3", built.data, 0
+    while source in UP:
+        moved = helper.migrate(UP[source], data, source, trainer={"ot": "PLAYER", "tid": 5, "sid": 6, "gender": 1})
+        assert moved.legal, (UP[source], moved.report)
+        want = {k: built.summary[k] for k in KEPT}
+        got = {k: moved.summary[k] for k in KEPT}
+        if not kwargs.get("nickname"):              # a Gen 3 name in capitals is written the new way from Gen 6 on
+            want["nickname"], got["nickname"] = want["nickname"].upper(), got["nickname"].upper()
+        assert got == want
+        source, data, steps = UP[source], moved.data, steps + 1
+    assert steps == 3 and moved.extension == "pk6"
+    record = plain(moved.data)
+    assert pkx.summary(record).version in (1, 2, 3, 4, 5) and record[0x93] == 1        # its game; the handler has it
+    assert record[0x92] == 1 and record[0x78:0x84].decode("utf-16-le") == "PLAYER"
+
+
+@pytest.mark.parametrize("game", ["dppt_hgss", "bw_b2w2"])
+@pytest.mark.parametrize("species,kwargs", [(448, {}), (149, {"shiny": True}), (133, {"nickname": "Vee"})])
+def test_ds_pokemon_reach_gen6(helper, game, species, kwargs):
+    built = helper.build(game, species, level=60, trainer={"ot": "DAWN", "tid": 777, "sid": 888}, **kwargs)
+    assert built.legal, built.report
+    source, data = game, built.data
+    while source in UP:
+        moved = helper.migrate(UP[source], data, source, trainer={"ot": "PLAYER"})
+        assert moved.legal, (UP[source], moved.report)
+        assert moved.summary["origin"] == built.summary["origin"] and moved.summary["ball"] == built.summary["ball"]
+        assert moved.summary["shiny"] == built.summary["shiny"] and moved.summary["tid"] == 777
+        source, data = UP[source], moved.data
+    assert helper.migrate("sm", plain(data)[:pkx.STORED_SIZE], "xy", trainer={"ot": "PLAYER"}).legal
+
+
+def test_what_stays_behind(helper):
+    lucario = helper.build("dppt_hgss", 448, level=60, held_item=234, trainer={"ot": "DAWN"})
+    moved = helper.migrate("bw_b2w2", lucario.data, "dppt_hgss")
+    assert moved.notes == ["it left its Leftovers behind"] and moved.summary["held_item_id"] == 0
+    surfer = patched(lucario.data, 4, item=0, moves=(57, 249, 14, 0))         # Surf and Rock Smash, HMs; Swords Dance
+    moved = helper.migrate("bw_b2w2", surfer, "dppt_hgss")
+    assert moved.summary["moves"] == ["Swords Dance"]
+    assert moved.notes == ["it forgot Surf, an HM move", "it forgot Rock Smash, an HM move"]
+    moved = helper.migrate("bw_b2w2", patched(lucario.data, 4, item=0, moves=(57, 249, 70, 431)), "dppt_hgss")
+    assert moved.legal, moved.report                # nothing but HMs: the moves it would know at its level
+    assert moved.summary["moves"] and not {"Surf", "Rock Smash", "Strength", "Rock Climb"} & set(moved.summary["moves"])
+    assert moved.notes == ["all its moves were HM moves, so it now knows " + ", ".join(moved.summary["moves"])]
+    origin = helper.migrate("bw_b2w2", patched(lucario.data, 4, species=487, form=1, item=112), "dppt_hgss")
+    assert origin.summary["form"] == 0 and origin.summary["ability"] == "Pressure"
+    black = helper.build("bw_b2w2", 149, level=60, held_item=234)
+    moved = helper.migrate("xy", black.data, "bw_b2w2")
+    assert moved.notes == ["it left its Leftovers behind"]
+    gba = helper.build("gen3", 130, level=50, held_item=200)
+    moved = helper.migrate("dppt_hgss", gba.data, "gen3")
+    assert moved.notes == ["it left its Leftovers behind"] and moved.summary["held_item_id"] == 0
+    xy = helper.build("xy", 25, level=50, held_item=234)
+    gen7 = helper.migrate("sm", plain(xy.data)[:pkx.STORED_SIZE], "xy")
+    assert gen7.notes == ["it left its Leftovers behind"] and gen7.summary["held_item_id"] == 0
+    sm = helper.build("sm", 25, level=50, held_item=234)
+    swsh = helper.migrate("swsh", plain(sm.data)[:pkx.STORED_SIZE], "sm")
+    assert swsh.legal and swsh.notes == ["it left its Leftovers behind"] and swsh.summary["held_item_id"] == 0
+
+
+@pytest.mark.parametrize("species,moves", [(130, (57, 70, 127, 291)), (18, (19, 0, 0, 0)), (235, (57, 19, 15, 70)), (20, (15, 70, 249, 0))])
+def test_a_gen3_pokemon_with_only_hm_moves_gets_a_default_moveset(helper, species, moves):
+    from pokeuds import pk3
+
+    built = helper.build("gen3", species, level=50, trainer={"ot": "MAY"})
+    record = bytearray(built.data)
+    record[0x28] = 0
+    for i, move in enumerate(moves):
+        record[0x2C + 2 * i:0x2E + 2 * i] = move.to_bytes(2, "little")
+    source, data = "gen3", pk3.fix_checksum(bytes(record))
+    while source in UP:
+        moved = helper.migrate(UP[source], data, source)
+        assert moved.legal, (UP[source], moved.report)
+        assert moved.summary["moves"] and (source == "gen3") == bool(moved.notes)       # replaced once, and kept after
+        source, data = UP[source], moved.data
+
+
+def test_what_cannot_go_up(helper):
+    built = helper.build("dppt_hgss", 448, level=60)
+    with pytest.raises(ValueError, match="Spiky-eared"):
+        helper.migrate("bw_b2w2", patched(built.data, 4, species=172, form=1), "dppt_hgss")
+    with pytest.raises(ValueError, match="only a Gen 5"):
+        helper.migrate("xy", built.data, "dppt_hgss")                        # no skipping a step
+    egg = bytearray(built.data)
+    egg[0x3B] |= 0x40
+    with pytest.raises(ValueError, match="Egg"):
+        helper.migrate("bw_b2w2", patched(bytes(egg), 4), "dppt_hgss")
+    black = helper.build("bw_b2w2", 149, level=60)
+    with pytest.raises(ValueError, match="fused"):
+        helper.migrate("xy", patched(black.data, 5, species=646, form=1), "bw_b2w2")

@@ -128,7 +128,7 @@ class TradeView(View):
         def row(x, migrate: bool) -> ft.Control:
             done = queued(x)
             tag = (t.pill("in the queue", t.GOOD) if done else
-                   t.pill(f"migrates to .pk{banking.migration_target(x)}", t.WARN) if migrate else ft.Container())
+                   t.pill(f"migrates to .pk{banking.migration_for(x, game)}", t.WARN) if migrate else ft.Container())
             return ft.Container(ft.Row([
                 sprite(self.app, x.dex, form=x.form, shiny=x.shiny, size=40, on_ready=lambda: fill()),
                 t.pill(x.extension.upper(), t.ACCENT),
@@ -149,7 +149,7 @@ class TradeView(View):
                 shown = [x for x in takes if x.path.suffix.lower() == suffix]
             rows = [row(x, False) for x in shown if hit(x)]
             if migrates and any(hit(x) for x in migrates):
-                rows.append(t.label("Migrated to Gen 7 first (Poke Transporter, Pokemon Bank):", size=12))
+                rows.append(t.label("Migrated to a later generation first:", size=12))
                 rows += [row(x, True) for x in migrates if hit(x)]
             listing.controls = rows or [t.label("Nothing in the bank that this game takes." if not q else
                                                 "Nothing matches.", size=13)]
@@ -465,16 +465,8 @@ class TradeView(View):
                     ft.Text(entry.join_steps, color=t.TEXT, size=13, expand=True),   # catalog.DS_NO_JOIN, DS5_NO_JOIN
                     ft.IconButton(ft.Icons.CLOSE, icon_size=16, tooltip="Dismiss", on_click=self._dismiss_ds_join)],
                     spacing=10), bgcolor=t.RAISED, border_radius=10, padding=ft.Padding(12, 4, 4, 4)))
-            if entry.complete and entry.key != "bw_b2w2":     # Gen 5's notes are in its steps
-                if not self.online and not self.touch:       # the queue's trade (online and Touch say their own)
-                    controls.append(t.label(
-                        "PokeUDS's trainer is a Psychic with your trainer's name. It accepts a trade and declines "
-                        "anything else, and it trades the queue in order. After the trade, the DS may ask whether to "
-                        "register PokeUDS in its Pal Pad: either answer is fine."))
-            else:
-                controls.append(t.notice(
-                    f"{entry.name} is not in PokeUDS yet. Gen 4 trades work (DPPt / HGSS); Gen 5's Union Room "
-                    "trade has not been mapped or tried.", t.INFO))
+            if not entry.complete:
+                controls.append(t.notice(f"{entry.name} cannot be traded in yet.", t.INFO))
         elif not entry.complete:
             controls.append(t.notice(f"{entry.name} is session-only for now: PokeUDS joins or hosts and records what the "
                                      "3DS sends, but cannot offer its Pokemon until the trade messages are mapped from "

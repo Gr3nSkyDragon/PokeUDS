@@ -12,11 +12,12 @@
 //   {"cmd":"card","game":"xy",...}                   -> a card from the editor's fields (CardEditor.cs), and what it gives
 //   {"cmd":"card_fields","game":"xy","data":...}     -> any card (or an official key) as the editor's fields
 //   {"cmd":"migrate","game":"sm","from":"rby",...}   -> a Gen 1/2/6 record moved to Gen 7 as Transporter/Bank do (Migrate.cs)
+//   {"cmd":"migrate","game":"bw_b2w2",...}           -> a Gen 3, 4 or 5 record moved one generation up (MigrateUp.cs)
 //   {"cmd":"migrate","game":"swsh","from":"sm",...}  -> a Gen 7 record moved to Sword/Shield as Pokemon HOME does
 //   {"cmd":"present","game":"swsh"}                  -> the Gen 7 species and forms Sword/Shield take
 //
 // Every reply has "ok"; a failed request has "error" instead. Games: rby, gsc, xy, oras, sm, usum; for Mystery
-// Gifts only so far, dp, pt, hgss, bw, b2w2; and swsh for checking and migrating only (the Bank's Escape Rope).
+// Gifts only so far, dp, pt, hgss, bw, b2w2; gen3 and swsh for checking and migrating only.
 // Legality is PKHeX.Core's (LegalityAnalysis); the build tries the species' encounters in PKHeX's
 // order and keeps the first that stays legal with everything asked for (docs/pkhex.md).
 
@@ -32,6 +33,8 @@ static partial class Program
     {
         ["rby"] = new("rby", [GameVersion.RD, GameVersion.BU, GameVersion.YW], () => new PK1(), () => new SAV1(LanguageID.English, GameVersion.RD), 1),
         ["gsc"] = new("gsc", [GameVersion.GD, GameVersion.SI, GameVersion.C], () => new PK2(), () => new SAV2(LanguageID.English, GameVersion.C), 2),
+        // Every Game Boy Advance game at once: checked, and moved up to Gen 4 (MigrateUp.cs); nothing built or traded.
+        ["gen3"] = new("gen3", [GameVersion.E, GameVersion.R, GameVersion.S, GameVersion.FR, GameVersion.LG], () => new PK3(), () => new SAV3E(), 3),
         // The DS games, for their Wi-Fi Mystery Gifts (Gifts.cs, docs/mystery_gift.md "DS Wi-Fi gift files").
         ["dp"] = new("dp", [GameVersion.D, GameVersion.P], () => new PK4(), () => new SAV4DP(), 4),
         ["pt"] = new("pt", [GameVersion.Pt], () => new PK4(), () => new SAV4Pt(), 4),
@@ -573,7 +576,7 @@ static partial class Program
     {
         var context = game.Generation switch
         {
-            1 => EntityContext.Gen1, 2 => EntityContext.Gen2, 4 => EntityContext.Gen4, 5 => EntityContext.Gen5,
+            1 => EntityContext.Gen1, 2 => EntityContext.Gen2, 3 => EntityContext.Gen3, 4 => EntityContext.Gen4, 5 => EntityContext.Gen5,
             6 => EntityContext.Gen6, 8 => EntityContext.Gen8, _ => EntityContext.Gen7,
         };
         var pk = EntityFormat.GetFromBytes(data, context)

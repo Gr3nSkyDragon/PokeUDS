@@ -2,7 +2,7 @@
 
 Received Pokemon are deposited from the output folder each time the page opens. A record can be
 offered in a trade, checked by PKHeX (or the whole bank at once), copied through the Time Capsule
-(Gen 1 <-> Gen 2), migrated to Gen 7 as Poke Transporter or Pokemon Bank would (a copy; the original stays),
+(Gen 1 <-> Gen 2), migrated to a later generation as the games and Nintendo's apps would (a copy; the original stays),
 roped out to Sword/Shield as Pokemon HOME would (the Escape Rope: a .pk8 copy), exported or deleted; Import adds
 files from anywhere.
 """
@@ -14,7 +14,7 @@ import time
 
 import flet as ft
 
-from pokeuds.app import bank, catalog
+from pokeuds.app import bank, catalog, i18n
 from pokeuds.games import vc as vc_titles
 
 from .. import theme as t
@@ -22,7 +22,7 @@ from .common import View, awaiting, open_folder
 from .sprite import sprite
 
 # "8": the Sword/Shield .pk8 copies the Escape Rope made.
-FILTERS = (("all", "All"), ("gb", "Game Boy"), ("ds", "DS"), ("6", "Gen 6"), ("7", "Gen 7"), ("8", "Gen 8"), ("illegal", "Not legal"))
+FILTERS = (("all", "All"), ("gb", "Game Boy"), ("3", "GBA"), ("ds", "DS"), ("6", "Gen 6"), ("7", "Gen 7"), ("8", "Gen 8"), ("illegal", "Not legal"))
 # Apart from the others, at the row's far end: everything Sword/Shield can take, each with its .pk8 copy to make.
 ESCAPE_ROPE = (("swsh", "Escape Rope"),)
 SOURCE_COLORS = {"received": t.GOOD, "imported": t.MUTED, "built": t.INFO, "converted": t.WARN, "gift": t.ACCENT,
@@ -84,8 +84,8 @@ class BankView(View):
             entry = catalog.BY_KEY[choosing]
             takes = (f"Adding to the {entry.name} trade queue: showing what it takes "
                      f"({', '.join('.' + x for x in entry.extensions)})")
-            if "pk7" in entry.extensions:
-                takes += ", and the Gen 1, 2 and 6 Pokemon PokeUDS can migrate to .pk7 first"
+            if any(choosing in bank.migrates_to(e) for e in entries):
+                takes += ", and the older Pokemon PokeUDS can migrate for it first"
             controls.append(ft.Row([
                 t.notice(takes + ". Double-click one to queue it and go back.", t.INFO),
                 t.secondary("Show everything", self._stop_choosing, ft.Icons.CLOSE)], spacing=8))
@@ -108,7 +108,7 @@ class BankView(View):
 
         if not entries:
             listing = t.card(t.label("The bank is empty. Pokemon the 3DS sends land here after each trade; "
-                                     "Import adds .pk1, .pk2, .pk4, .pk5, .pk6, .pk7, .pk8 (or .ek4 to .ek8) files you have."))
+                                     "Import adds .pk1 to .pk8 (or .ek3 to .ek8) files you have."))
         elif not shown:
             listing = t.card(t.label("Nothing in the bank can go to Sword or Shield." if self.filter == "swsh" else
                                      "Nothing here matches."))
@@ -174,6 +174,8 @@ class BankView(View):
             facts.append(("Mail", "holds mail (sent with it in Gen 2 trades)"))
         if e.source == "migrated" and (original := self.bank.find(e.meta.get("migrated_from", ""))):
             facts.append(("Migrated from", f"{original.describe()} (.{original.extension})"))
+            if notes := bank.migration_notes(self.bank, e):
+                facts.append(("On the way", "; ".join(notes)))
         elif e.origin:
             facts.append(("Origin", e.origin))
         rows: list[ft.Control] = [ft.Row([sprite(self.app, e.dex, form=e.form, shiny=e.shiny, size=96, on_ready=self.refresh),
@@ -204,18 +206,18 @@ class BankView(View):
         rows.append(ft.Divider(color=t.LINE))
         games = bank.games_for(e)
         rows.append(t.label("Add to a trade queue", color=t.TEXT))
-        target = bank.migration_target(e)
+        targets = bank.migration_targets(e)
         offers = [t.primary(f"Offer in {catalog.BY_KEY[g].name}", lambda _, x=e, k=g: self._offer(x, k),
                             ft.Icons.SWAP_HORIZ, disabled=busy) for g in games]
-        offers += [t.secondary(f"Offer in {catalog.BY_KEY[g].name} (migrates to .pk{target})",
+        offers += [t.secondary(f"Offer in {catalog.BY_KEY[g].name} (migrates to .pk{bank.migration_for(e, g)})",
                                lambda _, x=e, k=g: self._offer_migrated(x, k), ft.Icons.MOVE_UP,
                                disabled=busy or self.migrating or not pkhex_ok)
                    for g in bank.migrates_to(e)]
         none = ("PokeUDS trades with the 3DS games only: export this .pk8 to take it into PKHeX or a Switch save."
                 if e.extension == "pk8" else "No game here takes this record.")
         rows.append(ft.Column(offers or [t.label(none, size=12)], spacing=6, tight=True))
-        if target:
-            rows += [ft.Divider(color=t.LINE), *self._migration(e, target, pkhex_ok)]
+        if targets:
+            rows += [ft.Divider(color=t.LINE), *self._migration(e, targets, pkhex_ok)]
         if e.extension != "pk8" and bank.reaches_swsh(e):
             rows += [ft.Divider(color=t.LINE), *self._escape_rope(e, pkhex_ok)]
         actions = [t.secondary("Export...", awaiting(self._export, e), ft.Icons.FILE_DOWNLOAD_OUTLINED)]
@@ -433,50 +435,83 @@ class BankView(View):
 
         threading.Thread(target=work, daemon=True, name="pkhex-check-all").start()
 
-    # -- migrating to Gen 7 ---------------------------------------------------------------------
+    # -- migrating to a later generation ----------------------------------------------------------
 
-    def _migration(self, e: bank.Entry, target: int, pkhex_ok: bool) -> list[ft.Control]:
-        app = bank.MIGRATION_APPS[e.extension]
-        rows: list[ft.Control] = [t.label(f"Migrate to Generation {target} ({app})", color=t.TEXT)]
-        copy = bank.migrated_copy(self.bank, e)
-        if copy:
-            rows.append(t.label(f"Migrated already: {copy.describe()} (.{copy.extension}). The copy is kept beside "
-                                "this one; migrating again gives the same copy.", size=12))
-            rows.append(ft.Row([t.secondary("Show the copy", lambda _, i=copy.id: self._select(i), ft.Icons.ARROW_FORWARD)]))
-        else:
-            rows.append(t.label(f"A .pk{target} copy made as {app} makes it. This .{e.extension} stays in the bank as "
-                                f"it is; the copy can never come back to Generation {e.generation}.", size=12))
-            rows.append(ft.Row([t.secondary(f"Migrate to .pk{target}...", lambda _, x=e: self._confirm_migrate(x),
-                                            ft.Icons.MOVE_UP, disabled=self.migrating or not pkhex_ok),
-                                ft.ProgressRing(width=16, height=16, visible=self.migrating)], spacing=8))
+    def _migration(self, e: bank.Entry, targets: list[int], pkhex_ok: bool) -> list[ft.Control]:
+        """A button for each later generation the record can go to: make that copy, or show the one made before."""
+        b = self.bank
+        rows: list[ft.Control] = [t.label("Migrate to a later generation", color=t.TEXT)]
+        buttons: list[ft.Control] = []
+        for target in targets:
+            app = bank.MIGRATION_APPS[bank.migration_steps(e, target)[-1]]
+            if copy := bank.migrated_copy(b, e, target):
+                buttons.append(t.secondary(f"Show the .pk{target} copy", lambda _, i=copy.id: self._select(i),
+                                           ft.Icons.ARROW_FORWARD))
+            else:
+                buttons.append(t.secondary(f"Migrate to .pk{target} ({app})...",
+                                           lambda _, x=e, n=target: self._confirm_migrate(x, target=n),
+                                           ft.Icons.MOVE_UP, disabled=self.migrating or not pkhex_ok))
+        rows.append(t.label(f"This .{e.extension} stays in the bank. The copy can't go back to an older generation.",
+                            size=12))
+        rows += [ft.Column(buttons, spacing=6, tight=True),
+                 ft.ProgressRing(width=16, height=16, visible=self.migrating)]
         return rows
 
     def _offer_migrated(self, entry: bank.Entry, game: str) -> None:
-        copy = bank.migrated_copy(self.bank, entry)
+        copy = bank.migrated_copy(self.bank, entry, bank.migration_for(entry, game))
         if copy:
             self._offer(copy, game)
         else:
             self._confirm_migrate(entry, offer_in=game)
 
-    def _confirm_migrate(self, entry: bank.Entry, offer_in: str = "") -> None:
+    @staticmethod
+    def _migration_changes(entry: bank.Entry, target: int) -> list[str]:
+        """What each step to ``target`` changes, in the confirmation's words."""
+        def step(extension: str) -> str:
+            # Literal texts, so scripts/extract_strings.py lists them for language packs.
+            if extension in ("pk1", "pk2"):
+                return (i18n.tr("Poke Transporter: met in the Kanto region today at its current level, in a Poke Ball.")
+                        if extension == "pk1" else
+                        i18n.tr("Poke Transporter: met in the Johto region today at its current level, in a Poke Ball.")
+                        ) + " " + i18n.tr(
+                    "Three perfect IVs (five for Mew and Celebi) and the rest random; the nature its EXP gives; its "
+                    "Hidden Ability for most species; EXP set to the start of its level. Its moves and nickname come "
+                    "along; a held item and mail stay behind. You (the Builder's trainer) become its handling trainer.")
+            if extension == "pk3":
+                return i18n.tr("Pal Park: met there today, at its current level. It forgets any HM move.")
+            if extension == "pk4":
+                return i18n.tr("Poke Transfer Lab: met there today, at its current level. It forgets any HM move.")
+            if extension == "pk5":
+                return i18n.tr("Poke Transporter: where and when it was met stays the same. You (the Builder's trainer) "
+                               "become its handling trainer.")
+            return i18n.tr("Pokemon Bank: markings, Super Training and geolocation data are reset, and you (the "
+                           "Builder's trainer) become its handling trainer. A Cosplay Pikachu cannot move.")
+
+        lines = [step(x) for x in bank.migration_steps(entry, target)]
+        if entry.generation >= 3:
+            lines.append(i18n.tr("Held items stay behind."))
+        if entry.generation in (3, 4, 5):
+            lines.append(i18n.tr("Its trainer, ID, shininess, nature, IVs, ball and the game it came from stay the same."))
+        return lines
+
+    @staticmethod
+    def _hm_warning(entry: bank.Entry) -> list[ft.Control]:
+        if not bank.knows_only_hms(entry):
+            return []
+        return [t.notice("Every move this Pokemon knows is an HM move, and HM moves can't migrate. Its copy gets a "
+                         "default moveset instead: the moves it would know at its level.", t.WARN,
+                         ft.Icons.WARNING_AMBER_ROUNDED)]
+
+    def _confirm_migrate(self, entry: bank.Entry, offer_in: str = "", target: int | None = None) -> None:
         page = self.app.page
-        target = bank.migration_target(entry)
-        app = bank.MIGRATION_APPS[entry.extension]
+        target = target or (bank.migration_for(entry, offer_in) if offer_in else bank.migration_target(entry))
         choice = {"vc": bank.VC_GAMES[entry.generation][0][0] if entry.generation <= 2 else None}
-        what = (f"{entry.describe()} is a .{entry.extension}. "
-                + (f"To trade it in {catalog.BY_KEY[offer_in].name}, " if offer_in else "")
-                + f"PokeUDS migrates it to Generation {target} the way {app} does. The original .{entry.extension} "
-                f"stays in the bank; the .pk{target} copy can no longer go to Generation {entry.generation}.")
-        if entry.generation <= 2:
-            changes = ("As Transporter does it: met in the " + ("Kanto" if entry.generation == 1 else "Johto")
-                       + " region today at its current level, in a Poke Ball; three perfect IVs (five for Mew and "
-                       "Celebi) and the rest random; the nature its EXP gives; its Hidden Ability for most species; "
-                       "EXP set to the start of its level. Its moves and nickname come along; a held item and mail "
-                       "stay behind. You (the Builder's trainer) become its handling trainer.")
-        else:
-            changes = ("As Bank does it: little changes. Markings, Super Training and geolocation data are reset, and "
-                       "you (the Builder's trainer) become its handling trainer. A Cosplay Pikachu cannot move.")
-        controls: list[ft.Control] = [ft.Text(what), ft.Text(changes, size=13, color=t.MUTED)]
+        what = (f"To trade it in {catalog.BY_KEY[offer_in].name}, {entry.describe()} needs a .pk{target} copy. The "
+                f".{entry.extension} stays in the bank." if offer_in else
+                f"{entry.describe()} gets a .pk{target} copy. The .{entry.extension} stays in the bank.")
+        changes = "\n\n".join(self._migration_changes(entry, target))
+        warning = self._hm_warning(entry)
+        controls: list[ft.Control] = [ft.Text(what), *warning, ft.Text(changes, size=13, color=t.MUTED)]
         if entry.generation <= 2:
             controls.append(ft.Dropdown(
                 label="Transferred from", value=choice["vc"], width=220, dense=True,
@@ -489,7 +524,7 @@ class BankView(View):
 
         def go(_) -> None:
             page.pop_dialog()
-            self._migrate(entry, choice["vc"], offer_in)
+            self._migrate(entry, target, choice["vc"], offer_in)
 
         page.show_dialog(ft.AlertDialog(
             title=ft.Text(f"Migrate {entry.species} to Generation {target}?"),
@@ -497,20 +532,22 @@ class BankView(View):
             actions=[ft.TextButton("Cancel", on_click=close),
                      ft.FilledButton("Migrate and offer" if offer_in else "Migrate", on_click=go)]))
 
-    def _migrate(self, entry: bank.Entry, vc_game: str | None, offer_in: str) -> None:
+    def _migrate(self, entry: bank.Entry, target: int, vc_game: str | None, offer_in: str) -> None:
         from pokeuds.app.builder import Trainer
 
         s = self.app.settings
-        trainer = Trainer.from_dict(s.trainer, s.trainer_name or "POKEUDS").request(bank.migration_target(entry))
+        trainer = Trainer.from_dict(s.trainer, s.trainer_name or "POKEUDS").request(target)
         self.migrating = True
         self.refresh()
 
         def work() -> None:
             copy = None
             try:
-                copy, new = bank.migrate(self.bank, entry, vc_game=vc_game, trainer=trainer)
+                copy, new = bank.migrate(self.bank, entry, target=target, vc_game=vc_game, trainer=trainer)
                 legal = "legal" if copy.legal else "NOT legal"
-                self._say(f"Migrated: {copy.describe()} (.{copy.extension}), {legal} by PKHeX." if new else
+                notes = "; ".join(bank.migration_notes(self.bank, copy))
+                self._say((f"Migrated: {copy.describe()} (.{copy.extension}), {legal} by PKHeX. On the way: {notes}."
+                           if notes else f"Migrated: {copy.describe()} (.{copy.extension}), {legal} by PKHeX.") if new else
                           f"Already migrated: {copy.describe()}.", t.GOOD if copy.legal else t.WARN)
                 self.selected = copy.id
             except Exception as exc:        # what PKHeX refuses (an Egg, a Cosplay Pikachu), or the helper gone
@@ -534,7 +571,9 @@ class BankView(View):
             rows.append(ft.Row([t.secondary("Show the copy", lambda _, i=copy.id: self._select(i), ft.Icons.ARROW_FORWARD)]))
         else:
             rows.append(t.label(f"A .pk8 copy for Sword and Shield, made as {bank.SWSH_APP} would move it, with its "
-                                f"origin mark. This .{e.extension} stays in the bank as it is.", size=12))
+                                f"origin mark. This .{e.extension} stays in the bank as it is." if bank.coming_mark(e) else
+                                f"A .pk8 copy for Sword and Shield, made as {bank.SWSH_APP} would move it. "
+                                f"This .{e.extension} stays in the bank as it is.", size=12))
             rows.append(ft.Row([t.secondary("Make a .pk8 copy...", lambda _, x=e: self._confirm_escape_rope(x),
                                             ft.Icons.EXIT_TO_APP, disabled=self.migrating or not pkhex_ok),
                                 ft.ProgressRing(width=16, height=16, visible=self.migrating)], spacing=8))
@@ -542,28 +581,26 @@ class BankView(View):
 
     def _confirm_escape_rope(self, entry: bank.Entry) -> None:
         page = self.app.page
-        gen7 = entry if entry.extension == "pk7" else bank.migrated_copy(self.bank, entry)
+        gen7 = entry if entry.extension == "pk7" else bank.migrated_copy(self.bank, entry, 7)
         needs_gen7 = gen7 is None
         choice = {"vc": bank.VC_GAMES[entry.generation][0][0] if entry.generation <= 2 and needs_gen7 else None}
-        # A .pk7 may have come from Gen 6 or the Virtual Console itself: its own origin game says which mark it has.
-        mark = (bank.origin_mark(entry) if entry.extension == "pk7" else
-                "Pentagon (Generation 6)" if entry.extension == "pk6" else "Game Boy (Virtual Console)")
+        mark = bank.coming_mark(entry)
         what = (f"{entry.describe()} gets a .pk8 copy for Sword and Shield, as {bank.SWSH_APP} would bring it there. "
-                f"It keeps the game it came from, and with it its origin mark: {mark}. The .{entry.extension} stays "
-                "in the bank; the .pk8 copy can never come back to the 3DS games.")
+                + (f"It keeps the game it came from, and with it its origin mark: {mark}. " if mark else
+                   "It keeps the game it came from, which has no origin mark. ")
+                + f"The .{entry.extension} stays in the bank; the .pk8 copy can never come back to the 3DS games.")
         if entry.extension == "pk7":
             route = "From Gen 7 it goes straight to Sword/Shield."
         elif needs_gen7:
-            app = bank.MIGRATION_APPS[entry.extension]
-            path = "Poke Transporter and Pokemon Bank" if entry.generation <= 2 else "Pokemon Bank"
-            route = (f"It goes through Gen 7 first, as through {path} to HOME: PokeUDS makes its .pk7 copy as {app} "
-                     "does (kept in the bank too), then the .pk8 from that.")
+            path = " -> ".join(f".{x}" for x in bank.migration_steps(entry, 8))
+            route = f"It goes up one step at a time, and every copy is kept in the bank: {path} -> .pk8."
         else:
             route = f"It goes from the .pk7 copy made of it before ({gen7.describe()})."
         changes = ("As HOME does it: you (the Builder's trainer) become its handling trainer, the handler's memories "
-                   "are cleared, and it gets a HOME tracker and a height and weight of its own. Its moves, nickname, "
-                   "met data and OT stay as they are.")
-        controls: list[ft.Control] = [ft.Text(what), ft.Text(route, size=13, color=t.MUTED),
+                   "are cleared, and it gets a HOME tracker and a height and weight of its own. Its held item stays "
+                   "behind. Its moves, nickname, met data and OT stay as they are.")
+        controls: list[ft.Control] = [ft.Text(what), *(self._hm_warning(entry) if needs_gen7 else []),
+                                      ft.Text(route, size=13, color=t.MUTED),
                                       ft.Text(changes, size=13, color=t.MUTED)]
         if entry.generation <= 2 and needs_gen7:
             controls.append(ft.Dropdown(

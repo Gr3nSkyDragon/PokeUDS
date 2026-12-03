@@ -69,7 +69,7 @@ One JSON object per line each way. Every reply has `ok`; a refused request has `
 | `{"cmd":"gift","game":"oras","key":"0547-384-0"}` or `"data":"<base64>"` | a card (official, or a `.wc6`/`.wc7`/full file; `.pcd`/`.myg`, `.pgf`/`.bin` for the DS games, with `wifi_data`, the Wi-Fi gift file) and the Pokemon it gives the trainer; `distribution_text` replaces the full or Wi-Fi file's text |
 | `{"cmd":"card","game":"usum","species":778, ...}` | a card from the editor's fields and its Pokemon (docs/wonder_cards.md) |
 | `{"cmd":"card_fields","game":"usum","data":"<base64>"}` | any card as the editor's fields, which `card` turns back into the same bytes |
-| `{"cmd":"migrate","game":"sm","from":"rby","source":"red","data":"<base64>","trainer":{...}}` | a Gen 1/2/6 record moved to Gen 7 (below), described as `check` describes one |
+| `{"cmd":"migrate","game":"sm","from":"rby","source":"red","data":"<base64>","trainer":{...}}` | a Gen 1/2/6 record moved to Gen 7, or a Gen 3/4/5 one moved one generation up (below), described as `check` describes one, with `notes`: what the copy lost |
 
 Wishes, all optional: `level`, `form`, `shiny`, `nature` (0 to 24), `gender` (`male`, `female`),
 `ability` (`1`, `2`, `hidden`), `moves` (up to four move ids), `held_item`, `ball`, `nickname`, and
@@ -79,6 +79,28 @@ not have (natures and balls before Gen 3, items in Gen 1) are ignored.
 A built or checked record comes back as `legal`, `report` (PKHeX's legality report), `encounter` (the
 encounter it came from), `extension`, `data` (base64, decrypted) and `summary` (species, nickname, level,
 shiny, gender, OT, TID, move names, IVs, item, nature, ability, ball, origin).
+
+## Migrating one generation up: Gen 3 to 4, 4 to 5, 5 to 6
+
+`services/pkhex/MigrateUp.cs`, with PKHeX.Core's converters. `game` and `from` name neighbouring generations: gen3 ->
+dppt_hgss -> bw_b2w2 -> xy. What stays the same: the species, level, nickname, trainer and IDs, PID and shininess,
+nature, IVs, ball, language, fateful encounter flag and the game it came from. Gen 6 gives none of these an origin mark.
+
+| Step | As | Met place, level, date | Held item | HM moves |
+|---|---|---|---|---|
+| 3 -> 4 | Pal Park | Pal Park, now | left behind | forgotten |
+| 4 -> 5 | the Poke Transfer Lab | Poke Transfer, now | left behind | forgotten |
+| 5 -> 6 | Poke Transporter and Bank | unchanged | left behind | kept |
+
+The real games refuse a Pokemon that knows an HM move. PokeUDS lets the copy forget it, as if the player had visited
+the Move Deleter first, and `notes` says so. A Pokemon that knows only HM moves gets a default moveset, the moves it
+would know at its level; the Bank warns before migrating it. Held items stay behind on every step, Gen 6 -> 7 and
+Sword/Shield included (Pal Park itself would take the item along). A form that needs the item or
+the party (Giratina's Origin Forme, Arceus's plates, Genesect's drives, Shaymin's Sky Forme) goes back to normal. From
+Gen 5 to 6 `trainer` becomes the handling trainer. Refused: an Egg, a Spiky-eared
+Pichu, a fused Kyurem, and skipping a generation (the bank makes each step: `pokeuds/app/bank.py` `migrate`).
+
+Not copied from the games: Pal Park's six a day, and its rule that both games must be in the same language.
 
 ## Migrating to Gen 7 and Sword/Shield
 

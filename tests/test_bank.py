@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from pokeuds import gbpk, pk8, pkhex, pkx, received
+from pokeuds import gbpk, pk3, pk8, pk45, pkhex, pkx, received
 from pokeuds.app import bank
 from pokeuds.radio.demo import sample_mon
 from tests.test_pk8 import make_pk8
@@ -141,6 +141,84 @@ def test_duplicates_banked_before_are_removed(b, tmp_path):
     assert b.duplicates() == []
 
 
+def pk45_record(species=25, pid=1):
+    data = bytearray(pk45.STORED_SIZE)
+    struct.pack_into("<I2xHHHHI", data, 0, pid, 0, species, 0, 1234, 0)
+    struct.pack_into("<I", data, 0x10, 27000)
+    data[0x48:0x5E] = pk45.encode_g4("PIKA", 11)
+    data[0x68:0x78] = pk45.encode_g4("ASH", 8)
+    return pk45.fix_checksum(bytes(data))
+
+
+def pk3_record(index=25, pid=0x1234_5678, size=pk3.STORED_SIZE):
+    data = bytearray(size)
+    struct.pack_into("<IHH", data, 0, pid, 1234, 4321)
+    data[0x08:0x12] = bytes([0xCD, 0xCA, 0xBB, 0xCC, 0xC5, 0xD3, 0xFF, 0, 0, 0])        # SPARKY
+    data[0x12] = 2
+    data[0x14:0x1B] = bytes([0xBB, 0xCD, 0xC2, 0xFF, 0, 0, 0])                          # ASH
+    struct.pack_into("<HHI", data, 0x20, index, 0, 27000)
+    struct.pack_into("<H", data, 0x46, 4 << 7)
+    return pk3.fix_checksum(bytes(data))
+
+
+def test_gen3_files_are_banked(b, tmp_path):
+    record = pk3_record()
+    assert pk3.decrypt(pk3.encrypt(record)) == record and pk3.encrypt(record) != record
+    src = tmp_path / "sparky.ek3"
+    src.write_bytes(pk3.encrypt(pk3_record(size=pk3.PARTY_SIZE)))
+    entry, added = b.import_file(src)
+    assert added and entry.extension == "pk3" and entry.generation == 3 and entry.path.parent.name == "Gen 3"
+    assert entry.describe() == "Pikachu 'SPARKY' Lv 30, OT ASH 01234" and len(entry.data()) == pk3.STORED_SIZE
+    assert bank.pkhex_game(entry) == "gen3" and bank.games_for(entry) == []
+    assert pk3.national(277) == 252 and pk3.national(411) == 358 and pk3.national(260) == 0 and pk3.national(412) == 0
+    (tmp_path / "egg.pk3").write_bytes(pk3_record(index=260))
+    with pytest.raises(ValueError, match="not a real Generation 3 species"):
+        b.import_file(tmp_path / "egg.pk3")
+
+
+def test_records_with_only_hm_moves_are_told_apart(b):
+    def entry(moves, ext):
+        data = bytearray(pk3_record() if ext == "pk3" else pk45_record())
+        struct.pack_into("<4H", data, 0x2C if ext == "pk3" else 0x28, *moves)
+        return b.deposit((pk3 if ext == "pk3" else pk45).fix_checksum(bytes(data)), ext, source="imported")[0]
+
+    assert bank.knows_only_hms(entry((57, 19, 148, 291), "pk3")) and bank.knows_only_hms(entry((57, 0, 0, 0), "pk3"))
+    assert not bank.knows_only_hms(entry((57, 19, 15, 84), "pk3")) and not bank.knows_only_hms(entry((0, 0, 0, 0), "pk3"))
+    assert bank.knows_only_hms(entry((57, 19, 15, 431), "pk4"))
+    assert not bank.knows_only_hms(entry((57, 148, 0, 0), "pk4"))           # Flash is no HM in Gen 4
+    assert not bank.knows_only_hms(b.deposit(pk6(), "pk6", source="imported")[0])
+
+
+def test_a_gen3_pokemon_goes_up_one_step_at_a_time(b):
+    helper = FakeHelper()
+    gba, _ = b.deposit(pk3_record(), "pk3", source="imported")
+    assert bank.migration_target(gba) == 4 and bank.migration_targets(gba) == [4, 5, 6, 7]
+    assert bank.migrates_to(gba) == ["xy", "oras", "sm", "usum", "dppt_hgss", "bw_b2w2"]
+    assert bank.migration_for(gba, "oras") == 6 and bank.migration_steps(gba, 6) == ["pk3", "pk4", "pk5"]
+    with pytest.raises(ValueError, match="does not migrate to Generation 3"):
+        bank.migrate(b, gba, target=3, helper=helper)
+    gen4, made = bank.migrate(b, gba, helper=helper)
+    assert made and gen4.extension == "pk4" and gen4.note.startswith("Pal Park copy")
+    gba = b.find(gba.id)
+    assert bank.migrated_copy(b, gba, 6) is None
+    gen6, made = bank.migrate(b, gba, target=6, helper=helper)                  # from the .pk4 made before
+    assert made and gen6.extension == "pk6" and gen6.note.startswith("Poke Transporter copy")
+    assert [m[:2] for m in helper.migrated] == [("dppt_hgss", "gen3"), ("bw_b2w2", "dppt_hgss"), ("xy", "bw_b2w2")]
+    gba = b.find(gba.id)
+    gen5 = bank.migrated_copy(b, gba, 5)                # found through the .pk4
+    assert gen5.extension == "pk5" and gen6.meta["migrated_from"] == gen5.id
+    assert bank.migrate(b, gba, target=6, helper=helper) == (gen6, False) and len(helper.migrated) == 3
+    assert bank.migrate(b, b.find(gen5.id), helper=helper)[0].id == gen6.id
+    assert bank.migration_notes(b, gen6) == ["left at pk4", "left at pk5", "left at pk6"]
+    assert bank.migration_notes(b, gba) == [] and bank.coming_mark(gba) == ""
+    # A step's copy deleted: the others are still found, and a new one is made only for what is missing.
+    b.remove(gen4)
+    assert bank.migrated_copy(b, b.find(gba.id), 6).id == gen6.id
+    assert bank.migrated_copy(b, b.find(gba.id), 5) is None
+    roped, made = bank.escape_rope(b, b.find(gba.id), trainer={"ot": "ME"}, helper=helper)
+    assert made and roped.extension == "pk8" and helper.migrated[-2][:2] == ("sm", "xy")
+
+
 class FakeHelper:
     """Stands in for the PKHeX helper: checks by species, migrates to a fixed .pk7."""
 
@@ -155,6 +233,10 @@ class FakeHelper:
     def migrate(self, game, data, source, vc_game=None, trainer=None, language=""):
         self.migrated.append((game, source, vc_game, trainer))
         self.languages = getattr(self, "languages", []) + [language]
+        if game in ("dppt_hgss", "bw_b2w2", "xy"):
+            ext = {"dppt_hgss": "pk4", "bw_b2w2": "pk5", "xy": "pk6"}[game]
+            data = pk6(species=25, ec=len(self.migrated)) if ext == "pk6" else pk45_record(25, pid=len(self.migrated))
+            return pkhex.Built(True, "Legal!", "Transfer", ext, data, {}, notes=[f"left at {ext}"])
         if game == "swsh":
             return pkhex.Built(True, "Legal!", "HOME transfer", "pk8", make_pk8(species=6, ec=len(self.migrated)), {})
         return pkhex.Built(True, "Legal!", "Virtual Console Transfer", "pk7", pk6(species=6, ec=len(self.migrated)), {})

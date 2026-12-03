@@ -26,8 +26,9 @@ its names carried over ([docs/vc.md](docs/vc.md), Languages). Only the English g
 far; the others are built from the cartridges' layouts and await testing confirmation against real hardware.
 
 Local trades never cross a generation (Sun/Moon and USUM trade with each other, as do X/Y and ORAS); Gen 1 and Gen 2
-meet in the Time Capsule. To move a Pokemon forward, the Bank migrates Gen 1/2 and Gen 6 Pokemon to Gen 7 the way
-Poke Transporter and Pokemon Bank do.
+meet in the Time Capsule. To move a Pokemon forward, the Bank migrates it the way the real games and apps
+do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke Transfer Lab), 5 to 6 and Gen 1/2 to 7 (Poke Transporter), and 6 to 7
+(Pokemon Bank).
 
 ## What it does
 

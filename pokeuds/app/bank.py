@@ -5,7 +5,7 @@ folder); what the app knows about it is a ``.json`` of the same name in the hidd
 bank shows only Pokemon:
 
     Gen 6/20261104-153012_025_Sparky_1a2b3c4d.pk6    the record, as PKHeX writes it (decrypted, stored): Gen 1 .pk1,
-                                                     Gen 2 .pk2, Gen 4 .pk4, Gen 5 .pk5, Gen 6 .pk6, Gen 7 .pk7,
+                                                     Gen 2 .pk2, Gen 3 .pk3, Gen 4 .pk4, Gen 5 .pk5, Gen 6 .pk6, Gen 7 .pk7,
                                                      Gen 8 .pk8 (a Sword/Shield
                                                      copy the Escape Rope made)
     Gen 2/20261104-153012_155_Cynda_1a2b3c4d.mail    a Gen 2 Pokemon's mail, when it holds one (beside its .pk2,
@@ -31,16 +31,17 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import gbpk, pk45, pk8, pkx, species
+from .. import gbpk, pk3, pk45, pk8, pkx, species
 from .settings import data_dir, system_data_dir
 
-EXTENSIONS = (".pk1", ".pk2", ".pk4", ".pk5", ".pk6", ".pk7", ".pk8")
-IMPORTABLE = EXTENSIONS + (".ek4", ".ek5", ".ek6", ".ek7", ".ek8")
+EXTENSIONS = (".pk1", ".pk2", ".pk3", ".pk4", ".pk5", ".pk6", ".pk7", ".pk8")
+IMPORTABLE = EXTENSIONS + (".ek3", ".ek4", ".ek5", ".ek6", ".ek7", ".ek8")
 SOURCES = {"received": "Received", "imported": "Imported", "built": "Built", "converted": "Converted",
            "gift": "Mystery Gift", "migrated": "Migrated", "gts": "GTS"}
 _UNSAFE = re.compile(r"[^\w\-]+", re.UNICODE)
@@ -52,7 +53,8 @@ INFO = ".info"              # inside a bank: the records' .json and received.jso
 SEEN = "received.json"
 # Each format in its own folder, named as the Bank page's filters name the generations. One folder per format, not
 # per filter: the Game Boy filter holds two formats, and a .mail goes with a .pk2 only.
-FOLDERS = {"pk1": "Gen 1", "pk2": "Gen 2", "pk4": "Gen 4", "pk5": "Gen 5", "pk6": "Gen 6", "pk7": "Gen 7", "pk8": "Gen 8"}
+FOLDERS = {"pk1": "Gen 1", "pk2": "Gen 2", "pk3": "Gen 3", "pk4": "Gen 4", "pk5": "Gen 5", "pk6": "Gen 6", "pk7": "Gen 7",
+           "pk8": "Gen 8"}
 _portable: dict[Path, Path | None] = {}
 _tidied: set[Path] = set()
 
@@ -131,7 +133,7 @@ def portable_folder(app_folder: Path) -> Path | None:
 class Entry:
     id: str
     path: Path
-    extension: str           # "pk1", "pk2", "pk4", "pk5", "pk6", "pk7", "pk8"
+    extension: str           # "pk1", "pk2", "pk3", "pk4", "pk5", "pk6", "pk7", "pk8"
     generation: int
     dex: int
     species: str
@@ -149,7 +151,7 @@ class Entry:
     report: str = ""
     has_mail: bool = False
     meta: dict = field(default_factory=dict, compare=False, repr=False)
-    form: int = 0            # Gen 4-8: the form (Alolan, Unown's letter...), for its sprite
+    form: int = 0            # Gen 3-8: the form (Alolan, Unown's letter...), for its sprite
 
     @property
     def when(self) -> str:
@@ -172,7 +174,7 @@ class Entry:
 
 @dataclass
 class Parsed:
-    content: bytes           # what the bank writes: a .pk1/.pk2 as is, a Gen 4-8 record decrypted and stored
+    content: bytes           # what the bank writes: a .pk1/.pk2 as is, a Gen 3-8 record decrypted and stored
     extension: str
     generation: int
     dex: int
@@ -187,7 +189,7 @@ class Parsed:
 
 
 def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Parsed:
-    """Read a .pk1/.pk2/.pk4/.pk5/.pk6/.pk7/.pk8 (or an .ek4-.ek8), or raise ValueError saying why it is not one. ``language`` is a Game
+    """Read a .pk1-.pk8 (or an .ek3-.ek8), or raise ValueError saying why it is not one. ``language`` is a Game
     Boy record's game language, which tells a Korean one (the size tells a Japanese one)."""
     path = Path(path)
     raw = Path(path).expanduser().read_bytes() if raw is None else raw
@@ -201,6 +203,17 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
         shiny = record.generation == 2 and _gen2_shiny(record.data[21:23])   # Gen 1 has no shininess
         return Parsed(raw, ext[1:], record.generation, record.dex, record.nickname_text(), record.level,
                       shiny, record.ot_text(), record.ot_id, record.held_item, family=record.family)
+    if ext in (".pk3", ".ek3"):
+        try:
+            plain = pk3.plain(raw)
+        except ValueError as exc:
+            raise ValueError(f"{path.name}: {exc}") from None
+        s = pk3.summary(plain)
+        if not s.species:
+            raise ValueError(f"{path.name}: not a real Generation 3 species")
+        level = s.level or species.level_for_exp(s.species, s.exp)
+        return Parsed(plain[:pk3.STORED_SIZE], "pk3", 3, s.species, s.nickname, level, s.shiny, s.ot_name, s.tid,
+                      s.held_item, form=s.form)
     if ext in (".pk4", ".pk5", ".ek4", ".ek5"):
         gen = pk45.generation_of(ext)
         try:
@@ -624,6 +637,8 @@ def pkhex_game(entry: Entry) -> str:
         return "rby" if entry.extension == "pk1" else "gsc"
     if entry.extension == "pk8":
         return "swsh"
+    if entry.extension == "pk3":
+        return "gen3"
     if entry.extension in ("pk4", "pk5"):         # the helper's games for every Gen 4 or Gen 5 game at once
         return "dppt_hgss" if entry.extension == "pk4" else "bw_b2w2"
     version = pkx.summary(entry.data()).version
@@ -672,65 +687,136 @@ def check_all(bank: Bank, entries: list[Entry] | None = None, *, progress=None, 
 
 # -- migrating to a later generation ----------------------------------------------------------------
 
-# Format -> the generation Nintendo's apps move it to, one way: Poke Transporter takes Gen 1/2 Virtual Console
-# Pokemon to Gen 7, Pokemon Bank takes Gen 6 to Gen 7 (services/pkhex/Migrate.cs). Nothing official reaches Gen 6
-# from the Game Boy, and nothing comes back.
-MIGRATIONS = {"pk1": 7, "pk2": 7, "pk6": 7}
-MIGRATION_APPS = {"pk1": "Poke Transporter", "pk2": "Poke Transporter", "pk6": "Pokemon Bank"}
+# Format -> the next generation it can move to, one way, as the games and Nintendo's apps move it: Pal Park takes Gen 3
+# to Gen 4, the Poke Transfer Lab Gen 4 to Gen 5, and Poke Transporter Gen 5 to Gen 6 (services/pkhex/MigrateUp.cs);
+# Pokemon Bank takes Gen 6 to Gen 7, and Poke Transporter the Virtual Console games' Gen 1/2 straight to Gen 7
+# (Migrate.cs). Nothing official reaches Gen 6 from the Game Boy, and nothing comes back. A record goes further one
+# step at a time, each step's copy kept.
+MIGRATIONS = {"pk1": 7, "pk2": 7, "pk3": 4, "pk4": 5, "pk5": 6, "pk6": 7}
+MIGRATION_APPS = {"pk1": "Poke Transporter", "pk2": "Poke Transporter", "pk3": "Pal Park", "pk4": "Poke Transfer Lab",
+                  "pk5": "Poke Transporter", "pk6": "Pokemon Bank"}
+MIGRATION_GAMES = {4: "dppt_hgss", 5: "bw_b2w2", 6: "xy", 7: "sm"}      # the PKHeX helper's game for each
 VC_GAMES = {1: (("red", "Red"), ("blue", "Blue"), ("yellow", "Yellow")),
             2: (("gold", "Gold"), ("silver", "Silver"), ("crystal", "Crystal"))}
 
 
+def migration_targets(entry: Entry) -> list[int]:
+    """Every generation the record can be migrated to, nearest first: a .pk3 to Gen 4, 5, 6 and 7."""
+    found, extension = [], entry.extension
+    while (target := MIGRATIONS.get(extension)) is not None:
+        found.append(target)
+        extension = f"pk{target}"
+    return found
+
+
 def migration_target(entry: Entry) -> int | None:
-    """The generation the record can be migrated to, or None."""
+    """The next generation the record can be migrated to, or None."""
     return MIGRATIONS.get(entry.extension)
+
+
+def migration_for(entry: Entry, game: str) -> int | None:
+    """The generation the record must be migrated to for this game (a catalog key) to take it, or None."""
+    from .catalog import BY_KEY
+
+    return next((t for t in migration_targets(entry) if f"pk{t}" in BY_KEY[game].extensions), None)
+
+
+def migration_steps(entry: Entry, target: int) -> list[str]:
+    """The formats the record passes through on its way to ``target``, its own first: pk3 to Gen 5 is pk3, pk4."""
+    return [entry.extension] + [f"pk{t}" for t in migration_targets(entry) if t < target]
 
 
 def migrates_to(entry: Entry) -> list[str]:
     """The catalog keys the record reaches once migrated (not those it already reaches as it is)."""
     from .catalog import ENTRIES
 
-    target = migration_target(entry)
-    if target is None:
-        return []
-    return [g.key for g in ENTRIES if f"pk{target}" in g.extensions and g.key not in games_for(entry)]
+    here = games_for(entry)
+    return [g.key for g in ENTRIES if g.key not in here and migration_for(entry, g.key) is not None]
 
 
-def migrated_copy(bank: Bank, entry: Entry) -> Entry | None:
-    """The migrated copy made of this record before, while it is still in the bank."""
-    copy_id = (entry.meta.get("migrated") or {}).get(str(migration_target(entry)))
-    return bank.find(copy_id) if copy_id else None
+def migrated_copy(bank: Bank, entry: Entry, target: int | None = None) -> Entry | None:
+    """The copy migrated to ``target`` (by default the next generation) made of this record before, while it is still
+    in the bank: its own, or one made from a copy on the way."""
+    copy_id = (entry.meta.get("migrated") or {}).get(str(target or migration_target(entry)))
+    if copy_id and (copy := bank.find(copy_id)) is not None:
+        return copy
+    step = migration_target(entry)
+    if target is None or step is None or target <= step:
+        return None
+    halfway = migrated_copy(bank, entry)
+    return migrated_copy(bank, halfway, target) if halfway is not None else None
 
 
-def migrate(bank: Bank, entry: Entry, *, vc_game: str | None = None, trainer: dict | None = None,
-            helper=None) -> tuple[Entry, bool]:
-    """Move a copy of the record to Gen 7 as Transporter (Gen 1/2) or Bank (Gen 6) would, and keep it in the bank
-    beside the original, which stays as it was. A record migrated before gives the copy made then: the apps move
-    a Pokemon once, and a second copy would have other IVs and another PID. -> (copy, made now)"""
-    if (copy := migrated_copy(bank, entry)) is not None:
-        return copy, False
-    target = migration_target(entry)
-    if target is None:
+# The moves the copy forgets on the way from Gen 3 to 4 and from Gen 4 to 5 (HM moves: services/pkhex/MigrateUp.cs).
+HM_MOVES = {"pk3": frozenset((15, 19, 57, 70, 148, 249, 127, 291)), "pk4": frozenset((15, 19, 57, 70, 249, 127, 431))}
+
+
+def knows_only_hms(entry: Entry) -> bool:
+    """A Gen 3 or 4 record whose moves are all HM moves: migrating replaces them with a default moveset."""
+    if entry.extension not in HM_MOVES:
+        return False
+    try:
+        moves = struct.unpack_from("<4H", entry.data(), 0x2C if entry.extension == "pk3" else 0x28)
+    except (OSError, struct.error):
+        return False
+    known = [m for m in moves if m]
+    return bool(known) and all(m in HM_MOVES[entry.extension] for m in known)
+
+
+def _remember_copy(bank: Bank, entry: Entry, target: int, copy: Entry) -> None:
+    meta = bank._meta(entry.path)
+    meta.setdefault("migrated", {})[str(target)] = copy.id
+    bank._write_meta(entry.path, meta)
+
+
+def migrate(bank: Bank, entry: Entry, *, target: int | None = None, vc_game: str | None = None,
+            trainer: dict | None = None, helper=None) -> tuple[Entry, bool]:
+    """Move a copy of the record to ``target`` (by default the next generation it can go to), as the games and
+    Nintendo's apps would, and keep it in the bank beside the original, which stays as it was. Further than the next
+    generation it goes a step at a time, each step's copy kept. A record migrated before gives the copy made then: a
+    Pokemon moves once, and a second copy could differ. -> (copy, made now)"""
+    step = migration_target(entry)
+    if step is None:
         raise ValueError(f"a .{entry.extension} does not migrate anywhere")
+    target = target or step
+    if target not in migration_targets(entry):
+        raise ValueError(f"a .{entry.extension} does not migrate to Generation {target}")
+    if (copy := migrated_copy(bank, entry, target)) is not None:
+        return copy, False
     if entry.extension in ("pk1", "pk2") and vc_game and vc_game not in dict(VC_GAMES[entry.generation]):
         raise ValueError(f"{vc_game} is not a Generation {entry.generation} game")
     if helper is None:
         from .. import pkhex
 
         helper = pkhex.shared()
+    if target != step:
+        halfway, _ = migrate(bank, entry, trainer=trainer, helper=helper)
+        copy, made = migrate(bank, halfway, target=target, trainer=trainer, helper=helper)
+        _remember_copy(bank, entry, target, copy)
+        return copy, made
     # Transporter keeps the language of the game a Gen 1/2 Pokemon came from: hand it over when the bank knows it.
     language = entry.meta.get("language", "") if entry.extension in ("pk1", "pk2") else ""
-    built = helper.migrate("sm", entry.data(), pkhex_game(entry), vc_game=vc_game, trainer=trainer,
+    built = helper.migrate(MIGRATION_GAMES[target], entry.data(), pkhex_game(entry), vc_game=vc_game, trainer=trainer,
                            **({"language": language} if language else {}))
     app = MIGRATION_APPS[entry.extension]
     copy, _ = bank.deposit(built.data, f"pk{target}", source="migrated", origin=entry.id,
                            note=f"{app} copy of {entry.describe()}",
                            extra={"legal": built.legal, "report": built.report, "encounter": built.encounter,
-                                  "migrated_from": entry.id, "vc_game": vc_game or ""})
-    meta = bank._meta(entry.path)
-    meta.setdefault("migrated", {})[str(target)] = copy.id
-    bank._write_meta(entry.path, meta)
+                                  "migrated_from": entry.id, "vc_game": vc_game or "",
+                                  **({"migration_notes": built.notes} if built.notes else {})})
+    _remember_copy(bank, entry, target, copy)
     return copy, True
+
+
+def migration_notes(bank: Bank, entry: Entry) -> list[str]:
+    """What a migrated copy lost on its way, every step of it: "it forgot Surf, an HM move"."""
+    notes: list[str] = []
+    seen: set[str] = set()
+    while entry is not None and entry.source == "migrated" and entry.id not in seen:
+        seen.add(entry.id)
+        notes = [str(n) for n in entry.meta.get("migration_notes") or []] + notes
+        entry = bank.find(entry.meta.get("migrated_from", ""))
+    return notes
 
 
 # -- the Escape Rope: out of the 3DS games, to Sword/Shield ----------------------------------------
@@ -748,14 +834,24 @@ _swsh_present: dict[int, frozenset[int]] | None = None
 def origin_mark(entry: Entry) -> str:
     """The mark the Gen 7 and Switch games show for where a .pk7/.pk8 came from, read from its origin game: the Game
     Boy for a Virtual Console Pokemon, the pentagon for a Gen 6 one, the clover for a Gen 7 one. "" for the other
-    formats (the 3DS games before Gen 7 show none, and a Game Boy record has no origin game)."""
-    if entry.extension not in ("pk7", "pk8"):
-        return ""
+    formats (the 3DS games before Gen 7 show none, and a Game Boy record has no origin game), and for a Pokemon from
+    Gen 3 to 5, which has no mark in any game."""
+    return _mark(entry) if entry.extension in ("pk7", "pk8") else ""
+
+
+def coming_mark(entry: Entry) -> str:
+    """The mark the record's Gen 7 or Sword/Shield copy will show, "" for none."""
+    if entry.extension in ("pk1", "pk2"):
+        return "Game Boy (Virtual Console)"
+    return _mark(entry) if entry.extension in ("pk6", "pk7", "pk8") else ""
+
+
+def _mark(entry: Entry) -> str:
     try:
         data = entry.data()
     except OSError:
         return ""
-    version = data[0xDF] if entry.extension == "pk7" else data[pk8.VERSION]
+    version = data[pk8.VERSION] if entry.extension == "pk8" else data[0xDF]
     if 35 <= version <= 41:
         return "Game Boy (Virtual Console)"
     if 24 <= version <= 27:
@@ -781,9 +877,9 @@ def reaches_swsh(entry: Entry) -> bool:
     with a form) stays in Gen 6, as Bank keeps it; Gen 1/2 Pokemon have no forms that matter here."""
     if entry.extension == "pk8":
         return True
-    if entry.extension not in ("pk1", "pk2", "pk6", "pk7"):
+    if entry.extension not in ("pk1", "pk2", "pk3", "pk4", "pk5", "pk6", "pk7"):
         return False
-    form = entry.form if entry.extension in ("pk6", "pk7") else 0
+    form = entry.form if entry.generation >= 3 else 0
     if entry.extension == "pk6" and entry.dex == 25 and form:
         return False
     return form in swsh_present().get(entry.dex, ())
@@ -792,7 +888,7 @@ def reaches_swsh(entry: Entry) -> bool:
 def swsh_copy(bank: Bank, entry: Entry) -> Entry | None:
     """The Sword/Shield copy made of this record (or of its Gen 7 copy) before, while it is still in the bank."""
     copy_id = (entry.meta.get("migrated") or {}).get(str(SWSH_GEN))
-    if not copy_id and (gen7 := migrated_copy(bank, entry)) is not None:
+    if not copy_id and (gen7 := migrated_copy(bank, entry, 7)) is not None:
         copy_id = (gen7.meta.get("migrated") or {}).get(str(SWSH_GEN))
     return bank.find(copy_id) if copy_id else None
 
@@ -800,7 +896,7 @@ def swsh_copy(bank: Bank, entry: Entry) -> Entry | None:
 def escape_rope(bank: Bank, entry: Entry, *, vc_game: str | None = None, trainer: dict | None = None,
                 helper=None) -> tuple[Entry, bool]:
     """Make a .pk8 copy of the record as Pokemon HOME would bring it to Sword/Shield, and keep it in the bank beside
-    the original, which stays as it was. A Gen 1/2/6 record goes through its Gen 7 copy (``migrate``: the one made
+    the original, which stays as it was. An older record goes through its Gen 7 copy (``migrate``: the one made
     before, else a new one, kept as well), as it would go through Transporter and Bank to HOME. A record roped out
     before gives the copy made then. -> (copy, made now)"""
     if entry.extension == "pk8":
@@ -815,14 +911,13 @@ def escape_rope(bank: Bank, entry: Entry, *, vc_game: str | None = None, trainer
         helper = pkhex.shared()
     gen7 = entry
     if entry.extension != "pk7":
-        gen7, _ = migrate(bank, entry, vc_game=vc_game, trainer=trainer, helper=helper)
+        gen7, _ = migrate(bank, entry, target=7, vc_game=vc_game, trainer=trainer, helper=helper)
     built = helper.migrate(SWSH, gen7.data(), pkhex_game(gen7), trainer=trainer)
     copy, _ = bank.deposit(built.data, "pk8", source="migrated", origin=gen7.id,
                            note=f"Escape Rope copy of {entry.describe()}",
                            extra={"legal": built.legal, "report": built.report, "encounter": built.encounter,
-                                  "migrated_from": gen7.id})
+                                  "migrated_from": gen7.id,
+                                  **({"migration_notes": built.notes} if built.notes else {})})
     for record in {gen7.id: gen7, entry.id: entry}.values():
-        meta = bank._meta(record.path)
-        meta.setdefault("migrated", {})[str(SWSH_GEN)] = copy.id
-        bank._write_meta(record.path, meta)
+        _remember_copy(bank, record, SWSH_GEN, copy)
     return copy, True
