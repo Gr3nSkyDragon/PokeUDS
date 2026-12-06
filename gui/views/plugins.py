@@ -1,7 +1,8 @@
 """The Plugins page (above Board): installed plugins, adding one from a file or a source, and the install screen.
 
 As pokeldn's: a card per plugin turns it on and off, updates it from a file, shows its folder and removes it
-(optionally with its saved data); every install and update shows the risk screen first (docs/plugins.md).
+(optionally with its saved data); every install and update shows the risk screen first (docs/plugins.md). Its Radio
+section sets up the USB Wi-Fi adapter and the ldnd.exe PokeUDS starts for it (gui/views/ldnd_radio.py).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from pokeuds.app import plugin_store as store
 
 from .. import theme as t
 from .common import View, open_folder
+from .ldnd_radio import LdndRadio
 
 WARN_TRUST = ("changed", "unsigned-after-signed")
 
@@ -29,6 +31,7 @@ class PluginsView(View):
         self.listings: list | None = None
         self.browsing = False
         self.source_text = ""
+        self.radio = LdndRadio(self)
 
     # -- layout ---------------------------------------------------------------------------------
 
@@ -50,6 +53,7 @@ class PluginsView(View):
         controls.append(t.card(t.heading("Installed"), *(cards or [t.label(
             f"No plugins yet. Add a .udsplugin file, or browse a source below. Plugins live in {plugins.plugins_dir()}.")]),
             spacing=12))
+        controls.append(self.radio.control())
         controls.append(self._sources())
         return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
 

@@ -14,6 +14,12 @@
     plugins  installed plugins: list, install, remove, enable, disable; plugin run TOOL -- ARGS
     gift     Mystery Gift cards: list PKHeX's, show a .wc6/.wc7, make its Pokemon, build a custom card, and
              send one over local wireless (Gen 6/7 to a 3DS, Gen 4/5 to a DS)
+    wmb      DS Download Play (HaxxStation): build the dspatch program, capture a station once, inspect and
+             learn it, and broadcast it from the ESP32 to a stock DS
+    station  DS Download Station: learn a station capture's menu/LZO frames and host them from the ESP32
+             (the HaxxStation path; see docs/wmb.md)
+    dlplay   the standalone ESP32 Download Play sender: build it from your GBA BIOS and Download Station
+             dump, flash it, watch its log (the GBA page)
 """
 
 from __future__ import annotations
@@ -126,6 +132,42 @@ def cmd_probe(args) -> int:
     finally:
         radio.close()
     return 0
+
+
+def cmd_ldnd(args) -> int:
+    """ldnd.exe for the USB Wi-Fi adapter, as the app starts it (pokeuds.radio.ldnd_daemon): the Plugins page's
+    paths, else the plugins folder's; in this window until Ctrl+C. --list shows the adapters plugged in."""
+    import subprocess
+
+    from .app.settings import Settings
+    from .radio import ldnd_daemon as ld
+
+    if args.list:
+        devices = ld.usb_devices()
+        for d in devices:
+            print(f"{d.usb_id}  {d.name}  [{d.driver or 'no driver'}{'' if d.zadig else ': install WinUSB with Zadig'}]")
+        if not devices:
+            print("no adapter on a Zadig driver (WinUSB, libusbK, libusb0) or Windows' Wi-Fi driver is plugged in")
+        return 0
+    settings = Settings.load()
+    if args.usb:
+        settings.ldnd_usb = args.usb
+    setup = ld.Setup.of(settings)
+    if args.pipe:
+        setup.pipe = args.pipe
+    if problems := setup.problems():
+        for problem in problems:
+            print(f"error: {problem}")
+        return 2
+    if ld.pipe_exists(setup.pipe):
+        print(f"ldnd is already running on {setup.pipe}")
+        return 0
+    print(f"$ {subprocess.list2cmdline(setup.command())}   (in {setup.cwd()})")
+    try:
+        # creationflags 0: ldnd.exe shares this console on purpose, its output is what this command is for
+        return subprocess.call(setup.command(), cwd=setup.cwd(), creationflags=0)
+    except KeyboardInterrupt:
+        return 0
 
 
 def _print_beacon(b) -> None:
@@ -1198,6 +1240,242 @@ def cmd_plugin_run(args) -> int:
     return plugins.run_tool(args.tool, argv)
 
 
+def cmd_wmb(args) -> int:
+    """DS Download Play: build the HaxxStation program, learn a station's frames, or broadcast them."""
+    from .games.ds import wmb
+
+    if args.wmb_command == "build":
+        for what, path in (("station dump", args.station), ("program", args.payload)):
+            if not Path(path).is_file():
+                raise SystemExit(f"error: no {what} at {path}")
+        print(f"wrapping {args.payload} as the only demo of {Path(args.station).name}")
+        try:
+            out = wmb.build_station(args.station, args.payload, args.out, args.dspatch)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        print(f"wrote {out} ({out.stat().st_size} bytes): run it on the DS that hosts Download Play")
+        return 0
+
+    if args.wmb_command == "capture":
+        from .radio import open_radio
+
+        out = Path(args.out)
+        if out.exists() and not args.force:
+            raise SystemExit(f"error: {out} already exists; choose a new name or pass --force "
+                             "(a good capture is worth keeping)")
+        channels = [args.channel] if args.channel else list(wmb.WMB_CHANNELS)
+        try:
+            radio = open_radio(args.radio)
+        except (RuntimeError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        frames = []
+        locked = None
+        hop = 0
+        next_hop = time.monotonic() + 0.5
+        began = time.monotonic()
+        try:
+            radio.start(channels[0], args.mac or random_mac())
+            print(f"capturing DS Download Play on channels {', '.join(map(str, channels))} for {args.seconds:.0f} s: "
+                  "start the station on the host DS, then pick the demo on the stock DS")
+            while (now := time.monotonic()) - began < args.seconds:
+                frame = radio.recv(0.1)
+                if frame is not None:
+                    frames.append((frame.mpdu, frame.channel, frame.rssi, time.monotonic()))
+                    if locked is None and wmb.is_ds_beacon(frame.mpdu):
+                        bssid = wmb.addresses(frame.mpdu)[1]
+                        locked = (frame.channel, bssid)
+                        radio.set_channel(frame.channel)
+                        radio.watch(bssid)
+                        print(f"station {mac_str(bssid)} on channel {frame.channel}: locked, waiting for the transfer")
+                if locked is None and time.monotonic() >= next_hop:
+                    hop = (hop + 1) % len(channels)
+                    radio.set_channel(channels[hop])
+                    next_hop = time.monotonic() + 0.5
+        except KeyboardInterrupt:
+            pass
+        finally:
+            radio.close()
+        out = wmb.write_capture(out, frames)
+        print(f"wrote {out} ({len(frames)} frames)" + ("" if locked else ": no station beacon was heard"))
+        return 0 if frames else 1
+
+    if args.wmb_command == "inspect":
+        try:
+            frames = wmb.read_capture(args.capture)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        report = wmb.inspect(frames)
+        if args.json:
+            print(json.dumps(report, indent=2))
+            return 0
+        print(f"{len(frames)} frames in {args.capture}")
+        if not report:
+            print("no DS Download Play frames: was the station advertising on channels 1, 7 or 13?")
+            return 1
+        for station in report:
+            channels = ", ".join(map(str, station["channels"]))
+            found = 9 - len(station["missing_snippets"])
+            print(f"station {station['bssid']} on channel {channels}: {found}/9 advertisement snippets, game id "
+                  f"{station['game_id'] or '-'} stream {station['stream'] or '-'}")
+            if station["missing_snippets"]:
+                print(f"  advertisement incomplete: snippets "
+                      f"{', '.join(map(str, station['missing_snippets']))} missing")
+            print(f"  commands: " + ", ".join(f"{kind}:{count}" for kind, count in station["commands"].items())
+                  + (f"; RSA {station['rsa_len']} B" if station["rsa_len"] else "; no RSA command"))
+            if station["data_packets"]:
+                print(f"  data packets {station['first_packet']}..{station['last_packet']}: "
+                      f"{station['data_packets']} distinct, {station['retransmitted']} retransmitted"
+                      + ("" if not station["missing"]
+                         else f", missing {', '.join(map(str, station['missing'][:8]))}"
+                              + (" ..." if len(station["missing"]) > 8 else "")))
+            else:
+                print("  no data packets: the demo was not downloaded during the capture")
+        return 0
+
+    if args.wmb_command == "learn":
+        try:
+            program = wmb.learn(wmb.read_capture(args.capture), source=str(args.capture))
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        out = program.save(args.out)
+        print(f"wrote {out}: {program.summary()}")
+        return 0
+
+    if args.wmb_command == "show":
+        try:
+            program = wmb.WmbProgram.load(args.program)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        print(program.summary())
+        print(f"game id {program.game_id.hex() or '-'}, station MAC {mac_str(program.host_mac) if program.host_mac else '-'}")
+        print(f"name command {len(program.name)} B, RSA command {len(program.rsa)} B, final command {len(program.final)} B")
+        if program.packets:
+            sizes = [len(body) for body in program.packets.values()]
+            print(f"data packets {min(sizes)}..{max(sizes)} B, packet 0: {program.packets[0][:24].hex()}")
+        return 0
+
+    if args.wmb_command == "send":
+        from .games.ds import wmb_host
+
+        return wmb_host.send(args.program, args.radio, args.seconds, args.channel, args.log)
+
+    return 2
+
+
+def cmd_dlplay(args) -> int:
+    """The standalone ESP32 Download Play sender: build its firmware, flash a built one, or watch its log."""
+    from .app import board
+    from .app.settings import data_dir
+    from .games.ds import dlplay_firmware as dl
+
+    image = getattr(args, "image", "")
+    if args.dlplay_command == "build":
+        try:
+            built = dl.build_firmware(args.bios, args.station)
+            out = Path(args.out) if args.out else None
+            if out is None:
+                out = dl.save_firmware(built, data_dir() / "download-play")
+            else:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(built)
+        except (ValueError, OSError) as exc:
+            print(f"error: {exc}")
+            return 1
+        print(f"Saved {out}: flash it any time without building again")
+        if not args.flash:
+            return 0
+        image = str(out)
+    port = args.port or next((p.device for p in board.ports() if not p.rom), None)
+    if not port:
+        print("No ESP32 found. Plug the ESP32-S3 in by its native USB port, or pass --port.")
+        return 1
+    if image:
+        try:
+            dl.flash_firmware(port, image)
+        except Exception as exc:          # a bad file, esptool or the serial port
+            print(f"error: {exc}")
+            return 1
+    if args.seconds > 0:
+        print(f"The board's log on {port} (on the DS: DS Download Play, HaxxStation, then the GBARunner3 entry):")
+        dl.watch(port, args.seconds)
+    return 0
+
+
+def cmd_station(args) -> int:
+    """DS Download Station: learn the station's menu/LZO frames from a capture, then host them."""
+    from .games.ds import station, station_host, wmb
+
+    if args.station_command == "inspect":
+        try:
+            frames = wmb.read_capture(args.capture)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        report = station.inspect_station(frames)
+        if args.json:
+            print(json.dumps(report, indent=2))
+            return 0
+        print(f"{len(frames)} frames in {args.capture}")
+        if not report:
+            print("no DS Download Station frames: capture the host DS while the stock DS opens the station "
+                  "and picks the demo")
+            return 1
+        for item in report:
+            print(f"station {item['bssid']}: {item['menu_packets']} menu packets"
+                  + ("" if item["menu_end"] else ", no 0xFFFF end")
+                  + f" (0..{item['menu_last']}, {item['menu_missing_count']} missing)"
+                  + f", {item['demo_packets']} demo packets"
+                  + ("" if item["demo_end"] else " no 0xFFFE end")
+                  + f" (0..{item['demo_last']}, {item['demo_missing_count']} missing)")
+            if item["menu_missing"]:
+                print(f"  menu missing {', '.join(map(str, item['menu_missing'][:8]))}"
+                      + (f" and {item['menu_missing_count'] - 8} more" if item["menu_missing_count"] > 8 else ""))
+            if item["demo_missing"]:
+                print(f"  demo missing {', '.join(map(str, item['demo_missing'][:8]))}"
+                      + (f" and {item['demo_missing_count'] - 8} more" if item["demo_missing_count"] > 8 else ""))
+            print(f"  requests: {', '.join(item['requests']) or '-'}")
+        return 0
+    if args.station_command == "learn":
+        frames = []
+        try:
+            for capture in args.capture:
+                frames += wmb.read_capture(capture)
+            program = station.learn_station(frames, source=", ".join(args.capture))
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        out = program.save(args.out)
+        print(f"wrote {out}: {program.demo_id or 'the demo'} with {len(program.menu)} menu and "
+              f"{len(program.demo)} demo frames, channel {program.channel}")
+        return 0
+    if args.station_command == "show":
+        try:
+            program = station.StationProgram.load(args.program)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from None
+        print(f"demo {program.demo_id or '(unnamed)'}, channel {program.channel}, "
+              f"{len(program.menu)} menu and {len(program.demo)} demo frames")
+        return 0
+    if args.station_command == "send":
+        if args.dry_run:
+            try:
+                program = station.StationProgram.load(args.program)
+            except (ValueError, OSError) as exc:
+                raise SystemExit(f"error: {exc}") from None
+            host_frames = [station.parse_host_frame_from_body(b) for b in program.menu + program.demo]
+            bad = [i for i, frame in enumerate(host_frames) if frame is None]
+            print(f"demo {program.demo_id or '(unnamed)'}, channel {program.channel}, "
+                  f"game id {program.game_id.hex() or '-'}, stream {program.stream.hex() or '-'}")
+            print(f"{len(program.menu)} menu frames, {len(program.demo)} demo frames, "
+                  f"{len(program.beacons)} captured beacons; "
+                  + ("all frames parse" if not bad else f"{len(bad)} frames do not parse"))
+            return 0 if not bad and program.beacons else 1
+        if args.nifi:
+            from .games.ds import station_nifi
+            return station_nifi.send(args.program, args.radio, args.seconds, args.log,
+                                     reset=not args.no_reset, pcap_path=args.pcap, channel=args.channel)
+        return station_host.send(args.program, args.radio, args.seconds, args.log)
+    return 2
+
+
 GAME_KEYS = ["xy", "oras", "sm", "usum"]
 DS_GAME_KEYS = ["dp", "pt", "hgss", "bw", "b2w2"]
 
@@ -1210,6 +1488,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("probe", help="check that the radio answers")
     _add_radio(p)
     p.set_defaults(func=cmd_probe)
+
+    p = sub.add_parser("ldnd", help="run ldnd.exe for the USB Wi-Fi adapter with the Plugins page's paths (Windows)")
+    p.add_argument("--usb", default="", help="the adapter's VID:PID (default: the one chosen in the app)")
+    p.add_argument("--pipe", default="", help=r"the pipe to serve (default \\.\pipe\ldnd)")
+    p.add_argument("--list", action="store_true", help="list the USB adapters ldnd could use, and their drivers")
+    p.set_defaults(func=cmd_ldnd)
 
     p = sub.add_parser("scan", help="list UDS networks on the air")
     _add_radio(p)
@@ -1410,6 +1694,95 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--card-ot", default="", help="the card's own OT (default: the receiver is the OT)")
     _gift_trainer(p)
     p.set_defaults(func=cmd_gift)
+
+    wm = sub.add_parser("wmb", help="DS Download Play (HaxxStation): build the program, learn a station's frames, "
+                                    "broadcast them from the ESP32")
+    wsub = wm.add_subparsers(dest="wmb_command", required=True)
+    p = wsub.add_parser("build", help="wrap a program as the only demo of your DS Download Station dump (dspatch)")
+    p.add_argument("--station", required=True, help="the US DS Download Station Volume 1 dump")
+    p.add_argument("--payload", required=True, help="the .nds to send, such as the GBARunner3 Slot-2 build")
+    p.add_argument("-o", "--out", required=True, help="the patched station .nds to run on the host DS")
+    p.add_argument("--dspatch", default="", help="dspatch.exe (default: Settings, POKEUDS_DSPATCH, or one bundled)")
+    p.set_defaults(func=cmd_wmb)
+    p = wsub.add_parser("capture", help="record the host DS's Download Play transfer once, for `wmb learn`")
+    p.add_argument("--radio", default="esp32", help="esp32[:PORT] or ldnd[:PIPE]")
+    p.add_argument("--mac", type=parse_mac)
+    p.add_argument("--channel", type=int, default=None, help="a channel; default: hop 1, 7 and 13")
+    p.add_argument("--seconds", type=float, default=60.0)
+    p.add_argument("--out", required=True, help="the capture file to write")
+    p.add_argument("--force", action="store_true", help="overwrite an existing capture")
+    p.set_defaults(func=cmd_wmb)
+    p = wsub.add_parser("learn", help="turn a capture into the program the ESP32 replays")
+    p.add_argument("capture", help="a file from `wmb capture`")
+    p.add_argument("-o", "--out", required=True, help="the program file to write")
+    p.set_defaults(func=cmd_wmb)
+    p = wsub.add_parser("show", help="what a learned program holds")
+    p.add_argument("program")
+    p.set_defaults(func=cmd_wmb)
+    p = wsub.add_parser("inspect", help="what a capture holds, before `wmb learn`")
+    p.add_argument("capture", help="a file from `wmb capture`")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_wmb)
+    p = wsub.add_parser("send", help="host the program from the ESP32 as a DS Download Play station")
+    p.add_argument("program", help="a program file from `wmb learn`")
+    p.add_argument("--radio", default="esp32", help="esp32[:PORT]")
+    p.add_argument("--channel", type=int, default=1, help="1, 7 or 13 (the DS scans all three)")
+    p.add_argument("--seconds", type=float, default=300.0)
+    p.add_argument("--log", help="timestamped state and packet log")
+    p.set_defaults(func=cmd_wmb)
+
+    st = sub.add_parser("station", help="DS Download Station: learn a station capture, then host it from the ESP32")
+    ssub = st.add_subparsers(dest="station_command", required=True)
+    p = ssub.add_parser("inspect", help="what a station capture holds: menu, demo and client requests")
+    p.add_argument("capture", help="a file from `wmb capture`")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_station)
+    p = ssub.add_parser("learn", help="turn a station capture into the menu/LZO frames the ESP32 replays")
+    p.add_argument("capture", nargs="+", help="one or more files from `wmb capture`; their packets are merged")
+    p.add_argument("-o", "--out", required=True, help="the station program to write")
+    p.set_defaults(func=cmd_station)
+    p = ssub.add_parser("show", help="what a station program holds")
+    p.add_argument("program")
+    p.set_defaults(func=cmd_station)
+    p = ssub.add_parser("send", help="host the station program from the ESP32")
+    p.add_argument("program", help="a program file from `station learn`")
+    p.add_argument("--radio", default="esp32")
+    p.add_argument("--seconds", type=float, default=600.0)
+    p.add_argument("--log", help="write every received and sent frame to this file")
+    p.add_argument("--nifi", action="store_true",
+                   help="let the board's DS host mode run the radio: PokeUDS sends one Command at a time "
+                        "and waits for the DS's reply (needs the 2.1 DS host firmware; the path melonDS's "
+                        "bridge takes). Without it, PokeUDS paces raw frames over the radio.")
+    p.add_argument("--no-reset", action="store_true",
+                   help="with --nifi: do not hard-reset the board first (a session that ended badly can "
+                        "leave its radio unable to join until the chip restarts)")
+    p.add_argument("--pcap", help="with --nifi: write every Command, beacon and heard frame to this pcap "
+                                  "(802.11, no FCS; compare it with scripts/compare_station_pcap.py)")
+    p.add_argument("--channel", type=int, choices=(1, 7, 13),
+                   help="with --nifi: broadcast on this channel (default: the station program's, 13)")
+    p.add_argument("--dry-run", action="store_true", help="check the program without opening the radio")
+    p.set_defaults(func=cmd_station)
+
+    dp = sub.add_parser("dlplay", help="the standalone ESP32 Download Play sender: send GBARunner3 to a stock DS")
+    dsub = dp.add_subparsers(dest="dlplay_command", required=True)
+    p = dsub.add_parser("build", help="build the sender firmware from your GBA BIOS and DS Download Station dump "
+                                      "(GBARunner3 and the sender are included)")
+    p.add_argument("--bios", required=True, help="your GBA BIOS dump (16 KiB)")
+    p.add_argument("--station", required=True, help="your DS Download Station Volume 1 (USA) dump")
+    p.add_argument("-o", "--out", help="where to save it (default: Data/download-play/dsgba-sender-<time>.bin)")
+    p.add_argument("--flash", action="store_true", help="then write it to the ESP32-S3")
+    p.add_argument("--port")
+    p.add_argument("--seconds", type=float, default=600.0, help="with --flash: how long to show the board's log (0: none)")
+    p.set_defaults(func=cmd_dlplay)
+    p = dsub.add_parser("flash", help="write a sender firmware built before to the ESP32-S3 (it then hosts on its own)")
+    p.add_argument("image", help="a file from `dlplay build`")
+    p.add_argument("--port")
+    p.add_argument("--seconds", type=float, default=600.0, help="how long to show the board's log afterwards (0: none)")
+    p.set_defaults(func=cmd_dlplay)
+    p = dsub.add_parser("watch", help="show the sender's log")
+    p.add_argument("--port")
+    p.add_argument("--seconds", type=float, default=600.0)
+    p.set_defaults(func=cmd_dlplay)
 
     ph = sub.add_parser("pkhex", help="PKHeX, for a source tree: whether it is here, or build it")
     phsub = ph.add_subparsers(dest="pkhex_command", required=True)

@@ -117,10 +117,16 @@ class App:
         self.progress = Progress()
         self.log: list[str] = []
         self.saved_log = None                    # the current or last run's log file (RunLog), every line of it
+        self.run_file: RunLog | None = None
         self.listeners: list[Callable[[], None]] = []
         self.navigate: Callable[[str], None] = lambda key: None
         self.views: dict = {}                    # key -> view, set by the shell
         self.bank_for = ""                       # a game key while the Bank page picks an offer for it
+        from pokeuds.radio.ldnd_daemon import Daemon
+
+        folder = logs_folder()                   # ldnd.exe for the USB Wi-Fi adapter, started by a run that needs it
+        self.ldnd = Daemon(log_path=folder / "ldnd.log" if folder is not None else None, on_line=self._ldnd_line)
+        self.on_ldnd_output: Callable[[], None] | None = None     # the Plugins page's Radio section, to redraw itself
 
     # -- threads --------------------------------------------------------------------------------
 
@@ -171,6 +177,39 @@ class App:
         args = [*args[:at], s.radio_spec(), *args[at + 1:]]
         return args, f"No board on {old}: using the one on {new}, the only ESP32 plugged in (saved for next time)."
 
+    def _ldnd_line(self, text: str) -> None:
+        """ldnd.exe said something: into the running run's log (which redraws the page as its own lines do), and to
+        the Radio section, which redraws only itself: a page rebuild per line jumped the page to the top."""
+        if self.busy():
+            self.log.append(f"[ldnd.exe] {text}")
+            if self.run_file is not None:
+                self.run_file.write(self.log[-1])
+            self.ui(self.changed)
+        if self.on_ldnd_output is not None:
+            self.on_ldnd_output()
+
+    def start_ldnd(self, args: list[str]) -> tuple[dict | None, str]:
+        """A run on the USB Wi-Fi adapter (``--radio ldnd[:PIPE]``) whose pipe is not open: start ldnd.exe first
+        (Settings.ldnd_start; pokeuds.radio.ldnd_daemon), and let the child wait for its pipe. -> the child's extra
+        environment, and a line for its log ("" when nothing was started)."""
+        from pokeuds.radio import ldnd, ldnd_daemon
+
+        spec = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--radio"), None)
+        spec = spec or next((a[len("--radio="):] for a in args if a.startswith("--radio=")), "")
+        kind, _, pipe = spec.partition(":")
+        if kind.lower() != "ldnd" or not self.settings.ldnd_start:
+            return None, ""
+        setup = ldnd_daemon.Setup.of(self.settings)
+        setup.pipe = pipe or ldnd.DEFAULT_PIPE
+        if ldnd_daemon.pipe_exists(setup.pipe):
+            return None, ""                      # running: ours from an earlier run, or one the player started
+        try:
+            self.ldnd.start(setup)
+        except (OSError, ValueError) as exc:
+            return None, f"Could not start ldnd.exe: {exc}"
+        return ({ldnd.WAIT_ENV: str(ldnd_daemon.START_WAIT)},
+                f"Started ldnd.exe for the USB Wi-Fi adapter {setup.usb}; the run waits for it to open the adapter.")
+
     def start(self, kind: str, args: list[str], on_line: Callable[[str], None] | None = None,
               on_event: Callable[[dict], None] | None = None, on_exit: Callable[[int], None] | None = None,
               timeout: float | None = None, timeout_note: str = "") -> None:
@@ -181,12 +220,14 @@ class App:
         if self.busy():
             raise RuntimeError("a run is already going")
         args, moved = self.follow_board(args)
+        env, started = self.start_ldnd(args)
         self.run_kind = kind
-        self.log = [f"$ pokeuds {' '.join(args)}", *([moved] if moved else [])]
+        self.log = [f"$ pokeuds {' '.join(args)}", *([moved] if moved else []), *([started] if started else [])]
         file = RunLog(kind, args)
         for text in self.log:
             file.write(text)
         self.saved_log = file.path
+        self.run_file = file
         if kind == "trade":
             self.progress.start()
 
@@ -223,7 +264,7 @@ class App:
                 on_exit(code)
             self.ui(self.changed)
 
-        self.run = run = Run(args, on_line=line, on_event=event, on_exit=exited)
+        self.run = run = Run(args, on_line=line, on_event=event, on_exit=exited, **({"env": env} if env else {}))
         if timeout:
             def expire() -> None:
                 if run.running():
@@ -237,3 +278,8 @@ class App:
     def stop(self) -> None:
         if self.run:
             self.run.stop()
+
+    def closing(self) -> None:
+        """The window is closing: the run stops, and ldnd.exe if the app started it."""
+        self.stop()
+        self.ldnd.stop()

@@ -168,6 +168,12 @@ class Esp32Radio(Radio):
         self.features = 0
         self._decoder = wire.Decoder()
         self._rx: queue.Queue[RxFrame] = queue.Queue(maxsize=4096)
+        self._wmb_want: queue.Queue[int] = queue.Queue(maxsize=4096)
+        self._wmb_state: queue.Queue[dict] = queue.Queue(maxsize=4096)
+        # Diagnostic: every frame the board took while hosting (WMB_RX), oldest first, capped. The
+        # handshake log is read from here; nothing else depends on it.
+        self.wmb_rx: list[dict] = []
+        self.wmb_state: dict = {}
         self._write_lock = threading.Lock()
         self._status = threading.Condition()
         self._status_results: dict[int, int] = {}
@@ -368,6 +374,29 @@ class Esp32Radio(Radio):
         elif t == wire.Type.TX_DONE:
             if len(frame.payload) >= 3:
                 log.debug("ESP32 unicast TX %s", "acked" if frame.payload[0] else "not acked")
+        elif t == wire.Type.WMB_WANT:
+            if len(frame.payload) >= 2:
+                number = struct.unpack_from("<H", frame.payload, 0)[0]
+                try:
+                    self._wmb_want.put_nowait(number)
+                except queue.Full:
+                    log.warning("dropping a WMB packet request: queue full")
+        elif t == wire.Type.WMB_STATE:
+            if len(frame.payload) >= 6:
+                state = {"state": frame.payload[0],
+                         "packet": struct.unpack_from("<H", frame.payload, 1)[0],
+                         "total": struct.unpack_from("<H", frame.payload, 3)[0],
+                         "clients": frame.payload[5]}
+                self.wmb_state = state
+                try:
+                    self._wmb_state.put_nowait(state)
+                except queue.Full:
+                    pass
+        elif t == wire.Type.WMB_RX:
+            if len(frame.payload) >= 2:
+                self.wmb_rx.append({"length": struct.unpack_from("<H", frame.payload, 0)[0],
+                                    "data": bytes(frame.payload[2:])})
+                del self.wmb_rx[:-400]
 
     # -- Radio ----------------------------------------------------------------------------------
 
@@ -390,6 +419,11 @@ class Esp32Radio(Radio):
         flags = wire.TX_NO_ACK if is_group_addressed(mpdu) else 0
         self._send(wire.Type.TX_FRAME, bytes([flags, data_rate(mpdu)]) + mpdu)
 
+    def send_at(self, mpdu: bytes, rate500k: int) -> None:
+        """Send at a chosen rate (500 kbit/s units): the DS station's 2 Mbit/s, for example."""
+        flags = wire.TX_NO_ACK if is_group_addressed(mpdu) else 0
+        self._send(wire.Type.TX_FRAME, bytes([flags, rate500k]) + mpdu)
+
     def set_beacon(self, mpdu: bytes | None) -> None:
         if mpdu == self._beacon:
             return
@@ -398,6 +432,52 @@ class Esp32Radio(Radio):
 
     def watch(self, mac: bytes) -> None:
         self._send(wire.Type.SET_WATCH, bytes(mac))
+
+    # -- DS Download Play (WMB) -----------------------------------------------------------------
+
+    def wmb_start(self, channel: int = 1) -> None:
+        """Become the Download Play station. The board takes over the radio; ``wmb_stop`` gives it back."""
+        if not self.features & wire.FEATURE_WMB:
+            raise RuntimeError("this board's firmware does not host DS Download Play: install the 2.2-wmb "
+                               "firmware on the Board page")
+        self.wmb_state = {}
+        if self._command(wire.Type.WMB_START, bytes([channel])) != 0:
+            raise RuntimeError("the board could not start Download Play (is another session using it?)")
+
+    def wmb_stop(self) -> None:
+        if self.features & wire.FEATURE_WMB:
+            self._command(wire.Type.WMB_STOP)
+
+    def wmb_meta(self, program) -> None:
+        """Send the learned program's advertisement and fixed command bodies (not the data packets)."""
+        payload = (struct.pack("<H", program.total) + program.game_id.ljust(4, b"\0")[:4]
+                   + program.stream.ljust(2, b"\0")[:2]
+                   + struct.pack("<HHHH", len(program.advert), len(program.name), len(program.rsa),
+                                 len(program.final))
+                   + program.advert + program.name + program.rsa + program.final)
+        if self._command(wire.Type.WMB_META, payload) != 0:
+            raise RuntimeError("the board rejected the Download Play program")
+
+    def wmb_packet(self, number: int, body: bytes) -> None:
+        """One captured station command body, by packet number. Fire and forget."""
+        self._send(wire.Type.WMB_PACKET, struct.pack("<H", number) + body)
+
+    def wmb_ack(self, body: bytes) -> None:
+        """The four bytes every ACK to the DS carries: the station's command count, as captured."""
+        if self._command(wire.Type.WMB_ACK, bytes(body).ljust(4, b"\0")[:4]) != 0:
+            raise RuntimeError("the board rejected the Download Play ACK body")
+
+    def wmb_want(self, timeout: float | None = None) -> int | None:
+        try:
+            return self._wmb_want.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def wmb_event(self, timeout: float | None = None) -> dict | None:
+        try:
+            return self._wmb_state.get(timeout=timeout)
+        except queue.Empty:
+            return None
 
     def recv(self, timeout: float | None = None) -> RxFrame | None:
         try:

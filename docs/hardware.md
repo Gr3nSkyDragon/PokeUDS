@@ -160,11 +160,30 @@ throughput during a trade, and then a scan, a Gen 6 and a Gen 7 trade on each.
 
 ## USB Wi-Fi adapter (Windows)
 
-Use the legacy **ldnd.exe 0.0.5** from unlimitedcoder2's gist and follow its adapter setup (it binds
-the adapter to WinUSB and runs the Linux driver for it). The newer ldnrs build speaks a different
-protocol and does not work. Start ldnd.exe, wait until it says it is ready, then:
+Use the legacy **ldnd.exe 0.0.5** from unlimitedcoder2's gist
+(<https://github.com/unlimitedcoder2/ldnd/releases>). The newer ldnrs build speaks a different protocol and does
+not work. Three downloads are all it takes: ldnd.exe, [Zadig](https://zadig.akeo.ie/) and
+[linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware/-/tags).
+
+1. Put ldnd.exe in the `plugins` folder beside PokeUDS.exe (beside the checkout from source), and unzip
+   linux-firmware there, so it holds a `linux-firmware-YYYYMMDD` folder with the firmware files (and `WHENCE`) right
+   inside it. Updates and rebuilds never touch this folder. They can live elsewhere: the Plugins page takes any path.
+2. In Zadig, Options > List All Devices, pick the adapter (unplug it to see which entry goes), note its USB ID
+   (VID:PID) and Replace Driver with WinUSB, then unplug and replug it. Windows cannot use it for Wi-Fi until its
+   own driver is put back in Device Manager (Universal Serial Bus Devices).
+3. On the Plugins page's **Radio: USB Wi-Fi adapter** section, pick the adapter (it lists the devices on Zadig's
+   drivers, and Wi-Fi adapters still on Windows' driver) or type its USB ID, and press **Use it for trades**.
+
+A run on the adapter (a trade, Check, a gift) then starts ldnd.exe when its pipe is not open:
+`ldnd.exe --usb VID:PID --firmware linux-firmware-YYYYMMDD` from the firmware's folder, plus `--socket PIPE` for a
+pipe other than `\\.\pipe\ldnd` (`pokeuds/radio/ldnd_daemon.py`). ldnd makes its pipe only once the adapter is
+open, so the run waits up to 30 s for it (`POKEUDS_LDND_WAIT`); ldnd's output goes into the run's log and
+`Data/logs/ldnd.log`. It keeps running for the next run and stops when the app closes. One started by hand is used
+as it is. From the command line:
 
 ```bash
+python -m pokeuds ldnd --list          # the adapters ldnd could use, and their drivers
+python -m pokeuds ldnd                 # ldnd.exe with the app's paths, in this window until Ctrl+C
 python -m pokeuds probe --radio ldnd
 ```
 

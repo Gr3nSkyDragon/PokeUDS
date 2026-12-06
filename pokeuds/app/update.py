@@ -6,8 +6,8 @@ the release's ``SHA256SUMS`` must list the archive's checksum, the archive unpac
 the new app runs as a helper (``_internal/PokeUDS-app.exe --apply-update``) that waits for the old app to quit, swaps
 the app in and opens it, putting the old app back on any failure. It differs where PokeUDS keeps the player's files
 beside the app: only what a release ships (``PokeUDS.exe``, the launcher, ``_internal``, ``LICENSE.txt``) is
-replaced. ``Bank`` (and the GTS's ``Bank/.gts``), ``Data`` and ``received``, and anything else in the folder, are never
-moved or touched.
+replaced. ``Bank`` (and the GTS's ``Bank/.gts``), ``Data``, ``received`` and ``plugins`` (ldnd.exe and linux-firmware),
+and anything else in the folder, are never moved or touched.
 
 An app from before the launcher (0.2.3 and older) starts the new release's ``PokeUDS.exe --apply-update``: that is
 the launcher now, which hands the arguments to the app beside it and waits, so the older app's updater installs the
@@ -43,7 +43,8 @@ REPO = "Gr3nSkyDragon/PokeUDS"
 RELEASES = os.environ.get("POKEUDS_UPDATE_URL") or f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 NAME = "PokeUDS"
 WINDOWS_ASSET = "PokeUDS-windows.zip"
-KEEP = frozenset({"Bank", "Data", "received"})     # the player's folders beside the app: never touched
+KEEP = frozenset({"Bank", "Data", "received", "plugins"})   # the player's folders beside the app: never touched
+# (plugins: ldnd.exe and linux-firmware for the USB Wi-Fi adapter, pokeuds.radio.ldnd_daemon)
 EXECUTABLE = "PokeUDS.exe"
 TIMEOUT = 8.0
 MAX_JSON = 2 << 20

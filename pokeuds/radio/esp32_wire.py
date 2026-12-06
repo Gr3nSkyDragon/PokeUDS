@@ -32,6 +32,13 @@ class Type(enum.IntEnum):
     SET_BEACON = 0x07   # {mpdu...} periodic beacon template; empty clears -> STATUS
     SET_WATCH = 0x08    # {mac[6]} also forward frames touching this address -> STATUS
     PING = 0x09         # {token:u32} -> PONG
+    # 0x24 on: 0x20..0x23 are the DS capture's (NIFI_START, NIFI_HOST, NIFI_POLL, NIFI_CMD).
+    WMB_START = 0x24    # {channel:u8}: host DS Download Play (firmware 2.2 on) -> STATUS
+    WMB_META = 0x25     # {total:u16, game_id[4], stream[2], advert_len:u16, name_len:u16, rsa_len:u16,
+                        #  final_len:u16, advert, name, rsa, final} -> STATUS
+    WMB_PACKET = 0x26   # {number:u16, command body...}: one learned station frame, fire and forget
+    WMB_STOP = 0x27     # {} -> STATUS
+    WMB_ACK = 0x28      # {mpdu[4]}: the body every ACK to the DS carries (the station's cmdcount) -> STATUS
 
     # Device -> host.
     HELLO_ACK = 0x81    # {proto:u8, fw_major:u8, fw_minor:u8, factory_mac[6]}, 1.8 on + {features:u8}
@@ -41,12 +48,17 @@ class Type(enum.IntEnum):
     STATS = 0x85        # 7 or 9 x u32 LE
     PONG = 0x86         # {token:u32}
     TX_DONE = 0x87      # {acked:u8, length:u16 LE, first bytes of the frame}
+    WMB_STATE = 0xA2    # {state:u8, packet:u16 LE, total:u16 LE, clients:u8}
+    WMB_WANT = 0xA3     # {number:u16 LE}: the host should send this command body
+    WMB_RX = 0xA4       # {length:u16 LE, mpdu...}: diagnostic, every frame the board took while hosting
 
 
 TX_NO_ACK = 1 << 0       # Group addressed: do not wait for an ACK.
 RX_TRUNCATED = 1 << 0    # The radio delivered fewer bytes than the frame's length.
 FEATURE_LINK_PORT = 1 << 0   # HELLO_ACK features: the VC-Adapter board build (console link port on its GPIOs)
-FEATURE_NO_SWITCH = 1 << 2   # 2.1 on: no Switch side (the uds and aio lines), so HELLO never restarts the board
+FEATURE_NO_SWITCH = 1 << 2   # 2.1 on: no Switch side (the uds line; aio images from before its GBA side), so HELLO never restarts the board
+FEATURE_WMB = 1 << 5         # 2.2 on: hosts DS Download Play (WMB_START/META/PACKET/STOP and the WMB events). 1 << 3 and 1 << 4
+                             # are the DS capture's and the board-as-a-DS-host's, which the merged 2.1 firmware also advertises
 
 
 @dataclass

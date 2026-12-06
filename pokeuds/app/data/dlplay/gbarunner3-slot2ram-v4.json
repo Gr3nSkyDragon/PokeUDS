@@ -1,0 +1,8 @@
+{
+  "name": "GBARunner3 Slot-2 RAM boot v4 (ShinyGati's DSPlayGBA build)",
+  "source": "DSPlayGBA out/GBARunner3-Slot2RAM-v4.nds, 2026-11-30, with its 16 KiB GBA BIOS zeroed",
+  "bios_offset": 119928,
+  "bios_size": 16384,
+  "template_sha256": "fcea03336fe2d48791662dacfc862a803ff31041e08203f993a651ad95c0135b",
+  "with_gba_bios_sha256": "1afbe6594b99a1c4a67357cbb3e3f17e858ce44881189d55a3d0dc1f8a6a317c"
+}

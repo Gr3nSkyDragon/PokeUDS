@@ -122,7 +122,8 @@ On macOS or Linux, activate with `. .venv/bin/activate`. To use PokeUDS from a t
     firmware 2.1-uds, on its native USB port (PokeUDS includes it: the Board page installs it), or an ESP32-C3 or
     C6 the same way, or an ESP32-S2 such as the S2 Mini (installed from download mode); **alpha**: a classic ESP32
     ([docs/hardware.md](docs/hardware.md)); any OS; or
-  - a **USB Wi-Fi adapter** through legacy **ldnd.exe 0.0.5** (Windows; not the ldnrs revision).
+  - **experimental**: a **USB Wi-Fi adapter** through legacy **ldnd.exe 0.0.5** (Windows; not the ldnrs
+    revision), set up and started from the Plugins page.
 - **`aes_keys.txt`** holding the keyslot 0x2D key (`slot0x2DKeyN`, or `slot0x2DKeyX`, `slot0x2DKeyY` and
   `generatorConstant`): the same file Azahar uses. Set it once in Settings. Only scanning works without it.
 - **For Gen 7 Mystery Gift distribution only:** a decrypted dump of the Gen 7 Local Distributor, as a CXI, a CCI
@@ -219,6 +220,15 @@ DS Mystery Gifts:
   encoders and its DS beacon (AGPL-3.0)
 - [barronwaffles/dwc_network_server_emulator](https://github.com/barronwaffles/dwc_network_server_emulator): the
   official Gen 4/5 Wi-Fi gift files the `.myg`/`.bin` layouts were worked out from (AGPL-3.0)
+
+DS Download Play (the GBA page, experimental):
+
+- [GBARunner3](https://github.com/Gericom/GBARunner3), © 2023-2025 [Gericom](https://github.com/Gericom): the GBA
+  hypervisor the sender boots on the DS, used by permission
+- [dspatch](https://github.com/Gericom/dspatch), © 2017 [Gericom](https://github.com/Gericom): the DS Download
+  Station patcher, ported to Python (`pokeuds/games/ds/dspatch.py`), used by permission
+- [Shinygati](https://github.com/Shinygati): the DSPlayGBA ESP32 sender firmware (MIT), which follows FIX94's Wii DS
+  ROM Sender (MIT); their notices are in `pokeuds/app/data/dlplay/`
 
 Online:
 

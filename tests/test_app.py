@@ -113,6 +113,7 @@ def test_gui_pages_build(data, offers, monkeypatch):
     from gui.views.board import BoardView
     from gui.views.settings import SettingsView, name_problem
     from gui.views.trade import TradeView
+    from gui.views.download_play import DownloadPlayView
 
     # No PKHeX: the received Pokemon's check would run in a thread that redraws the page after the test, when
     # POKEUDS_DATA is the player's own again, and bank them there (test_the_bank_checks_received_pokemon_by_itself).
@@ -122,7 +123,7 @@ def test_gui_pages_build(data, offers, monkeypatch):
     app = App(None, settings)
     trade = TradeView(app)
     assert trade.offer and "Charmander" in trade.offer.summary and trade.problems() == []
-    for cls in (TradeView, BankView, BoardView, SettingsView, DebugView):
+    for cls in (TradeView, BankView, BoardView, SettingsView, DebugView, DownloadPlayView):
         cls(app).control()
     app.views = {"trade": trade}
     bank_view = BankView(app)

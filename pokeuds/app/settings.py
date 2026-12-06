@@ -153,6 +153,11 @@ class Settings:
     gen7_key: str = ""                 # rsa_d_key.txt (the Gen 7 distributor's OPSSR signing key)
     radio: str = "esp32"               # "esp32" or "ldnd"
     port: str = ""                     # ESP32 serial port or ldnd pipe; "" finds it
+    # The USB Wi-Fi adapter (radio "ldnd"): ldnd.exe, started by the app (pokeuds.radio.ldnd_daemon)
+    ldnd_exe: str = ""                 # ldnd.exe; "" is the one in the plugins folder beside the app
+    ldnd_firmware: str = ""            # the unpacked linux-firmware folder; "" is the newest in the plugins folder
+    ldnd_usb: str = ""                 # the adapter's USB id, VID:PID as Zadig shows it
+    ldnd_start: bool = True            # start ldnd.exe for a run when its pipe is not open yet
     output: str = field(default_factory=default_output)
     bank: str = ""                     # the bank folder; "" is <data>/bank
     trainer_name: str = "POKEUDS"
@@ -172,6 +177,10 @@ class Settings:
     online: bool = False                            # Gen 6/7 trades with a player far away (docs/online.md)
     online_code: str = ""                           # the room code both players type; "" meets anyone without one
     touch_trade: bool = False                       # offer back what the 3DS offers: trade evolutions (offers.Mirror)
+    # The GBA page: the standalone ESP32 Download Play sender (docs/wmb.md)
+    dlplay_bios: str = ""                           # the user's GBA BIOS dump, put into the included GBARunner3
+    dlplay_station: str = ""                        # the user's DS Download Station Volume 1 (USA) dump
+    dlplay_firmware: str = ""                       # the sender firmware last built or chosen, to flash again
 
     def offer_queue(self, game: str) -> list[str]:
         """The game's trade queue: the offer, then what is queued after it."""

@@ -190,7 +190,7 @@ class Updates:
     def _restart(self) -> None:
         """The helper waits for this app to quit: stop any run and close."""
         self._show("restarting")
-        self.app.stop()
+        self.app.closing()
 
         async def close() -> None:
             await self.app.page.window.destroy()

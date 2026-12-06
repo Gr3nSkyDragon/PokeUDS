@@ -536,7 +536,8 @@ class TradeView(View):
         elif s.radio == "ldnd":
             row.append(ft.TextField(label="ldnd pipe", value=s.port or LDND_PIPE, width=200, dense=True,
                                     on_blur=self._pipe, disabled=busy,
-                                    tooltip="ldnd.exe 0.0.5 (not ldnrs), Windows only; start it before the trade"))
+                                    tooltip="ldnd.exe 0.0.5 (not ldnrs), Windows only; set up on the Plugins page"))
+            row.append(ft.TextButton("Plugins page", on_click=lambda e: self.app.navigate("plugins")))
         else:
             attached = [] if busy else esp32_ports()          # not listed on every log line of a running trade
             if not busy and (moved := board.fallback(s, attached)):

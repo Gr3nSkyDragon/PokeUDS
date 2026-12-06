@@ -47,3 +47,7 @@ gen7_delivery_key.txt
 .data-kept/
 .received-kept/
 /translations/
+
+# ldnd.exe and linux-firmware for the USB Wi-Fi adapter, beside a checkout as beside the app (pokeuds/radio/ldnd_daemon.py).
+/plugins/
+/.plugins-kept/

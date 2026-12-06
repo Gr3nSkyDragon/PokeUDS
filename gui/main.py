@@ -24,13 +24,14 @@ from gui.updates import Updates  # noqa: E402
 from gui.views.board import BoardView  # noqa: E402
 from gui.views.bank import BankView  # noqa: E402
 from gui.views.debug import DebugView  # noqa: E402
+from gui.views.download_play import DownloadPlayView  # noqa: E402
 from gui.views.gifts import GiftsView  # noqa: E402
 from gui.views.gts import GtsView  # noqa: E402
 from gui.views.plugins import PluginsView  # noqa: E402
 from gui.views.settings import SettingsView  # noqa: E402
 from gui.views.trade import TradeView  # noqa: E402
 
-PAGES = (TradeView, GiftsView, GtsView, BankView)          # the rail's top
+PAGES = (TradeView, GiftsView, DownloadPlayView, GtsView, BankView)          # the rail's top
 BOTTOM = (PluginsView, BoardView, SettingsView)     # pinned to the rail's foot, Settings last; Debug before it when on
 
 
@@ -156,7 +157,7 @@ def main(page: ft.Page) -> None:
         window.remember(page, app.settings)
 
     def closing(e) -> None:
-        app.stop()
+        app.closing()
     page.on_close = closing
 
 

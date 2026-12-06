@@ -74,6 +74,7 @@ DATA = [("profiles", "profiles"), ("pokeuds/app/data", "pokeuds/app/data"), ("gu
 BANK = "Bank"               # the Windows app's bank (pokeuds/app/bank.py): kept across builds, never zipped
 APP_DATA = "Data"           # its data folder (pokeuds/app/settings.py): the same
 RECEIVED = "received"       # and the received Pokemon (pokeuds/app/settings.py): the same
+TOOLS = "plugins"           # and ldnd.exe and linux-firmware (pokeuds/radio/ldnd_daemon.py): the same
 VIEW = "flet_view"          # the unpacked window, beside the app's Python in _internal (packaging/pokeuds_app.py)
 
 
@@ -217,7 +218,7 @@ def zip_folder(folder: Path, out: Path) -> Path:
     out.unlink(missing_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for path in sorted(folder.rglob("*")):
-            if path.is_file() and path.relative_to(folder).parts[0] not in (BANK, APP_DATA, RECEIVED):
+            if path.is_file() and path.relative_to(folder).parts[0] not in (BANK, APP_DATA, RECEIVED, TOOLS):
                 z.write(path, Path(NAME) / path.relative_to(folder))       # the player's folders stay theirs
     return out
 
@@ -308,7 +309,8 @@ def main(argv: list[str] | None = None) -> int:
     # The bank, data and received folders made by running the built exe here survive the rebuild: moved aside, then
     # put back. Not into dist/ or build/: flet pack --yes deletes both whole before it starts. (The Mac app keeps
     # its bank outside its bundle.)
-    kept = {BANK: ROOT / ".bank-kept", APP_DATA: ROOT / ".data-kept", RECEIVED: ROOT / ".received-kept"}
+    kept = {BANK: ROOT / ".bank-kept", APP_DATA: ROOT / ".data-kept", RECEIVED: ROOT / ".received-kept",
+            TOOLS: ROOT / ".plugins-kept"}
     for name, aside in kept.items():
         if aside.exists():
             sys.exit(f"{aside} was kept by an earlier build that stopped: move it back to {a.dist / NAME / name}")

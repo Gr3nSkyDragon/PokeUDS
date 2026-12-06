@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import enum
 import logging
+import os
 import queue
 import struct
 import sys
@@ -63,18 +64,48 @@ class Stream(Protocol):
     def close(self) -> None: ...
 
 
+WAIT_ENV = "POKEUDS_LDND_WAIT"          # s to wait for the pipe: the app sets it when it has just started ldnd.exe
+ERROR_PIPE_BUSY = 231
+
+
+def _wait_seconds() -> float:
+    try:
+        return max(0.0, float(os.environ.get(WAIT_ENV, "0")))
+    except ValueError:
+        return 0.0
+
+
+def _open_pipe(path: str, wait: float):
+    """Open the pipe, trying again for ``wait`` s while it is not there yet (ldnd still opening the adapter) or
+    busy; then the same error a single try gives, in words."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return open(path, "r+b", buffering=0)
+        except OSError as exc:
+            waiting = isinstance(exc, FileNotFoundError) or getattr(exc, "winerror", None) == ERROR_PIPE_BUSY
+            if waiting and time.monotonic() < end:
+                time.sleep(0.25)
+                continue
+            if isinstance(exc, FileNotFoundError):
+                raise FileNotFoundError(
+                    f"ldnd.exe is not running (no pipe {path}): start it on the Plugins page, or turn on "
+                    "'Start ldnd.exe for me' there") from exc
+            raise
+
+
 class PipeStream:
     """A Windows named pipe opened as a client. ``available`` uses PeekNamedPipe so one thread can
     poll for input and write without a blocking read holding the synchronous handle."""
 
-    def __init__(self, path: str = DEFAULT_PIPE) -> None:
+    def __init__(self, path: str = DEFAULT_PIPE, wait: float | None = None) -> None:
         if sys.platform != "win32":
             raise RuntimeError("ldnd.exe is a Windows program; use the ESP32 radio on this platform")
         import ctypes
         import msvcrt
         from ctypes import wintypes
 
-        self._file = open(path, "r+b", buffering=0)
+        self._file = _open_pipe(path, _wait_seconds() if wait is None else wait)
         self._handle = msvcrt.get_osfhandle(self._file.fileno())
         self._peek = ctypes.windll.kernel32.PeekNamedPipe
         self._peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
