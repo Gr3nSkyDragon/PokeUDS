@@ -23,7 +23,7 @@ from .. import theme as t
 from ..translate import translate
 from .common import View
 from .pickbox import pick, pick_box, quiet, set_value  # noqa: F401  (pick: the builder's typed-text rule)
-from .sprite import sprite
+from .sprite import prefetch, sprite
 
 ANY = "-"
 NONE = "0"                              # a move slot or held item left empty
@@ -244,7 +244,9 @@ class BuilderPanel(View):
                    spacing=12, vertical_alignment=MIDDLE),
         ], spacing=12)
         self.preview = ft.Container(self._sprite())
-        rows: list[ft.Control] = [ft.Row([names, ft.Container(expand=True), self.preview], spacing=24,
+        # Wraps, so in the Trade page's middle column the preview goes under the fields instead of off the edge (no
+        # expand child: a wrapping row with one draws a gray error box).
+        rows: list[ft.Control] = [ft.Row([names, self.preview], spacing=24, wrap=True, run_spacing=12,
                                          vertical_alignment=ft.CrossAxisAlignment.START)]
         wishes: list[ft.Control] = [self._dd("Gender", w.gender or ANY, [(k or ANY, v) for k, v in GENDERS.items()],
                                              self._gender, disabled=busy)]
@@ -575,7 +577,11 @@ class BuilderPanel(View):
 
     def _sprite(self) -> ft.Control:
         w = self.wish
-        return sprite(self.app, w.species, shiny=w.shiny and builder.generation(w.game) >= 2, size=112)
+        shiny = w.shiny and builder.generation(w.game) >= 2
+        shown = sprite(self.app, w.species, shiny=shiny, size=112)
+        if builder.generation(w.game) >= 2:
+            prefetch(w.species, shiny=not shiny)        # the other colour, so the Shiny switch shows it at once
+        return shown
 
     def _show_species(self) -> None:
         """The species changed: its sprite, and the move boxes emptied (the moves were the old species')."""

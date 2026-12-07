@@ -18,19 +18,20 @@ The window opens where it was last closed, at the same size (and maximized if it
 when that place is no longer on any screen, it opens centered (`gui/window.py`, Settings' `window`).
 
 
-The rail lists Trade, Gifts, GTS and Bank at the top, and Plugins, Board, Debug (when it is on) and Settings at
-its foot, Settings last. Plugin tools appear on the Trade page under their game. The app says "ESP32" for the board: esp32-uds-bridge runs on the ESP32-S3, with alpha builds for the classic ESP32, C3 and C6, and
+The rail lists Trade, Gifts, GBA, GTS and Bank at the top, and Plugins, Board, Docs, Debug (when it is on) and
+Settings at its foot, Settings last. Plugin tools appear on the Trade page under their game. The app says "ESP32" for the board: esp32-uds-bridge runs on the ESP32-S3, with alpha builds for the classic ESP32, C3 and C6, and
 other chips can join the firmware list later without renaming anything.
 
 | page | what it does |
 |---|---|
-| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the DS games have both too, docs/online.md, The DS games), the connection, Start; the session panel follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
+| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the DS games have both too, docs/online.md, The DS games), Start in the session panel on the right, which follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
 | Bank | every Pokemon the app keeps, received ones included: details, PKHeX legality (a Pokemon from the received folder is checked on its own when it arrives; Check is for files added by hand), offer in a trade, List on the GTS, Time Capsule copy, import, export, delete |
 | GTS | list a banked Pokemon against one to three wants, browse other players' listings by format and species and offer on one, and see where your listings and offers stand (Yours shows what is still going; traded, taken-down and ended ones wait under History); Check now settles them (docs/online.md) |
 | Gifts | Gen 6/7 Mystery Gift cards, and Gen 4/5's under Nintendo DS: PKHeX's official events (Pokemon, items and Gen 4's key items, filtered by what they give, language, shininess and legendary or mythical; the list scrolls and the gift panel stays in view), a `.wc6`/`.wc7` (or full) file (for the DS `.pcd`/`.wc4`/`.myg`, `.pgf`/`.wc5full`/`.bin`), or a custom card from the editor (every field, Customize any card, save as `.udsgift`, export `.wc6`/`.wc7`); the card's Pokemon into the bank and a trade; a Gen 6 or Gen 7 card sent over local wireless as an event distribution did (Gen 7 signed with the key from Settings) (Send over local wireless: Mystery Gift, Get via Local Wireless on the 3DS) (docs/mystery_gift.md, docs/wonder_cards.md) |
 | Debug | only with Settings, Debug tools on: the demo radio, a network scan, capture analysis |
 | Plugins | installed plugins: on and off, update, remove, add from a file or a followed source, the install screen (docs/plugins.md) |
 | Board | ESP32 boards (the S3; alpha: classic ESP32, C3, C6): their firmware and line, install the included esp32-uds-bridge 2.1-uds for the board's chip, Use for trades (`board ...` children; docs/hardware.md) |
+| Docs | these documents, as pokeldn's Docs page: Start here (`docs/guide.md`), then every page in `docs/` in the order and groups `docs/nav.toml` gives; a search over every section; links between the pages open here, web links in the browser, other repository files on GitHub. The docs ship inside the app, so it works offline (`gui/views/docs.py`) |
 | Settings | `aes_keys.txt`, the Gen 7 Mystery Gift Key (extracted from your Gen 7 Local Distributor dump into `rsa_d_key.txt`), the output folder, the trainer name the 3DS sees, the app language (English, a built-in machine translation tagged as one, or an installed language pack laid over it), a desktop shortcut (the Windows app), Debug tools |
 
 Above every page, a banner points players looking for the Switch games to
@@ -52,14 +53,19 @@ On the Trade page:
   shiny, gender, nature, ability, item, ball, moves, IVs and EVs) and the trainer. **Build and offer it** keeps it
   in the bank and queues it; **Build and save in Bank** only keeps it, for a trade later. **Import paste**, beside
   Build one, reads a Showdown set first and opens the builder filled from it (docs/pkhex.md).
-- **The connection**, as pokeldn's Connection choice: the ESP32 board (found by its USB id, or the
-  port the Board page set with Use for trades) or a USB Wi-Fi adapter through ldnd.exe 0.0.5 (Windows,
-  with its pipe; set up, and started for each run, from the Plugins page's Radio section: docs/hardware.md). A board plugged into another port is followed, as pokeldn does: when no board is on the saved
-  port and exactly one ESP32 is plugged in, every run (a trade, Check, a gift) uses that one and saves its port, and
-  the run's log says so. With several boards plugged in PokeUDS does not guess, since opening a port resets its
-  board: the row offers Use for the first one. A port given on the command line (`--radio esp32:PORT`) is always
-  used as given. Check runs `probe` and shows what answered. With the Debug demo radio on, the row says
-  so instead.
+- **The layout** is pokeldn's: the games on the left, the chosen game's options in the middle (they scroll on
+  their own), and the **session panel** on the right, always in view: the run's state and steps, the radio in use and
+  Check, what Start still needs (Before you start), Start or Stop, what was received, and the output (Copy the log,
+  Open the logs folder). The three columns stay the same controls between redraws, so a log line does not scroll the
+  options back to the top.
+- **The radio** is chosen on the Plugins page, not here: the ESP32 board by default, the USB Wi-Fi adapter
+  through ldnd.exe 0.0.5 (its Radio section's switch; Windows; set up, and started for each run, there:
+  docs/hardware.md), or a plugin's radio (a switch on its card). The session panel shows the one in use. A board
+  plugged into another port is followed, as pokeldn does: when no board is on the saved port and exactly one ESP32 is
+  plugged in, every run (a trade, Check, a gift) uses that one and saves its port, and the run's log says so. With
+  several boards plugged in PokeUDS does not guess, since opening a port resets its board: the panel offers Use for
+  the first one. A port given on the command line (`--radio esp32:PORT`) is always used as given. Check runs `probe`
+  and shows what answered. With the Debug demo radio on, the panel says so instead.
 
 The role choice sits under a "PokeUDS" heading and reads **Joins** (the default) or **Hosts**. The labels speak
 to the player's experience, not to what happens on the radio: Joins is the 3DS starting the trade (asking in the

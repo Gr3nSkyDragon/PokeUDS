@@ -1,0 +1,95 @@
+# The app's Docs page (gui/views/docs.py): its table of contents. Every page in docs/ is listed once, in the order
+# shown, under one of the groups gui/views/docs.py names (use, games, dev); tests/test_docs.py checks that none is
+# left out. `title` is the short name in the list; the page's own first heading is its title on the page.
+
+start = "guide.md"            # "Start here", above the groups: the page the Docs page opens on
+
+[[page]]
+file = "gui.md"
+title = "The app"
+group = "use"
+
+[[page]]
+file = "hardware.md"
+title = "Hardware"
+group = "use"
+
+[[page]]
+file = "pkhex.md"
+title = "PKHeX and building Pokemon"
+group = "use"
+
+[[page]]
+file = "mystery_gift.md"
+title = "Mystery Gift"
+group = "use"
+
+[[page]]
+file = "wonder_cards.md"
+title = "Wonder Cards"
+group = "use"
+
+[[page]]
+file = "online.md"
+title = "Online and the GTS"
+group = "use"
+
+[[page]]
+file = "plugins.md"
+title = "Plugins and language packs"
+group = "use"
+
+[[page]]
+file = "wmb.md"
+title = "The GBA page (experimental)"
+group = "use"
+
+[[page]]
+file = "cli.md"
+title = "Command line"
+group = "use"
+
+[[page]]
+file = "vc.md"
+title = "Virtual Console (Gen 1 and 2)"
+group = "games"
+
+[[page]]
+file = "ds.md"
+title = "DS games (Gen 4 and 5)"
+group = "games"
+
+[[page]]
+file = "gen6.md"
+title = "X / Y and ORAS (Gen 6)"
+group = "games"
+
+[[page]]
+file = "gen7.md"
+title = "Sun / Moon and USUM (Gen 7)"
+group = "games"
+
+[[page]]
+file = "architecture.md"
+title = "Architecture"
+group = "dev"
+
+[[page]]
+file = "uds.md"
+title = "The UDS protocol"
+group = "dev"
+
+[[page]]
+file = "captures.md"
+title = "Captures"
+group = "dev"
+
+[[page]]
+file = "release.md"
+title = "Making a release"
+group = "dev"
+
+[[page]]
+file = "code_signing.md"
+title = "Code signing"
+group = "dev"

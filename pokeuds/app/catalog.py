@@ -291,8 +291,8 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
             return problems + [o.problem for o in queue if o.problem] + queue_problems(entry, queue)
         spec = settings.radio_spec()
         if not spec.startswith("esp32") and not is_ds_demo(spec, entry.key):
-            problems.append("A DS trade needs the ESP32 board: choose it under Connection (or a simulated DS of this "
-                            "generation on the Debug page)")
+            problems.append("A DS trade needs the ESP32 board: turn the USB Wi-Fi adapter or plugin radio off on the "
+                            "Plugins page (or choose a simulated DS of this generation on the Debug page)")
         if entry.key == "bw_b2w2" and (online or touch):
             problems.append("BW / B2W2 trade from PokeUDS's queue for now: online and Touch Trade come later. Turn "
                             "the switch off")
@@ -316,7 +316,7 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
         return problems
     if is_ds_demo(settings.radio_spec()):
         problems.append("The simulated DS trades only in the DS games: choose a simulated 3DS on the Debug page, or "
-                        "a radio under Connection")
+                        "turn the demo radio off there")
     if not settings.radio_spec().startswith("demo") and (keys := settings.keys_problem()):
         problems.append(f"Console keys: {keys} (Settings)")
     if online or touch:

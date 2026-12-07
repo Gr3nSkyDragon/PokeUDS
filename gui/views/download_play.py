@@ -75,13 +75,13 @@ class DownloadPlayView(View):
                     "entry.", size=12),
             t.label("This replaces the board's trading firmware. Install that again on the Board page before a "
                     "trade or a Mystery Gift.", color=t.WARN, size=12),
-            *([t.label("Choose the ESP32 board on the Trade page's Connection.", color=t.WARN)] if no_board else []),
+            *([t.label("Turn the USB Wi-Fi adapter off on the Plugins page to use the ESP32 board.", color=t.WARN)] if no_board else []),
         )
         credits = t.card(
             t.heading("Credits"),
             t.label("GBARunner3 and dspatch are Gericom's work, used by permission. The sender firmware is "
                     "Shinygati's DSPlayGBA (MIT).", size=12),
-            ft.Row([ft.TextButton(text, icon=ft.Icons.OPEN_IN_NEW, on_click=lambda e, u=url: self.app.page.launch_url(u))
+            ft.Row([ft.TextButton(text, icon=ft.Icons.OPEN_IN_NEW, on_click=lambda e, u=url: self.app.open_url(u))
                     for text, url in CREDITS], spacing=8, wrap=True),
         )
         rows: list[ft.Control] = [

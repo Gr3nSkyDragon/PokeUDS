@@ -5,9 +5,10 @@ https://github.com/PokeAPI/sprites, ``sprites/pokemon/<id>.png`` and ``sprites/p
 is bundled; each sprite is downloaded once into ``<data>/sprites`` and read from there after. Settings can turn
 downloading off; the cache is still read.
 
-A sprite is never needed: ``cached`` and ``get`` return PNG bytes or None and never raise. ``get`` blocks for at
-most TIMEOUT, so it runs on a worker thread. A failed network is left alone for OFFLINE_COOLDOWN, and a sprite
-PokeAPI does not have (404) is not asked for again for MISSING_TTL. Only a small, plain PNG is kept, rebuilt from
+A sprite is never needed: ``cached`` and ``get`` return PNG bytes or None and never raise. ``get`` blocks (a few
+tries of up to TIMEOUT each), so it runs on a worker thread. A slow or failed download is tried again; only after
+OFFLINE_AFTER failures in a row is the network left alone, for OFFLINE_COOLDOWN, so one bad reply does not blank
+every sprite. A sprite PokeAPI does not have (404) is not asked for again for MISSING_TTL. Only a small, plain PNG is kept, rebuilt from
 the chunks that draw it, so nothing else in a downloaded file reaches the image decoder.
 """
 
@@ -25,8 +26,11 @@ from pathlib import Path
 from .settings import data_dir
 
 BASE = os.environ.get("POKEUDS_SPRITE_BASE", "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon")
-TIMEOUT = 5.0
-OFFLINE_COOLDOWN = 60.0
+TIMEOUT = 8.0
+TRIES = 3                      # per download: a timeout, a reset or a 5xx/429 is tried again after RETRY_PAUSE
+RETRY_PAUSE = 0.7
+OFFLINE_AFTER = 4              # downloads failed in a row before the network is left alone for a while
+OFFLINE_COOLDOWN = 15.0
 MISSING_TTL = 7 * 86400.0
 MAX_BYTES = 200_000
 MAX_SIDE = 256
@@ -111,6 +115,7 @@ class SpriteCache:
         self.base = base.rstrip("/")
         self.online = True
         self._offline_until = 0.0
+        self._failures = 0                                # downloads failed in a row (any sprite)
         self._memory: dict[tuple[int | str, bool], bytes] = {}
         self._slots = threading.BoundedSemaphore(4)
 
@@ -159,22 +164,32 @@ class SpriteCache:
         url = f"{self.base}/{'shiny/' if shiny else ''}{key}.png"
         path = self._path(key, shiny)
         request = urllib.request.Request(url, headers={"User-Agent": "PokeUDS"})
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:   # noqa: S310 - a fixed https address
-                raw = reply.read(MAX_BYTES + 1)
-        except urllib.error.HTTPError as exc:
-            if exc.code in (403, 404):
-                try:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.with_suffix(".none").touch()
-                except OSError:
-                    pass
-            else:
+        raw = None
+        for attempt in range(TRIES):
+            if attempt:
+                time.sleep(RETRY_PAUSE * attempt)
+            try:
+                with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:   # noqa: S310 - a fixed https address
+                    raw = reply.read(MAX_BYTES + 1)
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:                       # PokeAPI has no such sprite (a 403 or 429 is a limit)
+                    self._failures = 0
+                    try:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.with_suffix(".none").touch()
+                    except OSError:
+                        pass
+                    return None
+            except (OSError, ValueError):                 # no network, DNS, a timeout, a reset
+                pass
+        if raw is None:
+            self._failures += 1
+            if self._failures >= OFFLINE_AFTER:
                 self._offline_until = time.monotonic() + OFFLINE_COOLDOWN
+                self._failures = 0
             return None
-        except (OSError, ValueError):                     # no network, DNS, a timeout
-            self._offline_until = time.monotonic() + OFFLINE_COOLDOWN
-            return None
+        self._failures = 0
         data = clean(raw)
         if data is None:
             return None

@@ -70,6 +70,7 @@ MAC = sys.platform == "darwin"
 ENTRY = ROOT / "packaging" / "pokeuds_app.py"
 DEFAULT_ICON = ROOT / "gui" / "assets" / ("icon.icns" if MAC else "icon.ico")
 DATA = [("profiles", "profiles"), ("pokeuds/app/data", "pokeuds/app/data"), ("gui/assets", "gui/assets"),
+        ("docs", "docs"),       # the Docs page reads them (gui/views/docs.py)
         ("LICENSE", ".")]       # the AGPL-3.0 inside the app (and beside PokeUDS.exe on Windows)
 BANK = "Bank"               # the Windows app's bank (pokeuds/app/bank.py): kept across builds, never zipped
 APP_DATA = "Data"           # its data folder (pokeuds/app/settings.py): the same

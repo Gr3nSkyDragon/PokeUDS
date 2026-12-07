@@ -1,5 +1,6 @@
-"""The Trade page: choose the game, the connection and the Pokemon (from the bank, a file, or built on the
-spot), start, and follow the session."""
+"""The Trade page, laid out as pokeldn's: the games on the left, the chosen game's options in the middle (they
+scroll), and the session on the right, always in view: what is happening, the radio, Start or Stop, and the output.
+The Plugins page chooses the radio (the ESP32 board, the USB Wi-Fi adapter, or a plugin's)."""
 
 from __future__ import annotations
 
@@ -14,17 +15,20 @@ from pokeuds.games import vc as vc_titles
 from pokeuds.app import board, catalog, i18n
 from pokeuds.app.builder import Trainer
 from pokeuds.app.progress import STEPS
+from pokeuds.radio import ldnd_daemon
 from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
 from .builder import BuilderPanel
-from .common import View, awaiting, log_box, open_folder
+from .common import View, awaiting, full_log, open_folder
 from .sprite import sprite
 
-CONNECTIONS = (("esp32", "ESP32 board"), ("ldnd", "USB Wi-Fi adapter"))
-LDND_PIPE = r"\\.\pipe\ldnd"
 # Check stops by then: an ESP32 that opens but never answers takes esp32.OPEN_TIMEOUT (25 s), START a few more.
 PROBE_TIMEOUT = 45.0
+GAMES_WIDTH, SESSION_WIDTH = 250, 360       # the side columns, with room for the options between them
+NARROW = 1000                                 # below this page width (the window near its 900 minimum) they narrow
+NARROW_GAMES, NARROW_SESSION = 190, 290
+LOG_LINES = 300                       # the output's last lines on show; Copy takes the whole log
 
 
 class TradeView(View):
@@ -38,14 +42,33 @@ class TradeView(View):
         self.host_title = ""
         self.ds_join_dismissed = False       # the DS games' "Joins is disabled" notice, closed for this run
         self.queue: list[catalog.Offer] = []        # the trade queue: offered in order, one per trade
-        self.show_log = False
-        self.building = False                # the "Build one" panel is open
+        self.building = False               # the "Build one" panel is open
         self.pasting = False                 # the "Import paste" panel is open
         self.note, self.note_color = "", t.GOOD
         self.builder = BuilderPanel(app, key, self._built, self._pasted)
         self.tool = ""                       # a plugin tool on show instead of the game's trade
         self.tool_values: dict[str, dict] = {}
         self._load_offer()
+        # The three columns stay the same controls from one redraw to the next, only their contents change, so a
+        # log line arriving does not scroll the options back to the top.
+        self.games_list = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO)
+        self.middle = ft.Column(spacing=t.GAP, expand=True, scroll=ft.ScrollMode.AUTO)
+        self.panel_head = ft.Container()
+        self.panel_body = ft.Column(spacing=18, scroll=ft.ScrollMode.AUTO)
+        self.panel_action = ft.Container()
+        self.panel_log = ft.Container(expand=2)
+        self.panel = panel = ft.Container(ft.Column([
+            ft.Container(self.panel_head, padding=ft.Padding(16, 14, 16, 8)),
+            ft.Container(self.panel_body, padding=ft.Padding(16, 4, 16, 0), expand=3),   # it scrolls; Start stays
+            ft.Container(self.panel_action, padding=ft.Padding(16, 12, 16, 6)),
+            ft.Container(self.panel_log, padding=ft.Padding(12, 0, 12, 12), expand=2),
+        ], spacing=0, expand=True), width=SESSION_WIDTH, bgcolor=t.PANEL, border_radius=t.RADIUS,
+            border=ft.Border.all(1, t.LINE))
+        self.games_box = ft.Container(self.games_list, width=GAMES_WIDTH, bgcolor=t.PANEL, border_radius=t.RADIUS,
+                                      padding=8, border=ft.Border.all(1, t.LINE))
+        self.layout = ft.Row([self.games_box, self.middle, panel], spacing=t.GAP, expand=True,
+                             vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                             size_change_interval=100, on_size_change=self._fit)
 
     # -- state ----------------------------------------------------------------------------------
 
@@ -306,6 +329,9 @@ class TradeView(View):
         ], spacing=6, tight=True)
 
     def start(self, e=None) -> None:
+        if self.tool:
+            self._start_tool()
+            return
         if self.app.busy() or self.problems():
             return
         self.app.start("trade", self.command())
@@ -324,11 +350,23 @@ class TradeView(View):
     def build(self) -> ft.Control:
         if self.tool and self.tool not in plugins.registry().tools:
             self.tool = ""                   # its plugin was turned off or removed
-        column = [self.tool_setup() if self.tool else self.setup(), self.session()]
-        return ft.Row([self.games(), ft.Column(column, spacing=t.GAP, expand=True, scroll=ft.ScrollMode.AUTO)],
-                      spacing=t.GAP, expand=True, vertical_alignment=ft.CrossAxisAlignment.START)
+        self.games_list.controls = self.games()
+        self.middle.controls = [self.tool_setup() if self.tool else self.setup()]
+        self.session()
+        return self.layout
 
-    def games(self) -> ft.Control:
+    def _fit(self, e) -> None:
+        """A narrow window narrows the games and the session, so the options between them keep their room."""
+        games, session = (NARROW_GAMES, NARROW_SESSION) if e.width < NARROW else (GAMES_WIDTH, SESSION_WIDTH)
+        if (games, session) != (self.games_box.width, self.panel.width):
+            self.games_box.width, self.panel.width = games, session
+            try:
+                self.layout.update()
+            except RuntimeError:
+                pass                             # not on the page any more
+
+    def games(self) -> list[ft.Control]:
+        """The games list's rows, grouped, each game's plugin tools under it."""
         rows: list[ft.Control] = []
         group = None
         for entry in catalog.ENTRIES:
@@ -351,8 +389,7 @@ class TradeView(View):
             rows.append(ft.Container(t.label(f"{game.group.upper()} · {game.name.upper()}", size=11, weight=ft.FontWeight.W_600),
                                      padding=ft.Padding(8, 14, 8, 4)))
             rows += self._tool_rows(game.key) or [ft.Container(t.label("(no tools)", size=12), padding=ft.Padding(12, 4, 12, 4))]
-        return ft.Container(ft.Column(rows, spacing=2, scroll=ft.ScrollMode.AUTO), width=270, bgcolor=t.PANEL,
-                            border_radius=t.RADIUS, padding=8, border=ft.Border.all(1, t.LINE))
+        return rows
 
     def _tool_rows(self, game: str) -> list[ft.Control]:
         """A game's plugin tools, under it in the list (pokeldn marks them "Plugin: ...")."""
@@ -406,12 +443,15 @@ class TradeView(View):
                                            on_blur=lambda e, k=f.flag: values.__setitem__(k, (e.control.value or "").strip())))
         if fields:
             controls.append(ft.Row(fields, wrap=True, spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER))
-        if any("{radio}" in str(x) for x in tool.fixed):
-            controls.append(self.connection())
-        button = (t.secondary("Stop", lambda e: self.app.stop(), ft.Icons.STOP_ROUNDED) if busy and self.app.run_kind == "trade"
-                  else t.primary("Start", self._start_tool, ft.Icons.PLAY_ARROW_ROUNDED, disabled=busy))
-        controls.append(ft.Row([button, t.label(f"Runs {tool.script} from {plugin.name} {plugin.version}", size=12)], spacing=16))
+        controls.append(t.label(f"Runs {tool.script} from {plugin.name} {plugin.version}", size=12))
         return t.card(*controls, spacing=12)
+
+    def uses_radio(self) -> bool:
+        """The run on show goes through the radio: every trade does; a plugin tool when its command has {radio}."""
+        if not self.tool:
+            return True
+        _, _, tool = plugins.registry().tools[self.tool]
+        return any("{radio}" in str(x) for x in tool.fixed)
 
     async def _tool_file(self, f) -> None:
         files = await self.app.picker.pick_files(dialog_title=f.label, file_type=ft.FilePickerFileType.CUSTOM if f.exts else
@@ -424,7 +464,6 @@ class TradeView(View):
         if self.app.busy():
             return
         values = self.tool_values.get(self.tool, {})
-        self.show_log = True
         self.app.start("trade", plugins.tool_command(self.tool, values, self.tool_tokens()))
 
     def setup(self) -> ft.Control:
@@ -443,7 +482,7 @@ class TradeView(View):
             selected=[self.role], on_change=self._role_changed, disabled=busy)
         how = entry.join_steps if self.role == "join" and entry.can_join else entry.host_steps
         controls: list[ft.Control] = [
-            ft.Row([t.title(entry.name), t.label(f"with {entry.console}")], spacing=12,
+            ft.Row([t.title(entry.name), t.label(f"with {entry.console}")], spacing=12, wrap=True,   # no expand child
                    vertical_alignment=ft.CrossAxisAlignment.END),
             # The heading sits above the whole row, so the buttons and the switches stay centred on one line.
             ft.Column([t.label("PokeUDS"), ft.Row(
@@ -485,13 +524,7 @@ class TradeView(View):
                 "keeps nothing. Karrablast and Shelmet evolve only when traded for each other, so not this way."))
         if not self.online and not self.touch:      # otherwise the partner's or the 3DS's own Pokemon is offered
             controls += self.offer_controls()
-        for problem in self.problems():
-            controls.append(t.notice(problem, t.WARN, ft.Icons.WARNING_AMBER_ROUNDED))
-        button = (t.secondary("Stop", lambda e: self.app.stop(), ft.Icons.STOP_ROUNDED) if busy and self.app.run_kind == "trade"
-                  else t.primary("Start", self.start, ft.Icons.PLAY_ARROW_ROUNDED, disabled=bool(self.problems()) or busy))
-        controls.append(self.connection())
-        controls.append(ft.Row([button], spacing=16))
-        return t.card(*controls, spacing=14)
+        return t.card(*controls, spacing=14)      # what Start still needs is in the session panel
 
     def offer_controls(self) -> list[ft.Control]:
         """The trade queue and the ways to fill it."""
@@ -516,85 +549,179 @@ class TradeView(View):
         return controls
 
     def connection(self) -> ft.Control:
-        """How PokeUDS reaches the air, as pokeldn's Connection choice: the board, or a USB Wi-Fi adapter."""
+        """The radio trades go through, as the Plugins page chose it (the ESP32 board unless the USB Wi-Fi adapter or
+        a plugin's radio is chosen there; the Debug page's demo radio over all), and Check."""
         s, busy = self.app.settings, self.app.busy()
+        reg = plugins.registry()
+        lines: list[ft.Control] = []
+        page, page_label = "board", "Board page"
         if s.radio == "demo":
-            return ft.Row([t.label("Connection", color=t.TEXT),
-                           t.pill(f"Demo radio: simulated {s.port or 'red'}", t.INFO),
-                           t.label("(Debug; turn it off there)", size=12)], spacing=12)
-        choices = list(CONNECTIONS) + [(scheme, label or scheme) for scheme, (_, _, label) in plugins.registry().radios.items()]
-        row: list[ft.Control] = [
-            t.label("Connection", color=t.TEXT),
-            ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in choices],
-                               selected=[s.radio if s.radio in [k for k, _ in choices] else "esp32"],
-                               on_change=self._connection, disabled=busy),
-        ]
-        if s.radio in plugins.registry().radios:
-            row.append(ft.TextField(label="Radio argument", value=s.port, width=200, dense=True, disabled=busy,
-                                    on_blur=lambda e: (setattr(s, "port", (e.control.value or "").strip()), self.save()),
-                                    tooltip="what the plugin's radio takes after the colon"))
+            lines.append(ft.Row([ft.Icon(ft.Icons.SCIENCE_OUTLINED, color=t.INFO, size=18),
+                                 ft.Text(f"Demo radio: simulated {s.port or 'red'}", color=t.TEXT, size=14)], spacing=8))
+            lines.append(t.label("Turn it off on the Debug page.", size=12))
+            page, page_label = "debug", "Debug page"
         elif s.radio == "ldnd":
-            row.append(ft.TextField(label="ldnd pipe", value=s.port or LDND_PIPE, width=200, dense=True,
-                                    on_blur=self._pipe, disabled=busy,
-                                    tooltip="ldnd.exe 0.0.5 (not ldnrs), Windows only; set up on the Plugins page"))
-            row.append(ft.TextButton("Plugins page", on_click=lambda e: self.app.navigate("plugins")))
+            word, color, how = self._ldnd_state()
+            lines.append(ft.Row([ft.Icon(ft.Icons.WIFI, color=t.ACCENT, size=18),
+                                 ft.Text("USB Wi-Fi adapter", color=t.TEXT, size=14, expand=True), t.pill(word, color)],
+                                spacing=8))
+            if how:
+                lines.append(t.label(how, size=12, color=t.WARN if color == t.WARN else t.MUTED))
+            page, page_label = "plugins", "Plugins page"
+        elif s.radio in reg.radios:
+            plugin, _, name = reg.radios[s.radio]
+            lines.append(ft.Row([ft.Icon(ft.Icons.EXTENSION, color=t.ACCENT, size=18),
+                                 ft.Text(name or s.radio, color=t.TEXT, size=14, expand=True),
+                                 t.pill(f"Plugin: {plugin.name}", t.INFO)], spacing=8))
+            if s.port:
+                lines.append(t.label(f"Radio argument: {s.port}", size=12))
+            page, page_label = "plugins", "Plugins page"
+        elif s.radio not in ("esp32", ""):
+            lines.append(ft.Row([ft.Icon(ft.Icons.EXTENSION_OFF, color=t.WARN, size=18),
+                                 ft.Text(f"The radio {s.radio} is not loaded", color=t.TEXT, size=14)], spacing=8))
+            lines.append(t.label("Turn its plugin on, or choose the ESP32 board, on the Plugins page.", size=12,
+                                 color=t.WARN))
+            page, page_label = "plugins", "Plugins page"
         else:
+            lines.append(ft.Row([ft.Icon(ft.Icons.MEMORY, color=t.ACCENT, size=18),
+                                 ft.Text("ESP32 board", color=t.TEXT, size=14)], spacing=8))
             attached = [] if busy else esp32_ports()          # not listed on every log line of a running trade
             if not busy and (moved := board.fallback(s, attached)):
                 # The board moved to another port: the next run uses it and saves it (App.follow_board).
-                row.append(t.label(f"port {s.port}: no board on it now, so PokeUDS uses the one on {moved}", size=12))
+                lines.append(t.label(f"port {s.port}: no board on it now, so PokeUDS uses the one on {moved}", size=12))
             elif not busy and board.stale(s, attached):
-                row.append(t.label(f"port {s.port}: no board on it now", size=12, color=t.WARN))
+                lines.append(t.label(f"port {s.port}: no board on it now", size=12, color=t.WARN))
                 if attached:
-                    row.append(t.secondary(f"Use {attached[0]}", lambda e, d=attached[0]: self._use_port(d),
-                                           ft.Icons.CHECK_CIRCLE_OUTLINE))
+                    lines.append(ft.Row([t.secondary(f"Use {attached[0]}", lambda e, d=attached[0]: self._use_port(d),
+                                                     ft.Icons.CHECK_CIRCLE_OUTLINE)]))
             else:
-                row.append(t.label(f"port {s.port}" if s.port else "found by its USB id", size=12))
-            row.append(ft.TextButton("Board page", on_click=lambda e: self.app.navigate("board")))
+                lines.append(t.label(f"port {s.port}" if s.port else "found by its USB id", size=12))
         checking = busy and self.app.run_kind == "probe"
-        row += [t.secondary("Check", self._probe, ft.Icons.WIFI_TETHERING, disabled=busy),
-                ft.ProgressRing(width=16, height=16, visible=checking)]
-        column: list[ft.Control] = [ft.Row(row, spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)]
-        if self.app.run_kind == "probe" and not checking:
+        lines.append(ft.Row([t.secondary("Check", self._probe, ft.Icons.WIFI_TETHERING, disabled=busy),
+                             ft.ProgressRing(width=16, height=16, visible=checking), ft.Container(expand=True),
+                             ft.TextButton(page_label, on_click=lambda e, k=page: self.app.navigate(k))],
+                            spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        probed = bool(self.app.log) and self.app.log[0].endswith(f"--radio {s.radio_spec()}")   # this radio's Check
+        if self.app.run_kind == "probe" and not checking and probed:
             ok = next((line[4:] for line in self.app.log if line.startswith("OK: ")), "")
             last = next((line for line in reversed(self.app.log) if line.strip() and not line.startswith("(exited")), "")
-            column.append(t.label(f"Answered: {ok}" if ok else f"No answer: {last}", color=t.GOOD if ok else t.BAD, size=12))
-        return ft.Column(column, spacing=4, tight=True)
+            lines.append(t.label(f"Answered: {ok}" if ok else f"No answer: {last}", color=t.GOOD if ok else t.BAD, size=12))
+        return ft.Column(lines, spacing=6, tight=True)
 
-    def session(self) -> ft.Control:
-        p = self.app.progress
+    def _ldnd_state(self) -> tuple[str, str, str]:
+        """The USB Wi-Fi adapter's word, colour and what to do, as pokeldn's checklist line says it."""
+        s = self.app.settings
+        setup = ldnd_daemon.Setup.of(s)
+        if self.app.ldnd.state() == "ready" or ldnd_daemon.pipe_exists(setup.pipe):
+            return "Running", t.GOOD, ""
+        if self.app.ldnd.state() == "starting":
+            return "Opening", t.INFO, "ldnd.exe is opening the adapter."
+        if setup.problems():
+            return "Not set up", t.WARN, "Finish its setup on the Plugins page."
+        if s.ldnd_start:
+            return "Ready", t.GOOD, "Start opens ldnd.exe first."
+        return "Not running", t.WARN, "Start ldnd.exe on the Plugins page."
+
+    def blockers(self) -> list[str]:
+        """What stops Start now: a trade's problems, and a USB Wi-Fi adapter Start cannot open."""
+        problems = [] if self.tool else list(self.problems())
+        if self.uses_radio() and self.app.settings.radio == "ldnd":
+            word = self._ldnd_state()[0]
+            if word == "Not set up":
+                problems.append("The USB Wi-Fi adapter is not set up: finish its setup on the Plugins page")
+            elif word == "Not running":
+                problems.append("The USB Wi-Fi adapter's ldnd.exe is not running: start it on the Plugins "
+                                "page, or let PokeUDS start it for you there")
+        return problems
+
+    def session(self) -> None:
+        """The session panel, on the right: its state, the steps, the radio, what Start needs, Start or Stop, and the
+        output. Fills the panel's parts in place."""
+        p, busy = self.app.progress, self.app.busy()
+        running_here = busy and self.app.run_kind == "trade"
         color = t.STATE_COLORS.get(p.state, t.MUTED)
         state_word = {"idle": "Idle", "running": "Running", "done": "Done", "stopped": "Stopped", "error": "Error"}[p.state]
-        steps = ft.Row([
-            ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if p.steps[s] else ft.Icons.RADIO_BUTTON_UNCHECKED,
-                            color=t.GOOD if p.steps[s] else t.MUTED, size=18),
-                    t.label(p.step_label(s), color=t.TEXT if p.steps[s] else t.MUTED)], spacing=6)
-            for s in STEPS], spacing=18, wrap=True)
-        controls: list[ft.Control] = [
-            ft.Row([t.heading("Session"), t.pill(state_word, color)], spacing=10),
-            ft.Text(p.headline, size=18, color=t.TEXT, weight=ft.FontWeight.W_600),
-        ]
+        self.panel_head.content = ft.Row([t.heading("Session"), ft.Container(expand=True), t.pill(state_word, color)],
+                                         spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        body: list[ft.Control] = []
+        status: list[ft.Control] = [ft.Text(p.headline, size=17, color=t.TEXT, weight=ft.FontWeight.W_600)]
         if p.detail:
-            controls.append(t.label(p.detail))
-        controls.append(steps)
+            status.append(t.label(p.detail))
+        if not self.tool:
+            status += [ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if p.steps[s] else ft.Icons.RADIO_BUTTON_UNCHECKED,
+                                       color=t.GOOD if p.steps[s] else t.MUTED, size=16),
+                               t.label(p.step_label(s), color=t.TEXT if p.steps[s] else t.MUTED)], spacing=8)
+                       for s in STEPS]
+        body.append(ft.Column(status, spacing=6, tight=True))
         if p.online:
-            controls.append(self.partner_row(p))
+            body.append(self.partner_row(p))
+        if self.uses_radio():
+            body.append(self._section("Radio", self.connection()))
+        blockers = [] if running_here else self.blockers()
+        if blockers:
+            body.append(self._section("Before you start", ft.Column([
+                ft.Row([ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=t.WARN, size=16),
+                        t.label(problem, color=t.TEXT, size=12, expand=True)],
+                       spacing=8, vertical_alignment=ft.CrossAxisAlignment.START)
+                for problem in blockers], spacing=8, tight=True)))
         if p.received:
-            controls.append(t.heading("Received"))
-            for item in p.received:
-                controls.append(ft.Row([ft.Icon(ft.Icons.DOWNLOAD_DONE, color=t.GOOD, size=18),
-                                        ft.Column([ft.Text(item.get("summary", ""), color=t.TEXT, size=14),
-                                                   t.label(Path(item.get("path", "")).name, size=12)], spacing=1, expand=True),
-                                        ], spacing=10))
-            controls.append(t.secondary("Open output folder", lambda e: open_folder(self.app.settings.output),
-                                        ft.Icons.FOLDER_OUTLINED))
+            rows: list[ft.Control] = [
+                ft.Row([ft.Icon(ft.Icons.DOWNLOAD_DONE, color=t.GOOD, size=18),
+                        ft.Column([ft.Text(item.get("summary", ""), color=t.TEXT, size=13),
+                                   t.label(Path(item.get("path", "")).name, size=11)], spacing=1, expand=True)],
+                       spacing=10)
+                for item in p.received]
+            rows.append(ft.Row([t.secondary("Open output folder", lambda e: open_folder(self.app.settings.output),
+                                            ft.Icons.FOLDER_OUTLINED)]))
+            body.append(self._section("Received", ft.Column(rows, spacing=8, tight=True)))
         if p.notes:
-            controls.append(t.heading("What happened"))
-            controls += [t.label("· " + n) for n in p.notes[-8:]]
-        controls.append(ft.TextButton("Hide the log" if self.show_log else "Show the log", on_click=self._toggle_log))
-        if self.show_log:
-            controls.append(log_box(self.app.log, app=self.app))
-        return t.card(*controls, spacing=12)
+            body.append(self._section("What happened", ft.Column([t.label("· " + n, size=12) for n in p.notes[-8:]],
+                                                                 spacing=4, tight=True)))
+        self.panel_body.controls = body
+
+        if running_here:
+            button = ft.FilledButton("Stop", icon=ft.Icons.STOP_ROUNDED, on_click=lambda e: self.app.stop(), expand=True,
+                                     style=ft.ButtonStyle(bgcolor=t.RAISED, color=t.BAD,
+                                                          shape=ft.RoundedRectangleBorder(radius=10)))
+        else:
+            button = t.primary("Start", self.start, ft.Icons.PLAY_ARROW_ROUNDED, disabled=busy or bool(blockers))
+            button.expand = True
+            if button.disabled:                  # the accent colour would hide that it waits on Before you start
+                button.style = ft.ButtonStyle(bgcolor=t.RAISED, color=t.MUTED, shape=ft.RoundedRectangleBorder(radius=10))
+        button.height = 42
+        copy = ft.IconButton(ft.Icons.CONTENT_COPY, icon_size=16, tooltip="Copy the log", on_click=self._copy_log,
+                             disabled=not self.app.log)
+        saved = getattr(self.app, "saved_log", None)
+        self.panel_action.content = ft.Column([
+            ft.Row([button]),
+            ft.Row([ft.Text("Output", size=12, color=t.MUTED, weight=ft.FontWeight.W_600, expand=True,
+                            tooltip=f"Saved as {saved.name}" if saved is not None else None),
+                    copy, ft.IconButton(ft.Icons.FOLDER_OPEN_OUTLINED, icon_size=16, tooltip="Open the logs folder",
+                                        on_click=self._open_logs)], spacing=0,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=8, tight=True)
+        shown = self.app.log[-LOG_LINES:]
+        lines = [ft.Text(line, size=11, font_family="monospace", color=t.MUTED, selectable=True) for line in shown] or \
+            [ft.Text("The session's output appears here.", size=12, color=t.MUTED)]
+        self.panel_log.content = ft.Container(ft.ListView(lines, spacing=1, auto_scroll=True, expand=True),
+                                              bgcolor=t.BG, border_radius=8, padding=10, border=ft.Border.all(1, t.LINE),
+                                              expand=True)
+
+    @staticmethod
+    def _section(title: str, content: ft.Control) -> ft.Control:
+        return ft.Column([ft.Text(i18n.tr(title).upper(), size=11, color=t.MUTED, weight=ft.FontWeight.W_600), content],
+                         spacing=8, tight=True)
+
+    async def _copy_log(self, e=None) -> None:
+        if self.app.clipboard is not None:
+            await self.app.clipboard.set(full_log(self.app))
+
+    def _open_logs(self, e=None) -> None:
+        from ..app import logs_folder
+
+        folder = logs_folder()
+        if folder is not None:
+            open_folder(str(folder))
 
     @staticmethod
     def partner_row(p) -> ft.Control:
@@ -611,16 +738,6 @@ class TradeView(View):
         return ft.Column(lines, spacing=4, tight=True)
 
     # -- events ---------------------------------------------------------------------------------
-
-    def _connection(self, e) -> None:
-        self.app.settings.radio = next(iter(e.control.selected), "esp32")
-        self.app.settings.port = ""
-        self.save()
-
-    def _pipe(self, e) -> None:
-        value = (e.control.value or "").strip()
-        self.app.settings.port = "" if value in ("", LDND_PIPE) else value
-        self.save()
 
     def _use_port(self, port: str) -> None:
         self.app.settings.radio, self.app.settings.port = "esp32", port
@@ -688,11 +805,8 @@ class TradeView(View):
                 ft.Row([ft.Container(width=18),
                         ft.Container(ft.Icon(ft.Icons.ADD, color=t.ACCENT, size=26), width=48, height=48,
                                      border=ft.Border.all(1, t.LINE), border_radius=10, alignment=ft.Alignment.CENTER),
-                        ft.Text("Add a Pokemon from the bank", size=14, color=t.ACCENT)], spacing=8),
+                        ft.Text("Add a Pokemon from the bank", size=14, color=t.ACCENT, expand=True)], spacing=8),
                 padding=ft.Padding(0, 2, 8, 2), border_radius=10, ink=True, disabled=busy,
                 on_click=self.pick_from_bank, tooltip="Choose from the bank"))
         return ft.Column(rows, spacing=4, tight=True)
 
-    def _toggle_log(self, e) -> None:
-        self.show_log = not self.show_log
-        self.refresh()

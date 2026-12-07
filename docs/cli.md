@@ -246,5 +246,5 @@ PKHeX is and `pkhex build` builds it (needs the .NET 10 SDK; [pkhex.md](pkhex.md
 
 ## Protocols
 
-Each game's protocol is in [vc.md](vc.md), [gen6.md](gen6.md) and [gen7.md](gen7.md); the code's layout and the tests
+Each game's protocol is in [vc.md](vc.md), [ds.md](ds.md), [gen6.md](gen6.md) and [gen7.md](gen7.md); the code's layout and the tests
 are in [architecture.md](architecture.md).

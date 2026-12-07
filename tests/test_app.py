@@ -384,6 +384,69 @@ def test_the_trade_page_trades_online(data, monkeypatch):
     trade.control()
 
 
+def _controls(root):
+    """Every control under ``root`` (the fields that hold controls, as gui/translate.py walks them)."""
+    import dataclasses
+
+    seen, stack = set(), [root]
+    while stack:
+        obj = stack.pop()
+        if id(obj) in seen or not dataclasses.is_dataclass(obj) or isinstance(obj, type):
+            continue
+        seen.add(id(obj))
+        yield obj
+        for f in dataclasses.fields(obj):
+            if f.name in ("parent", "page", "data"):
+                continue
+            try:
+                value = getattr(obj, f.name)
+            except Exception:
+                continue
+            stack += list(value) if isinstance(value, (list, tuple)) else [value]
+
+
+def test_the_trade_page_is_pokeldns_three_columns(data, tmp_path, monkeypatch):
+    """Games, the options (they scroll, and stay the same column across redraws so a log line does not scroll them
+    back up), and the session panel with the radio, Start and the output. The radio is chosen on the Plugins page."""
+    pytest.importorskip("flet")
+    import flet as ft
+
+    from gui.app import App
+    from gui.views.plugins import PluginsView
+    from gui.views.trade import TradeView
+    from pokeuds.radio import ldnd_daemon
+
+    monkeypatch.setattr(ldnd_daemon, "folder", lambda: tmp_path / "plugins")     # no ldnd.exe set up
+    monkeypatch.setattr(ldnd_daemon, "pipe_exists", lambda pipe=ldnd_daemon.DEFAULT_PIPE: False)
+    settings = Settings(radio="demo", port="x", last_game="xy")
+    app = App(None, settings)
+    trade = TradeView(app)
+    layout = trade.control().content
+    middle = trade.middle
+    app.log = ["$ pokeuds trade xy", "a line"]
+    trade.refresh()
+    assert trade.control().content is layout and trade.middle is middle and layout.controls[1] is middle
+    assert middle.scroll and middle.expand
+    shown = list(_controls(layout))
+    assert not any(isinstance(c, ft.SegmentedButton) and any(s.value == "ldnd" for s in c.segments) for c in shown)
+    panel = list(_controls(trade.panel_action)) + list(_controls(trade.panel_log)) + list(_controls(trade.panel_body))
+    assert any(isinstance(c, ft.FilledButton) and c.content == "Start" for c in panel)
+    assert any(isinstance(c, ft.Text) and c.value == "a line" for c in panel)
+    assert any(isinstance(c, ft.Text) and c.value == "Demo radio: simulated x" for c in panel)
+
+    settings.radio, settings.port, settings.ldnd_start = "ldnd", "", True     # the adapter, not set up: Start waits
+    trade.refresh()
+    assert any("The USB Wi-Fi adapter is not set up" in b for b in trade.blockers())
+    start = next(c for c in _controls(trade.panel_action) if isinstance(c, ft.FilledButton))
+    assert start.disabled
+
+    plugins_page = PluginsView(app)                                          # a plugin's radio is chosen there
+    plugins_page._use_radio("myradio", True)
+    assert (settings.radio, settings.port) == ("myradio", "")
+    plugins_page._use_radio("myradio", False)
+    assert settings.radio == "esp32"
+
+
 def test_the_card_editor_builds_ds_cards(tmp_path, monkeypatch):
     """Build your own under Nintendo DS: Gen 4 and Gen 5 Pokemon, egg (Gen 5) and item cards, each with the fields its
     card holds; moving between a DS and a 3DS game starts the card again."""

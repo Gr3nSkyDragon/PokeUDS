@@ -2,9 +2,9 @@
 
 A plugin adds things to PokeUDS:
 
-- **tools**: scripts listed on the Trade page under a game, with their own inputs and a Start button
+- **tools**: scripts listed on the Trade page under a game, with their own inputs (Start is in the session panel)
 - **games**: a section of their own on the Trade page
-- **radios**: a Connection choice for other hardware
+- **radios**: a radio for other hardware, chosen on the Plugins page
 - **offer edits**: a change to every Pokemon a trade offers, checked by PKHeX afterwards
 - **language packs**: the app's text in another language (no code)
 
@@ -240,7 +240,7 @@ Each `Field` is one input on the tool's page:
 |---|---|
 | `{ot}` | Settings' trainer name |
 | `{tid}`, `{sid}` | the builder's trainer ids |
-| `{radio}` | the connection (a tool that uses it gets the Connection row) |
+| `{radio}` | the radio chosen on the Plugins page (a tool that uses it shows it, and Check, in the session panel) |
 | `{keys}` | the path of Settings' `aes_keys.txt` |
 | `{output}` | the received folder |
 | `{game}` | the game the tool is listed under |
@@ -259,9 +259,10 @@ It is a section of the Trade page's list, under Plugins.
 
 ### A radio
 
-`api.add_radio(scheme, factory, label)` adds a Connection choice. A run with `--radio scheme:argument` calls
+`api.add_radio(scheme, factory, label)` adds a radio: its plugin's card on the Plugins page gets a "Use the radio ... for
+trades" switch. A run with `--radio scheme:argument` calls
 `factory(argument)`, which returns a `pokeuds.radio.base.Radio` (`start`, `set_channel`, `send`, `set_beacon`,
-`watch`, `recv`, `close`). `pokeuds/radio/esp32.py` and `ldnd.py` are the references. The Connection row asks
+`watch`, `recv`, `close`). `pokeuds/radio/esp32.py` and `ldnd.py` are the references. With the switch on, the card asks
 for the argument. `esp32`, `ldnd` and `demo` are taken.
 
 ### Offer edits

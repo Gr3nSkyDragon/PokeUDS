@@ -44,7 +44,7 @@ class BoardView(View):
                     t.secondary("Look again", lambda e: self.refresh(), ft.Icons.REFRESH)]),
         ]
         if self.app.settings.radio == "ldnd":
-            controls.append(t.notice("Trades use the USB Wi-Fi adapter (the Trade page's Connection; set it up on the Plugins page). "
+            controls.append(t.notice("Trades use the USB Wi-Fi adapter (chosen and set up on the Plugins page). "
                                      "This page is for ESP32 boards.", t.INFO))
         controls.append(t.card(t.heading("Boards"), *([self._board(p, images.get(p.chip, image)) for p in ports] or [self._none()]), spacing=12))
         controls.append(self._firmware(images))

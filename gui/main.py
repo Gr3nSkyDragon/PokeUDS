@@ -24,6 +24,7 @@ from gui.updates import Updates  # noqa: E402
 from gui.views.board import BoardView  # noqa: E402
 from gui.views.bank import BankView  # noqa: E402
 from gui.views.debug import DebugView  # noqa: E402
+from gui.views.docs import DocsView  # noqa: E402
 from gui.views.download_play import DownloadPlayView  # noqa: E402
 from gui.views.gifts import GiftsView  # noqa: E402
 from gui.views.gts import GtsView  # noqa: E402
@@ -32,7 +33,7 @@ from gui.views.settings import SettingsView  # noqa: E402
 from gui.views.trade import TradeView  # noqa: E402
 
 PAGES = (TradeView, GiftsView, DownloadPlayView, GtsView, BankView)          # the rail's top
-BOTTOM = (PluginsView, BoardView, SettingsView)     # pinned to the rail's foot, Settings last; Debug before it when on
+BOTTOM = (PluginsView, BoardView, DocsView, SettingsView)   # the rail's foot, Settings last; Debug before it when on
 
 
 class Shell:
@@ -60,9 +61,9 @@ class Shell:
         return [cls.key for cls in PAGES]
 
     def foot_keys(self) -> list[str]:
-        """Update (green, only while a newer release is out), Plugins, Board, then Debug when Settings turns it on,
-        then Settings at the very bottom."""
-        return ((["update"] if self.updates.available() else []) + ["plugins", "board"]
+        """Update (green, only while a newer release is out), Plugins, Board, Docs, then Debug when Settings turns it
+        on, then Settings at the very bottom."""
+        return ((["update"] if self.updates.available() else []) + ["plugins", "board", "docs"]
                 + (["debug"] if self.app.settings.debug else []) + ["settings"])
 
     def _destination(self, key: str) -> ft.NavigationRailDestination:

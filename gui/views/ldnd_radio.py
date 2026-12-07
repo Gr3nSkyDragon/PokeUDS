@@ -199,7 +199,7 @@ class LdndRadio:
     # -- actions --------------------------------------------------------------------------------
 
     def _open(self, url: str) -> None:
-        self.app.page.launch_url(url)
+        self.app.open_url(url)
 
     def _say(self, text: str, color: str = t.INFO) -> None:
         self.message, self.message_color = text, color
@@ -248,13 +248,17 @@ class LdndRadio:
         self._set("ldnd_start", bool(e.control.value))
 
     def _use(self, e) -> None:
-        """The toggle: on, trades go through the adapter; off, back to the ESP32 board (the Trade page's Connection
-        says the same and switches too)."""
+        """The toggle: on, trades go through the adapter; off, back to the ESP32 board. The radio is chosen here only;
+        the Trade page's session panel shows the one in use."""
         on = bool(e.control.value)
+        was = self.app.settings.radio
         self.app.settings.radio, self.app.settings.port = ("ldnd" if on else "esp32"), ""
         self._say("Trades now use the USB Wi-Fi adapter." if on else "Trades now use the ESP32 board.", t.GOOD)
         self.app.save()
-        self.redraw()
+        if was not in ("", "esp32", "ldnd"):
+            self.view.refresh()           # a plugin's radio was chosen: its switch on the plugin's card goes off too
+        else:
+            self.redraw()
 
     def _look(self) -> None:
         self.looking = True

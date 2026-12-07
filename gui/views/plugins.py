@@ -74,17 +74,43 @@ class PluginsView(View):
         ]
         if p.adds():
             rows.append(t.label("Adds " + "; ".join(p.adds()), color=t.TEXT, size=12))
+        if p.enabled and p.consented:
+            rows += [self._radio_choice(scheme, name) for scheme, name in p.radios]
         if p.error:
             rows.append(t.label(p.error, color=t.BAD if state == "Needs attention" else t.WARN, size=12, selectable=True))
         if not p.development:
             rows.append(ft.Row([
                 t.secondary("Update from a file...", self._add, ft.Icons.UPGRADE),
                 t.secondary("Folder", lambda e, x=p: open_folder(str(x.folder)), ft.Icons.FOLDER_OUTLINED),
-                *([ft.TextButton("Page", on_click=lambda e, x=p: self.app.page.launch_url(x.homepage))] if p.homepage else []),
+                *([ft.TextButton("Page", on_click=lambda e, x=p: self.app.open_url(x.homepage))] if p.homepage else []),
                 ft.TextButton("Remove", icon=ft.Icons.DELETE_OUTLINE, on_click=lambda e, x=p: self._confirm_remove(x),
                               style=ft.ButtonStyle(color=t.BAD)),
             ], spacing=8, wrap=True))
         return ft.Container(ft.Column(rows, spacing=6, tight=True), bgcolor=t.RAISED, border_radius=10, padding=12)
+
+    def _radio_choice(self, scheme: str, name: str) -> ft.Control:
+        """A plugin's radio, chosen for trades here (the Trade page shows the radio in use, and no longer chooses)."""
+        s, busy = self.app.settings, self.app.busy()
+        chosen = s.radio == scheme
+        row: list[ft.Control] = [ft.Switch(label=f"Use the radio {name or scheme} for trades", value=chosen,
+                                           disabled=busy or s.radio == "demo",
+                                           on_change=lambda e, k=scheme: self._use_radio(k, bool(e.control.value)))]
+        if chosen:
+            row.append(ft.TextField(label="Radio argument", value=s.port, width=200, dense=True, disabled=busy,
+                                    tooltip="what the plugin's radio takes after the colon",
+                                    on_blur=self._radio_argument, on_submit=self._radio_argument))
+        return ft.Row(row, spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+    def _use_radio(self, scheme: str, on: bool) -> None:
+        """On: trades go through the plugin's radio; off: back to the ESP32 board."""
+        self.app.settings.radio, self.app.settings.port = (scheme if on else "esp32"), ""
+        self.save()
+
+    def _radio_argument(self, e) -> None:
+        value = (e.control.value or "").strip()
+        if value != self.app.settings.port:
+            self.app.settings.port = value
+            self.app.save()
 
     def _sources(self) -> ft.Control:
         rows: list[ft.Control] = [

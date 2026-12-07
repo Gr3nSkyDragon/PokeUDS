@@ -121,7 +121,7 @@ the 232-byte box format PKHeX opens, one file per trade.
 | `packaging/`, `scripts/build_exe.py` | The Windows exe's entry point, the icon artwork and the build ([release.md](release.md)) |
 | `services/pkhex/` | PKHeX's side (a .NET program the app runs): building and checking Pokemon, Mystery Gift cards, migration |
 | `profiles/` | Each game's network constants, from captures |
-| `docs/` | [The app](gui.md), [command line](cli.md), [UDS](uds.md), [Gen 6](gen6.md), [Gen 7](gen7.md), [Virtual Console](vc.md), [hardware](hardware.md), [captures](captures.md), [PKHeX](pkhex.md), [online and the GTS](online.md), [Mystery Gift](mystery_gift.md), [Wonder Cards](wonder_cards.md), [plugins](plugins.md), [releases](release.md), [code signing](code_signing.md) |
+| `docs/` | [The app](gui.md), [command line](cli.md), [UDS](uds.md), [DS games](ds.md), [Gen 6](gen6.md), [Gen 7](gen7.md), [Virtual Console](vc.md), [hardware](hardware.md), [captures](captures.md), [PKHeX](pkhex.md), [online and the GTS](online.md), [Mystery Gift](mystery_gift.md), [Wonder Cards](wonder_cards.md), [plugins](plugins.md), [releases](release.md), [code signing](code_signing.md) |
 
 The tests:
 

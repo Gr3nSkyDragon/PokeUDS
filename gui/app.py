@@ -128,6 +128,13 @@ class App:
         self.ldnd = Daemon(log_path=folder / "ldnd.log" if folder is not None else None, on_line=self._ldnd_line)
         self.on_ldnd_output: Callable[[], None] | None = None     # the Plugins page's Radio section, to redraw itself
 
+    def open_url(self, url: str) -> None:
+        """Open a web address in the browser. Flet 1.1's Page has no launch_url (it moved to a UrlLauncher service), so
+        this is the standard library's, as the PokeLDN banner and the update bar use."""
+        import webbrowser
+
+        webbrowser.open(url)
+
     # -- threads --------------------------------------------------------------------------------
 
     def ui(self, fn: Callable[[], None]) -> None:

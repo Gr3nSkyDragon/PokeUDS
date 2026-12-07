@@ -133,9 +133,9 @@ On macOS or Linux, activate with `. .venv/bin/activate`. To use PokeUDS from a t
 ## Trading
 
 1. Settings: choose `aes_keys.txt`, and set your trainer (name, TID/SID) for Pokemon you build.
-2. Trade: pick the game and the connection (ESP32 board or USB Wi-Fi adapter).
+2. Trade: pick the game. Trades go through the ESP32 board unless you chose the USB Wi-Fi adapter on the Plugins page.
 3. Add Pokemon to the trade queue: the **+** row picks from the bank, or Build one (or Import paste), or Add a file.
-4. Pick whether PokeUDS joins or hosts, then Start, and follow the steps the page shows on the 3DS:
+4. Pick whether PokeUDS joins or hosts, then Start in the session panel, and follow the steps the page shows on the 3DS:
    - **VC games**: choose Host (or Join) in the VC link menu, then sit at the Trade Center table.
    - **X/Y, ORAS**: open the PSS with local wireless on, then ask PokeUDS for a trade (or accept its request).
    - **Sun/Moon, USUM**: open the Festival Plaza, then invite PokeUDS to a Link Trade (or accept its invite).
@@ -150,8 +150,12 @@ What the 3DS sends lands in the bank. [docs/gui.md](docs/gui.md) describes every
 
 ## Documentation
 
+The app's **Docs** page (in the rail, under Board) shows all of these, with a search. New to PokeUDS? Read
+[Start here](docs/guide.md).
+
 | Topic | Guide |
 |---|---|
+| First steps: what you need, a first trade, when something goes wrong | [Start here](docs/guide.md) |
 | Every page of the app, updates | [The app](docs/gui.md) |
 | Boards, firmware and USB Wi-Fi adapters | [Hardware](docs/hardware.md) |
 | Building Pokemon, legality, Showdown sets | [PKHeX](docs/pkhex.md) |
@@ -160,7 +164,7 @@ What the 3DS sends lands in the bank. [docs/gui.md](docs/gui.md) describes every
 | Installing or writing plugins and language packs | [Plugins](docs/plugins.md) |
 | Using PokeUDS from a terminal | [Command-line instructions](docs/cli.md) |
 | Code layout and tests | [Architecture](docs/architecture.md) |
-| Local wireless protocols and captures | [UDS](docs/uds.md), [Gen 6](docs/gen6.md), [Gen 7](docs/gen7.md), [Virtual Console](docs/vc.md), [captures](docs/captures.md) |
+| Local wireless protocols and captures | [UDS](docs/uds.md), [Gen 4 and 5](docs/ds.md), [Gen 6](docs/gen6.md), [Gen 7](docs/gen7.md), [Virtual Console](docs/vc.md), [captures](docs/captures.md) |
 | Building a release, and the planned code signing | [Releases](docs/release.md), [code signing](docs/code_signing.md) |
 
 ## Credits
