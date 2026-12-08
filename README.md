@@ -2,42 +2,51 @@
 
 # PokeUDS
 
-PokeUDS trades with retail Pokemon games on a Nintendo 3DS over local wireless (UDS), the way
-[pokeldn](https://github.com/Decryptu/pokeldn) does for the Switch. A computer with an ESP32 board (S3, C3, C6, S2; alpha: classic) or a USB Wi-Fi
-adapter stands in for a second console: the 3DS sees another player and trades with it. Nothing is installed on the
-3DS. It can also send Gen 6 and Gen 7 Mystery Gifts over local wireless, the way an event distribution did.
+PokeUDS trades with retail Pokemon games on a Nintendo 3DS over local wireless (UDS), and with the DS games over DS
+local wireless, the way [pokeldn](https://github.com/Decryptu/pokeldn) does for the Switch. A computer with an ESP32
+board (S3, C3, C6, S2; alpha: classic) or, except for the DS trades, a USB Wi-Fi adapter stands in for a second console: the
+3DS or DS sees another player and trades with it. Nothing is installed on the console. It can also send Mystery Gifts
+over local wireless to the Gen 4 to 7 games, the way an event distribution did.
 
-**Status: alpha.** Trades have run against retail 3DS consoles for the Virtual Console games, Pokemon X/Y and Sun/Moon.
-A Gen 6 local-wireless Mystery Gift has been received by a retail X. A Gen 7 local-wireless Mystery Gift has been
-received by a retail Sun.
+**Status: alpha.** Trades have run against retail 3DS consoles for the Virtual Console games, Pokemon X/Y and Sun/Moon,
+and against retail DS games: the Gen 4 games, and Black in Gen 5 (experimental). Local-wireless Mystery Gifts have been
+received by a retail X (Gen 6), a retail Sun (Gen 7), a retail Gen 4 DS game, and Black and Black 2 (Gen 5, confirmed
+by a user).
 
-| Game | Trades start in | Record | PokeUDS joins | PokeUDS hosts | Tested with a 3DS |
+| Game | Trades start in | Record | PokeUDS joins | PokeUDS hosts | Tested on a console |
 |---|---|---|:---:|:---:|---|
 | Red / Blue / Yellow (VC) | VC link menu, Trade Center | `.pk1` (or `.pk2` through the Time Capsule) | ✓ | ✓ | ✓ both directions, Gen 1 with Gen 1 |
 | Gold / Silver / Crystal (VC) | VC link menu, Trade Center or Time Capsule | `.pk2` with mail (or `.pk1`) | ✓ | ✓ | ✓ both directions, Gen 2 with Gen 2 |
+| Diamond / Pearl / Platinum, HeartGold / SoulSilver (DS) | Union Room: talk to PokeUDS's trainer | `.pk4` | | ✓ | ✓ with a retail DS (experimental) |
+| Black / White, Black 2 / White 2 (DS) | Union Room: wait, PokeUDS calls your DS | `.pk5` | | ✓ | ✓ with a retail Black (experimental); not yet the other three |
 | X / Y | PSS | `.pk6` | ✓ | ✓ | ✓ both directions |
 | Omega Ruby / Alpha Sapphire | PSS | `.pk6` | ✓ | ✓ | uses X/Y's values |
 | Sun / Moon | Festival Plaza | `.pk7` | ✓ | ✓ | ✓ both directions |
 | Ultra Sun / Ultra Moon | Festival Plaza | `.pk7` | ✓ | ✓ | uses Sun/Moon's values |
+
+PokeUDS cannot join a DS, only host one, so in the DS games the Trade page grays out **Joins**
+([docs/ds.md](docs/ds.md)).
 
 The VC rows cover every release: English, German, French, Spanish, Italian, Japanese (Green too) and Korean Gold
 and Silver, each with its own trade blocks, and a Pokemon from one language is offered to a console of another with
 its names carried over ([docs/vc.md](docs/vc.md), Languages). Only the English games have been tried with a 3DS so
 far; the others are built from the cartridges' layouts and await testing confirmation against real hardware.
 
-Local trades never cross a generation (Sun/Moon and USUM trade with each other, as do X/Y and ORAS); Gen 1 and Gen 2
-meet in the Time Capsule. To move a Pokemon forward, the Bank migrates it the way the real games and apps
-do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke Transfer Lab), 5 to 6 and Gen 1/2 to 7 (Poke Transporter), and 6 to 7
+Local trades never cross a generation (Sun/Moon and USUM trade with each other, as do X/Y and ORAS, and the DS games
+within Gen 4 and within Gen 5); Gen 1 and Gen 2 meet in the Time Capsule. To move a Pokemon forward, the Bank migrates
+it the way the real games and apps do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke Transfer Lab), 5 to 6 and Gen 1/2 to 7 (Poke Transporter), and 6 to 7
 (Pokemon Bank).
 
 ## What it does
 
 - **Trade** with the 3DS asking PokeUDS or PokeUDS asking the 3DS, one Pokemon or a queue of them in one session
   (up to six for the Game Boy games, a box's worth and more for the 3DS games).
-- **Touch Trade, experimental**, for trade evolutions: PokeUDS offers back whatever the 3DS offers, so the 3DS
-  receives its own Pokemon and evolves it, in every game ([docs/cli.md](docs/cli.md#trading)).
-- **Bank** every Pokemon received, imported or built: legality checks with PKHeX (one or the whole bank), Time
-  Capsule copies, migration to Gen 7, duplicates caught, sprites.
+- **Touch Trade, experimental**, for trade evolutions: PokeUDS offers back whatever the console offers, so it
+  receives its own Pokemon and evolves it, in every 3DS game and the Gen 4 DS games
+  ([docs/cli.md](docs/cli.md#trading)).
+- **Bank** every Pokemon received, imported or built (`.pk1` to `.pk8`, Gen 3's `.pk3` included): legality checks with
+  PKHeX (one or the whole bank), Time Capsule copies, migration to a later generation (below), Sword/Shield `.pk8`
+  copies to export, duplicates caught, sprites.
 - **Build** a legal Pokemon to offer when you have no file (PKHeX.Core, built into the app), with the IVs and EVs
   (DVs and stat experience in Gen 1/2) and Hidden Power you want, or import a Showdown or Smogon set (a whole team
   too) and build from it.
@@ -50,22 +59,33 @@ do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke Transfer Lab), 5 to 6 and Gen 1/2 to
     reads it from your own dump of the Gen 7 Local Distributor (00040000001A8900) and keeps it in `rsa_d_key.txt`
     beside `aes_keys.txt`. Retail game dumps hold only the public key.
 - **DS trades (Gen 4/5), experimental**: a Union Room trade with a retail DS, on the ESP32 board with the firmware PokeUDS
-  includes. In Diamond, Pearl, Platinum, HeartGold and SoulSilver the DS asks PokeUDS's trainer; in Black, White, Black 2
-  and White 2 PokeUDS calls the DS. Tested on the ESP32-S3 ([docs/cli.md](docs/cli.md), [docs/online.md](docs/online.md)).
+  includes (0.2.6 on). In Diamond, Pearl, Platinum, HeartGold and SoulSilver the DS asks PokeUDS's trainer; in Black,
+  White, Black 2 and White 2 PokeUDS calls the DS. Tested on the ESP32-S3: Gen 4 with a retail DS, Gen 5 with a retail
+  Black. The Gen 4 games also have Online and Touch Trade, tried only against a simulated DS
+  ([docs/ds.md](docs/ds.md)).
 - **DS Mystery Gifts (Gen 4/5)**: Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and
   White 2 receive PKHeX's official cards, or a Pokemon or item card you build, over DS local wireless, as a store
   distribution sent them: the Gifts page's Nintendo DS game, on the same board and firmware. Working: Gen 4 on a
-  retail DS, a custom Gen 4 item card from the builder included; Gen 5 confirmed by Shinygati, whose sender PokeUDS's
-  is ported from, along with custom cards of both generations made with their own tools
+  retail DS, a custom Gen 4 item card from the builder included; Gen 5 in Black and Black 2, confirmed by a user, and
+  by Shinygati, whose sender PokeUDS's is ported from, along with custom cards of both generations made with their own
+  tools
   ([docs/mystery_gift.md](docs/mystery_gift.md)).
 - **GTS**: list a banked Pokemon against what you want, or offer on someone else's listing, bank to bank over
   public Nostr relays; a trade settles when the lister's app next opens ([docs/online.md](docs/online.md)).
-- **Online trades, experimental**: X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games trade live with a player
-  far away, each 3DS beside its own PokeUDS and board, through the same relays: each 3DS is offered the other's
-  Pokemon, and each trades only once both have said yes ([docs/online.md](docs/online.md)). Tested in simulation;
-  **not yet tried with two real 3DSs**.
+- **Online trades, experimental**: X/Y, ORAS, Sun/Moon, USUM, the Virtual Console games and the Gen 4 DS games trade
+  live with a player far away, each console beside its own PokeUDS and board, through the same relays: each console is
+  offered the other's Pokemon, and each trades only once both have said yes ([docs/online.md](docs/online.md)). On
+  hardware, a real 3DS has traded Gen 6 and Virtual Console Gen 1 and Gen 2 with a simulated partner; Gen 7, the Time
+  Capsule and the DS games are tested in simulation only, and **two real consoles have not traded yet**.
+- **Migrate** a Pokemon forward in the Bank, as the games' own transfers do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke
+  Transfer Lab), 5 to 6 and the Game Boy games to 7 (Poke Transporter), 6 to 7 (Pokemon Bank), several steps at once
+  if you like. Held items stay behind and HM moves are forgotten on the way ([docs/gui.md](docs/gui.md#the-bank)).
 - **Board**: install the ESP32 firmware (included, nothing to download) from the app.
-- **Plugins and language packs**, with an install screen that shows what a plugin's code does.
+- **Plugins and language packs**, with an install screen that shows what a plugin's code does. The Plugins page also
+  sets up the USB Wi-Fi adapter and picks the radio trades use.
+- **Docs**: this documentation inside the app, with a search, starting at [Start here](docs/guide.md).
+- **GBA page, experimental groundwork that does not work yet**: building a DS Download Play sender that would boot a
+  GBA cartridge on a stock DS ([docs/wmb.md](docs/wmb.md)).
 
 ## Getting it
 
@@ -81,8 +101,10 @@ Everything the app keeps stays in its own folder: your Pokemon in `PokeUDS/Bank`
 `PokeUDS/received`, and its settings, sprites and plugins in `PokeUDS/Data` (hidden). Nothing is written to your
 user profile, and the app will not write outside its folder: if it cannot write there, it says so and asks you to
 move the folder. An earlier version's files in `%APPDATA%\PokeUDS` are copied over on the first start and left
-where they were. The zip holds none of these folders, so to update, unzip the new version over the old `PokeUDS`
-folder: the app is replaced and your `Bank`, `Data` and `received` are left as they are. If you delete the old
+where they were. The `plugins` folder beside `PokeUDS.exe` holds what the USB Wi-Fi adapter needs, if you use one.
+The zip holds none of these folders, so to update, use the green **Update** entry at the foot of the app's rail, or
+unzip the new version over the old `PokeUDS` folder: the app is replaced and your `Bank`, `Data`, `received` and
+`plugins` are left as they are. If you delete the old
 folder instead, move them into the new one first. Two copies of the folder are two separate players (each with its
 own bank, settings and GTS listings).
 
@@ -121,50 +143,61 @@ On macOS or Linux, activate with `. .venv/bin/activate`. To use PokeUDS from a t
   - an **ESP32-S3** with [esp32-uds-bridge](https://github.com/Gr3nSkyDragon/VC-Adapter/tree/main/firmware/esp32-uds-bridge)
     firmware 2.1-uds, on its native USB port (PokeUDS includes it: the Board page installs it), or an ESP32-C3 or
     C6 the same way, or an ESP32-S2 such as the S2 Mini (installed from download mode); **alpha**: a classic ESP32
-    ([docs/hardware.md](docs/hardware.md)); any OS; or
+    ([docs/hardware.md](docs/hardware.md)); any OS. The DS trades need the 2.1-uds build PokeUDS includes from 0.2.6
+    on: the Board page says when a board has an older one; or
   - **experimental**: a **USB Wi-Fi adapter** through legacy **ldnd.exe 0.0.5** (Windows; not the ldnrs
-    revision), set up and started from the Plugins page.
-- **`aes_keys.txt`** holding the keyslot 0x2D key (`slot0x2DKeyN`, or `slot0x2DKeyX`, `slot0x2DKeyY` and
-  `generatorConstant`): the same file Azahar uses. Set it once in Settings. Only scanning works without it.
+    revision), set up and started from the Plugins page. Not for the DS trades, which need the ESP32 board.
+- **For the 3DS games, `aes_keys.txt`** holding the keyslot 0x2D key (`slot0x2DKeyN`, or `slot0x2DKeyX`,
+  `slot0x2DKeyY` and `generatorConstant`): the same file Azahar uses. Set it once in Settings. Only scanning works
+  without it. The DS games need no keys.
 - **For Gen 7 Mystery Gift distribution only:** a decrypted dump of the Gen 7 Local Distributor, as a CXI, a CCI
   (`.cci`/`.3ds`) or its `code.bin`, from which Settings extracts the signing key once
   ([docs/mystery_gift.md](docs/mystery_gift.md)).
 
 ## Trading
 
-1. Settings: choose `aes_keys.txt`, and set your trainer (name, TID/SID) for Pokemon you build.
-2. Trade: pick the game. Trades go through the ESP32 board unless you chose the USB Wi-Fi adapter on the Plugins page.
+1. Settings: choose `aes_keys.txt` (for the 3DS games), and set your trainer (name, TID/SID) for Pokemon you build.
+2. Trade: pick the game in the left column. Trades go through the ESP32 board unless you chose the USB Wi-Fi adapter on
+   the Plugins page.
 3. Add Pokemon to the trade queue: the **+** row picks from the bank, or Build one (or Import paste), or Add a file.
-4. Pick whether PokeUDS joins or hosts, then Start in the session panel, and follow the steps the page shows on the 3DS:
+   An older Pokemon picked for a newer game is migrated first, after asking.
+4. Pick whether PokeUDS joins or hosts (the DS games: hosts only), then **Start** in the session panel on the right, and
+   follow the steps the page shows on the console:
    - **VC games**: choose Host (or Join) in the VC link menu, then sit at the Trade Center table.
+   - **Diamond to SoulSilver**: go into the Union Room, talk to PokeUDS's trainer and choose Trade.
+   - **Black to White 2**: go into the Union Room and wait: PokeUDS calls your DS and asks for a trade.
    - **X/Y, ORAS**: open the PSS with local wireless on, then ask PokeUDS for a trade (or accept its request).
    - **Sun/Moon, USUM**: open the Festival Plaza, then invite PokeUDS to a Link Trade (or accept its invite).
 
-What the 3DS sends lands in the bank. [docs/gui.md](docs/gui.md) describes every page of the app.
+What the console sends lands in the bank. [docs/gui.md](docs/gui.md) describes every page of the app.
 
 ## Sending a Mystery Gift
 
-1. Gifts: pick an official card (PKHeX's list), open a `.wc6`/`.wc7`/full file, or make one in the editor.
+1. Gifts: pick the game (**Nintendo DS** for the Gen 4 and 5 games), then an official card (PKHeX's list), open a
+   card file (`.wc6`/`.wc7`/full; `.pcd`/`.wc4`/`.myg` or `.pgf`/`.bin` for the DS), or make one in the editor.
 2. For Sun/Moon or USUM, set up the Gen 7 Mystery Gift Key in Settings first (once).
-3. Send over local wireless, then on the 3DS: Mystery Gift, Receive Gift, Get via Local Wireless.
+3. Send over local wireless, then on the 3DS: Mystery Gift, Receive Gift, Get via Local Wireless; on the DS: Mystery
+   Gift, Receive Gift, and the wireless option ([docs/mystery_gift.md](docs/mystery_gift.md)).
 
 ## Documentation
 
-The app's **Docs** page (in the rail, under Board) shows all of these, with a search. New to PokeUDS? Read
-[Start here](docs/guide.md).
+The app's **Docs** page (in the rail, between Board and Settings) shows all of these, with a search. New to PokeUDS?
+Read [Start here](docs/guide.md).
 
 | Topic | Guide |
 |---|---|
 | First steps: what you need, a first trade, when something goes wrong | [Start here](docs/guide.md) |
-| Every page of the app, updates | [The app](docs/gui.md) |
+| Every page of the app, the bank and migration, updates | [The app](docs/gui.md) |
 | Boards, firmware and USB Wi-Fi adapters | [Hardware](docs/hardware.md) |
 | Building Pokemon, legality, Showdown sets | [PKHeX](docs/pkhex.md) |
 | Mystery Gift cards and distributions | [Mystery Gift](docs/mystery_gift.md), [Wonder Cards](docs/wonder_cards.md) |
-| The GTS | [Online and the GTS](docs/online.md) |
-| Installing or writing plugins and language packs | [Plugins](docs/plugins.md) |
+| The GTS and online trades | [Online and the GTS](docs/online.md) |
+| Installing or writing plugins and language packs, the USB Wi-Fi adapter's setup | [Plugins](docs/plugins.md) |
+| The GBA page (experimental) | [The GBA page](docs/wmb.md) |
 | Using PokeUDS from a terminal | [Command-line instructions](docs/cli.md) |
+| Each game: what to do on the console, and how its protocol works | [Virtual Console](docs/vc.md), [DS games (Gen 4 and 5)](docs/ds.md), [Gen 6](docs/gen6.md), [Gen 7](docs/gen7.md) |
 | Code layout and tests | [Architecture](docs/architecture.md) |
-| Local wireless protocols and captures | [UDS](docs/uds.md), [Gen 4 and 5](docs/ds.md), [Gen 6](docs/gen6.md), [Gen 7](docs/gen7.md), [Virtual Console](docs/vc.md), [captures](docs/captures.md) |
+| Local wireless and captures | [UDS](docs/uds.md), [captures](docs/captures.md) |
 | Building a release, and the planned code signing | [Releases](docs/release.md), [code signing](docs/code_signing.md) |
 
 ## Credits
@@ -184,8 +217,8 @@ code.
 Contributors:
 
 - [Gr3nSkyDragon](https://github.com/Gr3nSkyDragon): PokeUDS, and its testing on retail hardware
-- **Claude Opus 5.5** (Anthropic): the rest of the repository, from the Gen 6/7 and Virtual Console trades and the
-  app to the GTS and the DS Mystery Gift port, as `Co-authored-by` on its commits
+- **Claude Opus 5.5** (Anthropic): the rest of the repository, from the Gen 6/7, Virtual Console and DS trades and the
+  app to the GTS, migration and the DS Mystery Gift port, as `Co-authored-by` on its commits
 - **DeepSeek Harness** (DeepSeek): the Gen 7 Mystery Gift support: the distributor's beacon and OPSSR signing,
   the key extraction and the Settings flow ([CONTRIBUTORS.md](CONTRIBUTORS.md))
 - [Shinygati](https://github.com/Shinygati): the Gen 4/5 Mystery Gift over DS local wireless, ported from their

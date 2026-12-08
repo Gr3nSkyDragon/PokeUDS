@@ -7,7 +7,7 @@ unchanged, firmware **2.1-uds**, on five chips:
 
 | chip | connect by | PokeUDS finds it by | state |
 |---|---|---|---|
-| ESP32-S3 | its **native** USB port (often marked USB, not UART) | Espressif USB Serial/JTAG, `303A:1001` | traded on with 1.8 and with 2.1-ldn (2.1-uds's twin with the Switch side); 2.1-uds itself not yet tried on a board |
+| ESP32-S3 | its **native** USB port (often marked USB, not UART) | Espressif USB Serial/JTAG, `303A:1001` | traded on with 1.8 and with 2.1-ldn (2.1-uds's twin with the Switch side); 2.1-uds traded Gen 4 with a retail DS (an earlier build) and Gen 5 with a retail Black (2026-12-02, the build 0.2.6 includes, less unused experiments) |
 | ESP32-C3, ESP32-C6 | its native USB port | `303A:1001` (the same id) | traded on (0.1.5): X/Y with the 3DS asking on both, and with PokeUDS asking (PokeUDS hosting) on the C6; other games not yet |
 | ESP32 (classic) | its board's only USB port, a USB-UART bridge (CP210x `10C4:EA60`, CH340 `1A86:7523`...) | the bridge's id, after any native port | **alpha**: builds and installs, not yet traded on a real board |
 | ESP32-S2 (a Flipper Wi-Fi Developer Board, a Lolin S2 Mini...) | its only USB port, the chip's own | TinyUSB CDC, `303A:4001` (installed from its ROM's download mode, `303A:0002`) | traded on: Gen 6 on a Lolin S2 Mini with 2.1-uds (2026-11-20; no longer alpha after 0.2.2); a 2.0 build answered HELLO and scanned on a Flipper board; other games not yet tried |
@@ -96,7 +96,7 @@ a new PokeUDS (which updates itself) brings new images.
 
 | firmware | what it is | with PokeUDS |
 |---|---|---|
-| 2.1-uds | the 3DS side alone, for PokeUDS and Azahar: the 3DS raw radio every generation trades over and the optional screen. It boots in 3DS mode, so connecting never restarts it | **included**: the one to install |
+| 2.1-uds | the 3DS side alone, for PokeUDS and Azahar: the raw radio every 3DS generation trades over, the DS host mode the DS trades and gifts use, and the optional screen. It boots in 3DS mode, so connecting never restarts it. PokeUDS 0.2.6 brought a newer build with what the DS trades need (TSF mode, below); the Board page says when a board has the older one | **included**: the one to install |
 | 2.1-ldn, 2.0-uds (was 1.8, the GB-Link build) | the 3DS side and GB-Link Switch LDN's Switch side, for mGBA-LDN | work, restarting into 3DS mode when PokeUDS connects; the Board page offers 2.1-uds as optional (keep it if mGBA-LDN uses the board's Switch side) |
 | 1.8, 1.7 and older | the earlier S3 builds | work; the Board page offers 2.1-uds |
 | 2.1-aio, 2.0-aio (was 1.9, the standalone build) | VC-Adapter's standalone firmware, for that board on a console's link port | not for a board on a computer; the Board page offers 2.1-uds in its place |
@@ -104,10 +104,18 @@ a new PokeUDS (which updates itself) brings new images.
 **The names changed in 2.1**: 2.0's uds line had both sides and is called ldn from 2.1, and 2.1-uds is the 3DS side
 alone. The Board page names a 2.0-uds board "uds line, 3DS and Switch sides (2.1 calls it ldn)".
 
-Nothing in the firmware needs changing for PokeUDS: it only uses the raw radio (START with a twin
-address, TX_FRAME, SET_BEACON, SET_WATCH, PING), never the board-side Game Boy wrapper (`GB_*`) or the
-key store (`SET_KEY`), since CCMP runs on the PC with the key from your `aes_keys.txt`. 2.0 speaks the same
-protocol as 1.8.
+For the 3DS games PokeUDS only uses the raw radio (START with a twin address, TX_FRAME, SET_BEACON, SET_WATCH, PING),
+never the board-side Game Boy wrapper (`GB_*`) or the key store (`SET_KEY`), since CCMP runs on the PC with the key
+from your `aes_keys.txt`. 2.0 speaks the same protocol as 1.8.
+
+The DS games need two things from the firmware itself (`pokeuds/games/ds/union.py`):
+
+- **NiFi host mode** (`CMD_NIFI_HOST`, feature bit `0x10`): the board hosts DS multiplayer, polling the DS (CMDs) and
+  reporting each frame with its timing (`EVT_NIFI_RX`).
+- **TSF mode** (feature bit `0x40`, in the images PokeUDS includes from 0.2.6 on): the radio writes its own TSF counter
+  into every beacon, as a DS times its wake-ups from it, and holds a CMD for the right moment after the counter's
+  vblank; each beacon is reported as `EVT_NIFI_BEACON` (`0xA5`). The Gen 5 trade turns it on; a board without NiFi
+  host mode is refused for any DS trade, with a pointer to the Board page.
 
 Two things PokeUDS handles since 1.8:
 
@@ -118,8 +126,8 @@ Two things PokeUDS handles since 1.8:
   port was chosen by hand) and repeats HELLO for up to 25 s. It never moves to another board this way.
   2.1-uds has no Switch side and never restarts.
 - **The features byte.** HELLO_ACK has a tenth byte from 1.8 on; bit 0 marks the standalone board's line
-  (aio, 1.9 before it), and bit 2 (2.1 on) an image with no Switch side (uds and aio). `probe` and the Board
-  page name the line.
+  (aio, 1.9 before it), bit 2 (2.1 on) an image with no Switch side (uds and aio), bit 4 (`0x10`) NiFi host mode and
+  bit 6 (`0x40`) TSF mode, both for the DS games. `probe` and the Board page name the line.
 
 **The screen.** A 128x64 SSD1306 I2C OLED (on the S3: SDA GPIO8, SCL GPIO9, 3V3, GND; connect it before powering
 the board; the other chips' pins are in VC-Adapter's `FIRMWARE.md`) shows the firmware, whether a host has said
@@ -158,7 +166,15 @@ From VC-Adapter's `FIRMWARE.md`: that each chip's Wi-Fi library still lets the b
 twin-MAC receive trick works on the C6, the beacon's steadiness on a single core (C3, C6), the classic ESP32's UART
 throughput during a trade, and then a scan, a Gen 6 and a Gen 7 trade on each.
 
+### The GBA page's firmware
+
+The GBA page (experimental, [The GBA page](wmb.md)) flashes a different firmware, a DS Download Play sender, in place of
+2.1-uds. A board running it does not trade or send Mystery Gifts: install 2.1-uds again on the Board page first.
+
 ## USB Wi-Fi adapter (Windows)
+
+The DS trades and the GBA page need the ESP32 board: the adapter cannot host a DS (the Trade page says so when it is
+the radio in use).
 
 Use the legacy **ldnd.exe 0.0.5** from unlimitedcoder2's gist
 (<https://github.com/unlimitedcoder2/ldnd/releases>). The newer ldnrs build speaks a different protocol and does
@@ -172,7 +188,8 @@ not work. Three downloads are all it takes: ldnd.exe, [Zadig](https://zadig.akeo
    (VID:PID) and Replace Driver with WinUSB, then unplug and replug it. Windows cannot use it for Wi-Fi until its
    own driver is put back in Device Manager (Universal Serial Bus Devices).
 3. On the Plugins page's **Radio: USB Wi-Fi adapter** section, pick the adapter (it lists the devices on Zadig's
-   drivers, and Wi-Fi adapters still on Windows' driver) or type its USB ID, and press **Use it for trades**.
+   drivers, and Wi-Fi adapters still on Windows' driver) or type its USB ID, and turn on **Use the USB Wi-Fi adapter
+   for trades** (off: the ESP32 board). The Trade page's session panel then shows the adapter as the radio.
 
 A run on the adapter (a trade, Check, a gift) then starts ldnd.exe when its pipe is not open:
 `ldnd.exe --usb VID:PID --firmware linux-firmware-YYYYMMDD` from the firmware's folder, plus `--socket PIPE` for a

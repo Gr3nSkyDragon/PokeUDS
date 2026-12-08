@@ -3,6 +3,7 @@
 PokeUDS replaces one 3DS in a local wireless session. A game on a 3DS never sees the radio: it asks
 the NWM system module to scan, host or join, and then sends and receives SecureData packets on
 numbered data channels. PokeUDS does NWM's job in Python, and then plays the game's part on top.
+The DS games skip UDS: they trade over the DS's own multiplayer frames (below, [The DS games](#the-ds-games)).
 
 ```
  game protocol      pokeuds/games/          trade messages, the offer, the received record
@@ -99,6 +100,23 @@ there is no 3DS game protocol to learn, only the VC's Pia session and the origin
 one unit per exchange); as host it answers the joiner's unit k with unit k+1, after its own `$EF`.
 See [vc.md](vc.md).
 
+## The DS games
+
+A DS has no NWM and no encryption: its games talk over the DS's multiplayer (MP) frames, where the host polls (CMDs)
+and each client replies. PokeUDS can only host, so the board runs in NiFi host mode (firmware 2.1-uds from 0.2.6 on:
+[hardware.md](hardware.md#which-firmware)) and the PC plays the host's part.
+
+```
+ trade room         pokeuds/games/ds/gen4trade.py, gen5trade.py   parties or three offers, picks, answers
+ messages           pokeuds/games/ds/gen4comm.py, gen5comm.py     each generation's commands, split over packets
+ Union Room host    pokeuds/games/ds/union.py                     beacon, auth/assoc, CMDs and replies, TSF mode
+ radio              pokeuds/radio/esp32                           NiFi host mode (CMD_NIFI_HOST, EVT_NIFI_RX)
+```
+
+`games/ds/remote.py` carries a Gen 4 trade room to an online partner, or back to the DS itself for Touch Trade.
+`radio/demo_ds.py` is the simulated DS. The DS Mystery Gift (`games/ds/delivery.py`) needs none of this: it is
+beacons only, sent through the raw radio. See [ds.md](ds.md).
+
 ## Received Pokemon
 
 As in pokeldn, each received record is written the moment it arrives (`received.save`), decrypted, in
@@ -111,17 +129,17 @@ the 232-byte box format PKHeX opens, one file per trade.
 | `pokeuds/radio/` | The ESP32 serial protocol, the ldnd pipe and nl80211 monitor, radiotap, a simulated air |
 | `pokeuds/uds/` | 802.11 frames, beacons, CCMP and key derivation, SecureData, EAPoL, the station (host and client), the sniffer |
 | `pokeuds/nex/` | NEX's PRUDP V1 as Gen 6/7 run it over Pia's local UDS layer |
-| `pokeuds/games/` | Game registry and profiles; `gen6/` the PSS and X/Y-ORAS trade, `gen7/` the Festival Plaza and Sun/Moon-USUM trade |
+| `pokeuds/games/` | Game registry and profiles; `gen6/` the PSS and X/Y-ORAS trade, `gen7/` the Festival Plaza and Sun/Moon-USUM trade, `ds/` the Union Room trades, the DS Mystery Gift and the GBA page's Download Play pieces |
 | `pokeuds/vc/` | Virtual Console: Pia frames and session, the Game Boy trade engine |
 | `pokeuds/online/` | Nostr signing and relays, and the GTS's events ([online.md](online.md)) |
-| `pokeuds/pkx.py`, `gbpk.py` | Gen 6/7 and Gen 1/2 records, the Time Capsule conversions |
+| `pokeuds/pkx.py`, `gbpk.py`, `pk3.py`, `pk45.py`, `pk8.py` | Gen 6/7 and Gen 1/2 records, the Time Capsule conversions; Gen 3, Gen 4/5 and Sword/Shield records |
 | `pokeuds/capture/` | Azahar-log and sniff transcripts, the protocol decoders behind `analyze` |
-| `pokeuds/games/gen6/delivery.py`, `gen7/delivery.py` | Local-wireless Mystery Gift: the beacon fragments, LZ10, Gen 7's OPSSR signing |
+| `pokeuds/games/gen6/delivery.py`, `gen7/delivery.py`, `ds/delivery.py` | Local-wireless Mystery Gift: the beacon fragments, LZ10, Gen 7's OPSSR signing; the DS games' gift beacons |
 | `gui/`, `pokeuds/app/` | The app (Flet) and what it shares with the command line; `gui/assets/` holds the icon |
 | `packaging/`, `scripts/build_exe.py` | The Windows exe's entry point, the icon artwork and the build ([release.md](release.md)) |
 | `services/pkhex/` | PKHeX's side (a .NET program the app runs): building and checking Pokemon, Mystery Gift cards, migration |
 | `profiles/` | Each game's network constants, from captures |
-| `docs/` | [The app](gui.md), [command line](cli.md), [UDS](uds.md), [DS games](ds.md), [Gen 6](gen6.md), [Gen 7](gen7.md), [Virtual Console](vc.md), [hardware](hardware.md), [captures](captures.md), [PKHeX](pkhex.md), [online and the GTS](online.md), [Mystery Gift](mystery_gift.md), [Wonder Cards](wonder_cards.md), [plugins](plugins.md), [releases](release.md), [code signing](code_signing.md) |
+| `docs/` | [Start here](guide.md), [the app](gui.md), [command line](cli.md), [UDS](uds.md), [DS games](ds.md), [Gen 6](gen6.md), [Gen 7](gen7.md), [Virtual Console](vc.md), [hardware](hardware.md), [captures](captures.md), [PKHeX](pkhex.md), [online and the GTS](online.md), [Mystery Gift](mystery_gift.md), [Wonder Cards](wonder_cards.md), [plugins](plugins.md), [the GBA page](wmb.md), [releases](release.md), [code signing](code_signing.md); `nav.toml` orders them for the app's Docs page |
 
 The tests:
 

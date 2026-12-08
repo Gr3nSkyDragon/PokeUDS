@@ -230,6 +230,30 @@ python -m pokeuds analyze session.jsonl --extract found
 `sniff` decrypts another pair of consoles' session; `analyze` reads that or an Azahar log (azahar_uds), and
 `--extract` writes every Pokemon it finds ([captures.md](captures.md)).
 
+## The USB Wi-Fi adapter
+
+```bash
+python -m pokeuds ldnd --list
+```
+
+```bash
+python -m pokeuds ldnd
+```
+
+`ldnd --list` shows the adapters ldnd.exe could use and their drivers; `ldnd` runs ldnd.exe 0.0.5 with the paths set
+on the Plugins page, in the terminal until Ctrl+C. A run with `--radio ldnd` starts it on its own when its pipe is not
+open ([hardware.md](hardware.md#usb-wi-fi-adapter-windows)).
+
+## DS Download Play (the GBA page, experimental)
+
+```bash
+python -m pokeuds dlplay build --bios gba_bios.bin --station station.nds --flash
+```
+
+`dlplay build` makes the standalone sender firmware from your GBA BIOS and DS Download Station dumps (`--flash` writes
+it to the ESP32-S3), `dlplay flash` writes one built before, and `dlplay watch` shows its log. It does not work yet:
+see [wmb.md](wmb.md), which also covers the older `wmb` and `station` commands.
+
 ## Plugins and PKHeX
 
 ```bash

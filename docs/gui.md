@@ -19,18 +19,19 @@ when that place is no longer on any screen, it opens centered (`gui/window.py`, 
 
 
 The rail lists Trade, Gifts, GBA, GTS and Bank at the top, and Plugins, Board, Docs, Debug (when it is on) and
-Settings at its foot, Settings last. Plugin tools appear on the Trade page under their game. The app says "ESP32" for the board: esp32-uds-bridge runs on the ESP32-S3, with alpha builds for the classic ESP32, C3 and C6, and
+Settings at its foot, Settings last. Plugin tools appear on the Trade page under their game. The app says "ESP32" for the board: esp32-uds-bridge runs on the ESP32-S3, C3, C6 and S2, with an alpha build for the classic ESP32, and
 other chips can join the firmware list later without renaming anything.
 
 | page | what it does |
 |---|---|
-| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the DS games have both too, docs/online.md, The DS games), Start in the session panel on the right, which follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
+| Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the Gen 4 DS games have both too, docs/online.md, The DS games; the DS games gray out Joins, as PokeUDS can only host a DS, docs/ds.md), Start in the session panel on the right, which follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
 | Bank | every Pokemon the app keeps, received ones included: details, PKHeX legality (a Pokemon from the received folder is checked on its own when it arrives; Check is for files added by hand), offer in a trade, List on the GTS, Time Capsule copy, import, export, delete |
 | GTS | list a banked Pokemon against one to three wants, browse other players' listings by format and species and offer on one, and see where your listings and offers stand (Yours shows what is still going; traded, taken-down and ended ones wait under History); Check now settles them (docs/online.md) |
-| Gifts | Gen 6/7 Mystery Gift cards, and Gen 4/5's under Nintendo DS: PKHeX's official events (Pokemon, items and Gen 4's key items, filtered by what they give, language, shininess and legendary or mythical; the list scrolls and the gift panel stays in view), a `.wc6`/`.wc7` (or full) file (for the DS `.pcd`/`.wc4`/`.myg`, `.pgf`/`.wc5full`/`.bin`), or a custom card from the editor (every field, Customize any card, save as `.udsgift`, export `.wc6`/`.wc7`); the card's Pokemon into the bank and a trade; a Gen 6 or Gen 7 card sent over local wireless as an event distribution did (Gen 7 signed with the key from Settings) (Send over local wireless: Mystery Gift, Get via Local Wireless on the 3DS) (docs/mystery_gift.md, docs/wonder_cards.md) |
-| Debug | only with Settings, Debug tools on: the demo radio, a network scan, capture analysis |
-| Plugins | installed plugins: on and off, update, remove, add from a file or a followed source, the install screen (docs/plugins.md) |
-| Board | ESP32 boards (the S3; alpha: classic ESP32, C3, C6): their firmware and line, install the included esp32-uds-bridge 2.1-uds for the board's chip, Use for trades (`board ...` children; docs/hardware.md) |
+| Gifts | Gen 6/7 Mystery Gift cards, and Gen 4/5's under Nintendo DS: PKHeX's official events (Pokemon, items and Gen 4's key items, filtered by what they give, language, shininess and legendary or mythical; the list scrolls and the gift panel stays in view), a `.wc6`/`.wc7` (or full) file (for the DS `.pcd`/`.wc4`/`.myg`, `.pgf`/`.wc5full`/`.bin`), or a custom card from the editor (every field, Customize any card, save as `.udsgift`, export `.wc6`/`.wc7`); the card's Pokemon into the bank and a trade; a card sent over local wireless as an event distribution did: Gen 6 and Gen 7 to the 3DS (Gen 7 signed with the key from Settings; Mystery Gift, Get via Local Wireless on the 3DS), Gen 4 and Gen 5 to the DS (docs/mystery_gift.md, docs/wonder_cards.md) |
+| GBA | experimental groundwork, not working yet: builds a DS Download Play sender firmware from your GBA BIOS and DS Download Station dumps and flashes it to an ESP32, replacing the trading firmware until the Board page installs it again (docs/wmb.md) |
+| Debug | only with Settings, Debug tools on: the demo radio (simulated 3DSes and DSes), a network scan, capture analysis |
+| Plugins | installed plugins: on and off, update, remove, add from a file or a followed source, the install screen (docs/plugins.md); the **Radio: USB Wi-Fi adapter** section (ldnd.exe, linux-firmware, the adapter, starting and stopping ldnd, docs/hardware.md) and the switch that picks the radio trades use: the ESP32 board, the adapter, or a plugin's radio |
+| Board | ESP32 boards (the S3, C3, C6 and S2; alpha: the classic ESP32): their firmware and line, install the included esp32-uds-bridge 2.1-uds for the board's chip (and say when a board's 2.1-uds predates the DS trades), Use for trades (`board ...` children; docs/hardware.md) |
 | Docs | these documents, as pokeldn's Docs page: Start here (`docs/guide.md`), then every page in `docs/` in the order and groups `docs/nav.toml` gives; a search over every section; links between the pages open here, web links in the browser, other repository files on GitHub. The docs ship inside the app, so it works offline (`gui/views/docs.py`) |
 | Settings | `aes_keys.txt`, the Gen 7 Mystery Gift Key (extracted from your Gen 7 Local Distributor dump into `rsa_d_key.txt`), the output folder, the trainer name the 3DS sees, the app language (English, a built-in machine translation tagged as one, or an installed language pack laid over it), a desktop shortcut (the Windows app), Debug tools |
 
@@ -42,8 +43,8 @@ In the Windows app a second banner offers a desktop shortcut, also until used or
 On the Trade page:
 
 - **The trade queue** is what PokeUDS offers, one Pokemon per trade, in order; it leaves after the last. The **+**
-  row opens a list of the bank's Pokemon the game takes (a search, sprites; Gen 7 lists the Gen 1, 2 and 6 ones it
-  migrates first): a click queues one and the list stays open for more. Its Open the Bank page shows the whole
+  row opens a list of the bank's Pokemon the game takes (a search, sprites; a newer game also lists the older ones it
+  migrates first, marked "migrates to .pkN"): a click queues one and the list stays open for more. Its Open the Bank page shows the whole
   bank, where a double click queues a Pokemon and comes back. Build one and Add a file (several at once) queue
   too; each row moves up or down or comes out, and Clear the queue empties it. A Virtual Console session trades up to six (a Game Boy party), all `.pk1` or all `.pk2`; a
   3DS game as many as its boxes and party hold. Each game keeps its own queue (Settings' `offers` and `queued`).
@@ -98,8 +99,9 @@ at a time, since one radio serves one process.
 ## The bank
 
 The bank is a folder holding one file per Pokemon (`pokeuds/app/bank.py`), each in its generation's folder: `Gen 1`
-(`.pk1`), `Gen 2` (`.pk2`, with a Pokemon's `.mail` beside it, where trades read it), `Gen 6` (`.pk6`), `Gen 7`
-(`.pk7`) and `Gen 8` (`.pk8`, the Sword/Shield copies the Escape Rope makes). The names are the Bank page's filters',
+(`.pk1`), `Gen 2` (`.pk2`, with a Pokemon's `.mail` beside it, where trades read it), `Gen 3` (`.pk3`), `Gen 4`
+(`.pk4`), `Gen 5` (`.pk5`), `Gen 6` (`.pk6`), `Gen 7` (`.pk7`) and `Gen 8` (`.pk8`, the Sword/Shield copies the Escape
+Rope makes). The names are the Bank page's filters',
 one folder per format: the Game Boy filter's two formats stay apart, as a `.pk1` and a `.pk2` are different files for
 different games, and a Time Capsule copy lands in the other one. A folder is made when its first Pokemon arrives.
 What the app knows about each one is a `.json` of the same name in the hidden `.info` folder at the top, so the
@@ -120,7 +122,7 @@ app, whose bundle an update replaces whole, keeps it in `~/Library/Application S
 it is `<data folder>/bank`. Settings' `bank` overrides both.
 
 ```
-Gen 6/20261104-153012_025_Sparky_1a2b3c4d.pk6    the record: .pk1/.pk2 as PokeUDS writes them, .pk6/.pk7/.pk8 decrypted and stored, as PKHeX opens them
+Gen 6/20261104-153012_025_Sparky_1a2b3c4d.pk6    the record: .pk1/.pk2 as PokeUDS writes them, .pk3 to .pk8 decrypted and stored, as PKHeX opens them
 Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it holds one, beside its .pk2
 .info/20261104-153012_025_Sparky_1a2b3c4d.json   source (received, imported, built, converted, gift, migrated, gts), when, the file it came from, a note, PKHeX's verdict
 .info/received.json                              the received files already deposited
@@ -136,8 +138,9 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
   a `.pk8` only of a species the 3DS games have),
   with a `.pk2`'s `.mail` beside it.
 - **Add to a trade queue** lists the games that take the record (a `.pk1` or `.pk2` reaches both VC games,
-  the Time Capsule converting it on the way; a `.pk6` X/Y and ORAS; a `.pk7` Sun/Moon and Ultra Sun/Ultra
-  Moon) and adds it to that game's trade queue. On the Trade page, **From the bank** opens the bank showing only
+  the Time Capsule converting it on the way; a `.pk4` the Gen 4 DS games; a `.pk5` the Gen 5 ones; a `.pk6` X/Y and
+  ORAS; a `.pk7` Sun/Moon and Ultra Sun/Ultra Moon; an older record also a newer game, through its migration) and adds
+  it to that game's trade queue. On the Trade page, **From the bank** opens the bank showing only
   what the chosen game takes.
 - **Time Capsule copy** banks the `.pk2` a Gen 1 Pokemon becomes in Gen 2, or the `.pk1` a Gen 2 one
   becomes in Gen 1 (a Gen 1 species with Gen 1 moves only; its item and mail stay behind).
@@ -220,7 +223,7 @@ trade) to quit, replaces the app and opens it again through the launcher.
 | | |
 |---|---|
 | what is replaced | only what the release ships: `PokeUDS.exe` (the launcher), `_internal` (the app), `LICENSE.txt` |
-| never touched | `Bank` (its `.gts` GTS listings and `.info` too), `Data`, `received`, and anything else in the folder |
+| never touched | `Bank` (its `.gts` GTS listings and `.info` too), `Data`, `received`, `plugins` (ldnd.exe and linux-firmware), and anything else in the folder |
 | a failure | the old files go back; the next start says what happened |
 | pre-releases | offered (PokeUDS's releases are `v0.*`); a draft never is |
 | the Mac app, a source run | the Update entry opens the release page instead |

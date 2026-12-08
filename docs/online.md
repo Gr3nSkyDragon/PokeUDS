@@ -5,7 +5,7 @@ PokeUDS trades over the internet in two ways:
 | | what it is | state |
 |---|---|---|
 | **The GTS** | list a banked Pokemon against what you want; anyone can offer on it, at any time. Bank to bank, no console needed at either end. | working: a GTS trade run against the public relays (2026-11-14) |
-| **Online trades** (experimental) | two players trade live, each with their own 3DS beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM and the Virtual Console games: in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23), and the Virtual Console's Gen 1 and Gen 2 trades the same way (2026-11-28); the Time Capsule is not confirmed. Gen 7 has not been run on hardware, and two real 3DSs have never traded |
+| **Online trades** (experimental) | two players trade live, each with their own console beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM, the Virtual Console games and the Gen 4 DS games ([The DS games](#the-ds-games)): in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23), and the Virtual Console's Gen 1 and Gen 2 trades the same way (2026-11-28); the Time Capsule is not confirmed. Gen 7 and the DS games have not been run on hardware, and two real consoles have never traded |
 
 Both ride on [Nostr](https://github.com/nostr-protocol/nips) relays: public servers that keep and pass on signed
 JSON events. Nobody runs a PokeUDS server, there is no account, and no relay has to be trusted with anything but
@@ -55,7 +55,8 @@ just one format, or the listings that have or want one species: `pokeuds-gts-pk7
 `pokeuds-gts-wants-pk7-133`.
 
 Formats are `.pk1`, `.pk2`, `.pk6`, `.pk7`: a listing trades one format, and only that format may answer it.
-(A Gen 1 Pokemon for a Gen 7 one is a Transporter migration followed by a `.pk7` listing, done in the bank first.)
+(A Gen 1 Pokemon for a Gen 7 one is a Transporter migration followed by a `.pk7` listing, done in the bank first.
+The GBA and DS formats, `.pk3` to `.pk5`, are not listed: migrate them to `.pk6` or `.pk7` in the bank first.)
 
 ### A trade, step by step
 
@@ -253,7 +254,7 @@ plays the partner's DS to its own.
 | quit | slot 12, status 1 | sent on (`quit`); the partner's PokeUDS leaves the room too |
 
 The relay room is `gen4`: Diamond, Pearl, Platinum, HeartGold and SoulSilver meet there, as they trade locally. BW and
-B2W2 get `gen5` once their trade exists. Nothing is written; what the DS sends is the partner's now.
+B2W2 would get `gen5`; their local trade exists (0.2.6), but not online yet. Nothing is written; what the DS sends is the partner's now.
 
 **Touch Trade** on a DS is the same engine with the DS as its own partner (`remote.MirrorRemote`): its party comes
 back as PokeUDS's, its pick as PokeUDS's pick, its answer as PokeUDS's answer, so it receives its own Pokemon and a
@@ -338,8 +339,9 @@ table or on the trade screen.
 **Not yet done:**
 
 * VC trades across language families, and battles.
-* On hardware: Gen 7, the VC Time Capsule, and two real 3DSs (one 3DS with a demo partner has traded Gen 6 and
-  VC Gen 1 and Gen 2). Unmeasured until then:
+* Online trades in the Gen 5 DS games.
+* On hardware: Gen 7, the VC Time Capsule, the Gen 4 DS games, and two real consoles (one 3DS with a demo partner has
+  traded Gen 6 and VC Gen 1 and Gen 2). Unmeasured until then:
   * how long each game waits at the offer and at "Trade?" while the partner decides;
   * whether a Sun/Moon offers before PokeUDS's screen shows a Pokemon (online, PokeUDS has none to show until the
     partner's has come; the engine standing in for a console waits up to `SCREEN_WAIT`, 20 s, then offers);

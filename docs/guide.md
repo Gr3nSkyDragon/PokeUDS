@@ -1,8 +1,8 @@
 # Start here
 
 PokeUDS trades with the Pokemon games on a real Nintendo 3DS or DS over local wireless. Your computer, with an ESP32
-board plugged in, stands in for a second console: the 3DS sees another player and trades with it. Nothing is
-installed on the 3DS. PokeUDS can also send Mystery Gifts the way an event distribution did, and keeps every Pokemon
+board plugged in, stands in for a second console: the 3DS or DS sees another player and trades with it. Nothing is
+installed on the console. PokeUDS can also send Mystery Gifts the way an event distribution did, and keeps every Pokemon
 it receives in a bank.
 
 PokeUDS is an **alpha**: keep backups of anything you trade away.
@@ -29,8 +29,8 @@ PokeUDS is an **alpha**: keep backups of anything you trade away.
 2. Choose what PokeUDS offers: the **+** row picks from the bank, **Build one** makes a legal Pokemon with PKHeX,
    **Import paste** reads a Showdown set, and **Add a file** takes a `.pk1` to `.pk7` file. Add several to trade them
    one after another.
-3. Choose **Joins** (the console starts the trade) or **Hosts** (PokeUDS starts it). The page says what to do on
-   the console for the game you picked.
+3. Choose **Joins** (the console starts the trade) or **Hosts** (PokeUDS starts it). The DS games have Hosts only.
+   The page says what to do on the console for the game you picked.
 4. Press **Start** in the session panel and follow the steps on the console. The panel follows the trade, and
    **Output** under it shows everything PokeUDS does.
 

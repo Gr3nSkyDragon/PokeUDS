@@ -301,9 +301,10 @@ fifth game, **Nintendo DS**) is ported from Shinygati's
 
 - **Gen 4**, PokeUDS's port on a retail DS (an ESP32 on firmware 2.0-uds, sent from the Gifts page): official cards,
   and a custom Gen 4 item card made with PokeUDS's own builder.
-- **Gen 5**, confirmed by Shinygati, whose sender PokeUDS's is ported from.
+- **Gen 5**, confirmed by Shinygati, whose sender PokeUDS's is ported from, and with PokeUDS itself by a user in Black
+  and Black 2 (reported 2026-11-20).
 - **Custom cards of both generations**, confirmed by Shinygati with cards made by their own tools, not PokeUDS's
-  builder. PokeUDS's own Gen 4 Pokemon cards and Gen 5 cards are not yet tried on a DS.
+  builder. PokeUDS's own Gen 4 Pokemon cards and custom Gen 5 cards are not yet tried on a DS.
 
 **The gift is the Wi-Fi gift file above**, byte for byte: Gen 4's 936-byte `.myg`, Gen 5's 720-byte `.bin`. So every
 card the helper makes for Wi-Fi can go over local wireless too.
@@ -328,8 +329,7 @@ card the helper makes for Wi-Fi can go over local wireless too.
 holds one frame, so it is not used. The PC's pace was good enough for the Gen 4 test, so no firmware that cycles
 the fragments itself is planned.
 
-Still to measure on a DS with PokeUDS itself: Gen 5 (Black/White, Black 2/White 2), the other Gen 4 games, and the
-European Gen 4 GGIDs.
+Still to measure on a DS with PokeUDS itself: White and White 2, the other Gen 4 games, and the European Gen 4 GGIDs.
 
 ## What works today
 

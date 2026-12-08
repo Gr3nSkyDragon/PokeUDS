@@ -20,8 +20,8 @@ A DS trade can end with a communication error: ask again.
   The Trade page says so when a name does not fit.
 - **For Gen 5, PKHeX** (the app includes it), unless you queue three Pokemon: see [Gen 5](#gen-5-black-white-black-2-white-2).
 
-PokeUDS can only host a DS's link, never join one. Each generation's Union Room works around that differently, so the
-steps on the DS differ too.
+PokeUDS can only host a DS's link, never join one, so the Trade page grays out **Joins** for the DS games (its tooltip
+says why). Each generation's Union Room works around that differently, so the steps on the DS differ too.
 
 ## Gen 4: Diamond, Pearl, Platinum, HeartGold, SoulSilver
 
@@ -78,7 +78,8 @@ python -m pokeuds ds trade bw_b2w2 --radio esp32 --offer first.pk5 --offer secon
 
 What the DS sends lands in the **Bank** (`Gen 4` and `Gen 5`) and in the `received` folder, as `.pk4` and `.pk5`. The
 Bank can carry a Pokemon forward from there: Gen 3 to 4, 4 to 5, 5 to 6, as the games' own transfers do
-([gui.md](gui.md)). Mystery Gifts for the DS games are on the Gifts page, under Nintendo DS
+([gui.md](gui.md#the-bank)). A Gen 3 Pokemon picked for a DS game on the Trade page is migrated first, after asking.
+The GTS does not list `.pk4` or `.pk5`: migrate them to a 3DS format first ([online.md](online.md)). Mystery Gifts for the DS games are on the Gifts page, under Nintendo DS
 ([mystery_gift.md](mystery_gift.md)).
 
 ## Without a DS
