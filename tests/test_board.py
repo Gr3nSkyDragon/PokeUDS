@@ -84,6 +84,20 @@ def test_a_board_without_the_ds_trades_is_offered_the_new_image():
     assert advice(0x1C | board.FEATURE_NIFI_TSF) == "" and advice(-1) == ""
 
 
+def test_the_sprites_screen_needs_the_display_command():
+    def advice(features, screen):
+        return board.advice(board.Identity("COM4", (2, 1), "2.1", "", "uds", features), screen)
+
+    from pokeuds.radio import esp32_wire
+
+    assert board.FEATURE_DISPLAY == esp32_wire.FEATURE_DISPLAY
+    tsf = 0x1C | board.FEATURE_NIFI_TSF
+    assert advice(tsf, "classic") == "" and advice(-1, "sprites") == ""
+    assert "Sprites" in advice(tsf, "sprites")
+    assert advice(tsf | board.FEATURE_DISPLAY, "sprites") == ""
+    assert "Gen 5" in advice(0x1C, "sprites")              # the DS trades come first
+
+
 def test_the_3ds_only_line_is_offered_as_optional():
     """A board on 2.1-ldn works but is told 2.1-uds need not restart; 2.0-uds is older, so it is told so."""
     assert board.FIRMWARE == "2.1-uds" and board.FIRMWARE_VERSION == (2, 1)

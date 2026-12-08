@@ -211,6 +211,6 @@ class Gen7Trade(gen6_trade.Gen6Trade):
         self._emit("session", state="trading")
         trade = session.Gen7Session(self.station, self.trainer, self.party, trades=self.trades, queue=self.queue_party,
                                     offers=self.offers, on_received=self._received, announce=self.announce,
-                                    person_clock=clock,
+                                    person_clock=clock, game=self.game.key,
                                     answer_first=self.answer_first, screen_wait=self.screen_wait)
         trade.run()

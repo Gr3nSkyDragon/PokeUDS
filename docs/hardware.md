@@ -127,12 +127,30 @@ Two things PokeUDS handles since 1.8:
   2.1-uds has no Switch side and never restarts.
 - **The features byte.** HELLO_ACK has a tenth byte from 1.8 on; bit 0 marks the standalone board's line
   (aio, 1.9 before it), bit 2 (2.1 on) an image with no Switch side (uds and aio), bit 4 (`0x10`) NiFi host mode and
-  bit 6 (`0x40`) TSF mode, both for the DS games. `probe` and the Board page name the line.
+  bit 6 (`0x40`) TSF mode, both for the DS games, and bit 7 (`0x80`) the DISPLAY command the Sprites board screen
+  uses (below). `probe` and the Board page name the line.
 
 **The screen.** A 128x64 SSD1306 I2C OLED (on the S3: SDA GPIO8, SCL GPIO9, 3V3, GND; connect it before powering
 the board; the other chips' pins are in VC-Adapter's `FIRMWARE.md`) shows the firmware, whether a host has said
-HELLO, and the raw radio's channel and frame counts while PokeUDS drives it, as it does for Azahar. PokeUDS sends
-nothing for it. It dims after a minute idle and turns off after ten; BOOT wakes it.
+HELLO, and the raw radio's channel and frame counts while PokeUDS drives it, as it does for Azahar. It dims after a
+minute idle and turns off after ten; BOOT wakes it.
+
+Settings, **Board screen**, picks what it shows:
+
+- **Classic** (the default): the board's own scenes above. PokeUDS only tells the board the style.
+- **Sprites**: pokeldn's screen animations, ported to the firmware (`main/scene_sprite.c`). PokeUDS describes each
+  trade with VC-Adapter's DISPLAY command (`0x0E`, pokeldn's numbering and bytes) from `pokeuds/screen.py`: the
+  Pokemon on offer as a one-bit copy of its sprite, then the trade sealed: ours is recalled into its ball and sent,
+  theirs drops in, wobbles and opens as the console shows it, and the screen names it. Virtual Console, Gen 4 to 7
+  local trades and Mystery Gift distributions (the card) are shown; Virtual Console online trades are not. Sprites
+  up to #386 are the FireRed/LeafGreen ones, later ones the app's own (both from PokeAPI, kept in the data folder;
+  Settings' Pokemon sprites switch decides whether missing ones download); without one the screen draws a Poke Ball.
+  The console's trade animation is not on the wire, so the moment theirs opens is an estimate per game
+  (`ARRIVAL_S`), cut short where the protocol shows the animation is over (Gen 6 and 7).
+
+Sprites needs a board image with bit 7, which PokeUDS includes from this version on: the Board page offers it when
+Sprites is chosen and the board's image is older. The ESP32-S2 builds have no screen support. A board without the
+command, or Azahar, keeps the classic scenes.
 
 ### Installing the firmware
 

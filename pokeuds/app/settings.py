@@ -170,6 +170,7 @@ class Settings:
     plaza: dict = field(default_factory=dict)       # Gen 7 Festival Plaza identity, made once: {pid, id8} (hex)
     language: str = ""                              # a language pack's plugin id; "" is English
     sprites: bool = True                            # download Pokemon sprites from PokeAPI (pokeuds.app.sprites)
+    board_screen: str = "classic"                   # the ESP32 board's screen: "classic" or "sprites" (pokeuds.screen)
     updates: bool = True                            # ask GitHub for a newer release at start (pokeuds.app.update)
     window: dict = field(default_factory=dict)      # the app window's last place and size (gui/window.py)
     pokeldn_banner: bool = True                     # the "Looking for Switch games?" banner, until closed (gui/promo.py)

@@ -203,8 +203,8 @@ Read [Start here](docs/guide.md).
 ## Credits
 
 PokeUDS follows [pokeldn](https://github.com/Decryptu/pokeldn) by [Decryptu](https://github.com/Decryptu), which
-does the same for the Switch: the app's shape and design, its PKHeX integration and updater, and code taken from it
-under the AGPL-3.0. pokeldn is a fork of
+does the same for the Switch: the app's shape and design, its PKHeX integration and updater, the Sprites board
+screen's animations (pokeldn's OLED scenes, ported to the board's firmware), and code taken from it under the AGPL-3.0. pokeldn is a fork of
 [MercuryEnigma/frlg-ldn-trade](https://github.com/MercuryEnigma/frlg-ldn-trade), itself a fork of
 [tornadus/frlg-ldn-trade](https://github.com/tornadus/frlg-ldn-trade): Tornadus's proof of concept, a computer
 emulating FireRed and LeafGreen trades with a real Switch over local wireless, is the other heavy influence on PokeUDS
