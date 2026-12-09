@@ -97,6 +97,19 @@ class SettingsView(View):
                                        "already downloaded show.")],
                               spacing=4, expand=True),
                     ft.Switch(value=s.sprites, on_change=self._sprites)]))
+        # The ESP32 board's OLED (pokeuds/screen.py): its own scenes, or pokeldn's sprite scenes driven from here.
+        from pokeuds import screen
+
+        board_screen = t.card(
+            t.heading("Board screen"),
+            t.label("What an ESP32 board with a screen shows. Classic: its own scenes, a ball rolling along the cable. "
+                    "Sprites: the trade itself, each Pokemon's sprite sent and received, as pokeldn draws it. Sprites "
+                    "needs the board's 2.1-uds firmware from December 2026 or later, and applies from the next "
+                    "connection."),
+            ft.Dropdown(value=s.board_screen if s.board_screen in screen.STYLES else screen.STYLES[0], width=320,
+                        dense=True, on_select=self._board_screen,
+                        options=[ft.DropdownOption(key="classic", text="Classic"),
+                                 ft.DropdownOption(key="sprites", text="Sprites")]))
         root = update.install_root()
         updates = t.card(
             ft.Row([ft.Column([t.heading("Updates"),
@@ -128,7 +141,8 @@ class SettingsView(View):
                                t.label("Adds a Debug page: the demo radio, a network scan and capture analysis.")],
                               spacing=4, expand=True),
                     ft.Switch(value=s.debug, on_change=self._debug)]))
-        return ft.Column([c for c in (t.title("Settings"), keys, gen7, output, trainer, language, helper, art, updates,
+        return ft.Column([c for c in (t.title("Settings"), keys, gen7, output, trainer, language, helper, art, board_screen,
+                                      updates,
                                       desktop, debug)
                           if c is not None] + [
                           t.label(f"PokeUDS {__version__}", size=12)],
@@ -240,6 +254,12 @@ class SettingsView(View):
 
         self.app.settings.sprites = bool(e.control.value)
         sprites.CACHE.online = self.app.settings.sprites
+        self.app.save()
+
+    def _board_screen(self, e) -> None:
+        from pokeuds import screen
+
+        self.app.settings.board_screen = e.control.value or screen.STYLES[0]
         self.app.save()
 
     def _shortcut(self, e) -> None:

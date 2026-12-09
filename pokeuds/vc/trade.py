@@ -28,7 +28,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import gbpk, status
+from .. import gbpk, screen, status
 from ..games import vc as titles
 from . import gbtext
 from ..uds import BROADCAST_NODE, Role as UdsRole, Station
@@ -228,6 +228,8 @@ class VcTrade:
                            [wire_offer(m, self.mode) for m in offers],
                            mails if self.mode is link.GEN2 else [])
         self.engine = link.TradeEngine(self.mode, party, trades=self.trades, on_trade=self._on_trade, family=family)
+        self._screen_offers = offers
+        screen.offer(self._screen_game(), lambda: screen.of_gb(offers[0]))
         self._open_session(role, application_data)
         log.info("VC %s trade, %s, offering %s", self.mode.key, role.value,
                  ", then ".join(m.describe() for m in party.mons))
@@ -251,9 +253,17 @@ class VcTrade:
 
     # -- the game part --------------------------------------------------------------------------
 
+    def _screen_game(self) -> str:
+        return {link.GEN1: "rby", link.GEN2: "gsc"}.get(self.mode, "timecapsule")
+
     def _on_trade(self, trade: link.Trade) -> None:
         n = len(self.engine.trades)
-        game = {link.GEN1: "rby", link.GEN2: "gsc"}.get(self.mode, "timecapsule")
+        game = self._screen_game()
+        # Both said yes: the console's animation starts now. The next in the queue is on show once it is over.
+        screen.traded(game, lambda: screen.of_gb(trade.received))
+        offers = getattr(self, "_screen_offers", [])
+        if n < len(offers) and self.engine.trades_left > 0:
+            screen.offer(game, lambda r=offers[n]: screen.of_gb(r))
         language = self.language
         received = trade.received
         if self.mode is link.TIME_CAPSULE and self.offer.generation == 2:

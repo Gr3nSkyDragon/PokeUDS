@@ -869,7 +869,9 @@ def cmd_board(args) -> int:
         except RuntimeError as exc:
             print(exc)
             return 1
-        advice = board.advice(found)
+        from . import screen
+
+        advice = board.advice(found, screen.style())
         build = board.describe(found)
         print(f"esp32-uds-bridge {found.firmware} ({build}) on {found.port}, MAC {found.mac}")
         if advice:
@@ -1100,6 +1102,9 @@ def cmd_gift_distribute_ds(args) -> int:
               "Mystery Gift > Receive Gift > the wireless option (not Wi-Fi)")
         status.emit("distributing", generation=gen, fragments=len(dist.fragments), channel=channel,
                     language=dist.language)
+        from . import screen
+
+        screen.gift("Mystery Gift", delivery.GAME_NAMES[args.game])     # the board's screen, in its sprite style
         sent = 0
         try:
             sent = delivery.send(radio, dist, args.seconds, channel=channel)
@@ -1153,6 +1158,9 @@ def cmd_gift_distribute(args) -> int:
         print("note: PokeUDS keeps the card's own date and full-file CRC and signs the compressed message with the "
               "distributor's OPSSR key, so the game recovers and accepts it (docs/mystery_gift.md).")
     status.emit("distributing", card_id=delivery.card_id(full), fragments=len(parts), channel=args.channel)
+    from . import screen
+
+    screen.gift("Mystery Gift", f"card {delivery.card_id(full)}")         # the board's screen, in its sprite style
     deadline = time.monotonic() + args.seconds
     i = 0
     try:

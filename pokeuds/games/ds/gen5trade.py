@@ -750,10 +750,11 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
     takes the DS's first offer and saves it in ``output``. Printed, and sent as ``pokeuds.status`` events for the
     app; the log and pcap go in ``log_folder`` (default ``output``/ds-logs). ``fodder(i)``: Session's (default
     ``make_fodder``, which needs PKHeX: checked before the DS is called, when the queue holds fewer than three)."""
-    from ... import status
+    from ... import screen, status
 
     if not offers:
         raise ValueError("choose a .pk5 to offer")
+    key = "b2w2" if version.endswith("2") else "bw"            # the board screen's title
     if fodder is None and len({r[:4] for r in offers}) < 3:
         from ... import pkhex
 
@@ -797,16 +798,20 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
                 "the DS's first offer.")
         elif kind == "offered":
             note("PokeUDS offers: " + "; ".join(describe_record(r) for r in detail))
+            if detail:
+                screen.offer(key, lambda r=detail[0]: screen.of_pk45(r, 5))
         elif kind == "ds offer":
             note(f"the DS offers {describe_record(detail)}")
         elif kind == "picked":
             note(f"PokeUDS takes {describe_record(detail)}")
         elif kind == "ds picked":
             note(f"the DS takes {describe_record(detail)}")
+            screen.offer(key, lambda r=detail: screen.of_pk45(r, 5))      # the one that leaves
         elif kind == "said no":
             note("the DS said no: both pick again")
         elif kind == "traded":
             trades += 1
+            screen.traded(key, lambda r=detail: screen.of_pk45(r, 5))
             path = save_received(detail, out)
             summary = describe_record(detail)
             say(f"[done] trade {trades} complete: {summary} -> {path}")

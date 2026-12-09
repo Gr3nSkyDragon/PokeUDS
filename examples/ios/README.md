@@ -44,7 +44,7 @@ offers one GATT service:
 
 Over it run the same COBS and CRC frames as over USB (`pokeuds/radio/esp32_wire.py`). While a central is subscribed
 to TX, the board answers over Bluetooth and does not read USB. On connecting, it asks for the 2M PHY, 251-byte data
-length, MTU 247 and a 15 ms connection interval. HELLO_ACK's feature bit `0x80` (`FEATURE_BLE`) marks the line.
+length, MTU 247 and a 15 ms connection interval. HELLO_ACK's second features byte (its 11th byte) has bit `0x01` (`FEATURE2_BLE`) set for the line.
 
 The desktop app can use the link too, through [bleak](https://pypi.org/project/bleak/) (`pip install bleak`):
 `--radio esp32:ble` takes the first board found, and `esp32:ble:NAME` or `esp32:ble:ADDRESS` names one.

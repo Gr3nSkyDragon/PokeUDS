@@ -757,10 +757,11 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
     With a ``remote`` there are no ``offers``: PokeUDS plays the remote's party to the DS (``Session``), a Touch
     Trade (``touch``, ``remote.MirrorRemote``) or an online partner's (``remote.PartnerRemote``, its Pokemon passed
     through ``check``). Nothing is saved then: the DS's Pokemon went to the partner, or came back to it."""
-    from ... import status
+    from ... import screen, status
 
     if not offers and remote is None:
         raise ValueError("choose a .pk4 to offer")
+    key = {"heartgold": "hgss", "soulsilver": "hgss", "platinum": "pt"}.get(game, "dp")     # the board screen's title
     look = look if look is not None else union.DEFAULT_LOOK[female]
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
@@ -797,6 +798,8 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
                  + ": talk to it again once your partner's PokeUDS is running")
         elif kind == "trade room":
             status.emit("ds", state="trade room")
+            if remote is None and trades < len(offers):
+                screen.offer(key, lambda r=offers[trades]: screen.of_pk45(r, 4))
             say("in the trade room: choose a Pokemon on the DS"
                 + ("; PokeUDS shows the DS its own party and picks what it picks" if touch else
                    "; PokeUDS's party is your partner's, once their DS is in the trade room too" if remote else ""))
@@ -808,7 +811,10 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
             note("left out of your partner's party: " + "; ".join(detail))
         elif kind == "chose":
             note(f"the DS offers its Pokemon in slot {detail + 1}")
-        elif kind == "partner chose" and not touch:
+        elif kind == "partner chose":
+            screen.offer(key, lambda r=detail: screen.of_pk45(r, 4))
+            if touch:
+                return
             what = describe_record(detail)
             note(f"your partner offers {what}")
             offered(what)
@@ -817,6 +823,7 @@ def run(radio, offers: list[bytes], *, output: str | Path, name: str, tid: int, 
             offered("")
         elif kind == "traded":
             trades += 1
+            screen.traded(key, lambda r=detail: screen.of_pk45(r, 4))
             summary = describe_record(detail)
             if remote is None:
                 path = save_received(detail, out)

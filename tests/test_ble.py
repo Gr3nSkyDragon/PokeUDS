@@ -28,8 +28,8 @@ class Board:
     """The firmware's side: decodes what PokeUDS writes to RX and notifies its answers on TX, in small pieces."""
 
     # What 2.1-ble answers: the uds line's bits (no Switch side, the DS side, TSF mode) and the Bluetooth line's.
-    def __init__(self, features=wire.FEATURE_BLE | wire.FEATURE_NO_SWITCH | 0x08 | 0x10 | 0x40):
-        self.decoder, self.notify, self.features = wire.Decoder(), None, features
+    def __init__(self, features=wire.FEATURE_NO_SWITCH | 0x08 | 0x10 | 0x40 | wire.FEATURE_DISPLAY, features2=wire.FEATURE2_BLE):
+        self.decoder, self.notify, self.features, self.features2 = wire.Decoder(), None, features, features2
         self.writes: list[bytes] = []
         self.received: list[wire.Frame] = []
 
@@ -38,7 +38,7 @@ class Board:
         for frame in self.decoder.feed(data):
             self.received.append(frame)
             if frame.type == wire.Type.HELLO:
-                self.answer(wire.Type.HELLO_ACK, frame.seq, bytes([1, 2, 1]) + bytes(6) + bytes([self.features]))
+                self.answer(wire.Type.HELLO_ACK, frame.seq, bytes([1, 2, 1]) + bytes(6) + bytes([self.features, self.features2]))
             elif frame.type == wire.Type.PING:
                 self.answer(wire.Type.PONG, frame.seq, frame.payload)
             else:
@@ -110,7 +110,9 @@ def test_the_radio_opens_a_board_over_bluetooth(board):
     radio.set_channel(11)
     radio.close()
     assert all(len(w) <= 20 for w in board.writes)           # each write fits the link's MTU
-    sent = [f.type for f in board.received if f.type != wire.Type.PING]      # the keepalive may come any time
+    types = [f.type for f in board.received]
+    assert wire.Type.DISPLAY in types                       # the screen's style goes over Bluetooth too
+    sent = [t for t in types if t not in (wire.Type.PING, wire.Type.DISPLAY)]    # the keepalive may come any time
     assert sent[:2] == [wire.Type.HELLO, wire.Type.SET_CHANNEL]
 
 
@@ -174,6 +176,6 @@ def test_a_socket_url_carries_the_board(monkeypatch):
     monkeypatch.setattr(serial, "serial_for_url", for_url)
     radio = Esp32Radio("socket://127.0.0.1:47821")
     radio.open()
-    assert opened == ["socket://127.0.0.1:47821"] and radio.features & wire.FEATURE_BLE
+    assert opened == ["socket://127.0.0.1:47821"] and radio.features2 & wire.FEATURE2_BLE
     radio._hello_event.clear()
     radio.close()

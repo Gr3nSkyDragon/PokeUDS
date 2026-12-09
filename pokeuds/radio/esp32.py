@@ -167,6 +167,7 @@ class Esp32Radio(Radio):
         self.factory_mac = b""
         self.version = (0, 0)
         self.features = 0
+        self.features2 = 0             # HELLO_ACK's 11th byte (2.1-ble on)
         self._decoder = wire.Decoder()
         self._rx: queue.Queue[RxFrame] = queue.Queue(maxsize=4096)
         self._wmb_want: queue.Queue[int] = queue.Queue(maxsize=4096)
@@ -263,9 +264,10 @@ class Esp32Radio(Radio):
         if len(ack) >= 9:
             self.factory_mac = ack[3:9]
         self.features = ack[9] if len(ack) >= 10 else 0
+        self.features2 = ack[10] if len(ack) >= 11 else 0
         if self.features & wire.FEATURE_LINK_PORT:
             self.firmware += ", VC-Adapter board build"
-        elif self.features & wire.FEATURE_BLE:
+        elif self.features2 & wire.FEATURE2_BLE:
             self.firmware += ", Bluetooth line"
         elif self.features & wire.FEATURE_NO_SWITCH:
             self.firmware += ", 3DS side only"
@@ -273,6 +275,9 @@ class Esp32Radio(Radio):
         if self.version < MIN_FIRMWARE:
             log.warning("firmware %d.%d is older than %d.%d, which PokeUDS is tested with; update it on the Board page",
                         *self.version, *MIN_FIRMWARE)
+        from .. import screen
+
+        screen.attach(self)        # the screen's style (Settings, "Board screen"): pokeldn's animations or the classic ones
 
     def _attach(self, port) -> None:
         self.serial = port
@@ -303,6 +308,12 @@ class Esp32Radio(Radio):
 
     def describe(self) -> str:
         return f"ESP32 on {self.port_name}, firmware {self.firmware}"
+
+    def display(self, payload: bytes) -> None:
+        """One DISPLAY command for the board's screen (``pokeuds.screen`` builds them). Fire and forget: the board's
+        STATUS is not waited for, and firmware without FEATURE_DISPLAY is never sent one."""
+        if self.features & wire.FEATURE_DISPLAY:
+            self._send(wire.Type.DISPLAY, payload)
 
     def _send(self, type_: int, payload: bytes = b"", flags: int = 0, *, await_status: bool = False) -> int:
         if self.serial is None:
@@ -503,6 +514,9 @@ class Esp32Radio(Radio):
     def close(self) -> None:
         if self.serial is None:
             return
+        from .. import screen
+
+        screen.detach(self)        # what is queued for the screen goes first (the received Pokemon, say)
         try:
             if self._hello_event.is_set():
                 self._command(wire.Type.STOP)
