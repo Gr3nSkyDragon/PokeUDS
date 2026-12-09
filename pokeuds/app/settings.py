@@ -214,6 +214,10 @@ class Settings:
         if isinstance(raw, dict) and raw.get("output") == PORTABLE_OUTPUT:
             raw["output"] = default_output()       # the default output follows the folder when the app is moved
         _migrate_output(raw)
+        from . import ios
+
+        if ios.active():                           # iOS moves the app's container on every install and update
+            raw = {k: [ios.rebase(x) for x in v] if isinstance(v, list) else ios.rebase(v) for k, v in raw.items()}
         known = {f.name for f in fields(cls)}
         return cls(**{k: v for k, v in raw.items() if k in known})
 

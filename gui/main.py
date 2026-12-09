@@ -32,14 +32,55 @@ from gui.views.plugins import PluginsView  # noqa: E402
 from gui.views.settings import SettingsView  # noqa: E402
 from gui.views.trade import TradeView  # noqa: E402
 
-PAGES = (TradeView, GiftsView, DownloadPlayView, GtsView, BankView)          # the rail's top
+from pokeuds.app import android, ios  # noqa: E402
+
+PHONE = android.active() or ios.active()   # the phone apps (examples/android, examples/ios): no Download Play, no self-update
+PAGES = (TradeView, GiftsView, *(() if PHONE else (DownloadPlayView,)), GtsView, BankView)   # the rail's top
 BOTTOM = (PluginsView, BoardView, DocsView, SettingsView)   # the rail's foot, Settings last; Debug before it when on
+TABS = ("trade", "gifts", "gts", "bank")                    # a phone's tab bar; the rest are under More
+
+
+class MoreView:
+    """The phone's More tab: the pages the tab bar has no room for, one tile each."""
+
+    key, label, icon = "more", "More", ft.Icons.MENU
+
+    def __init__(self, shell: Shell) -> None:
+        self.shell = shell
+        self.root = ft.Container(expand=True)
+
+    def control(self) -> ft.Container:
+        self.root.content = translate(self.build())
+        return self.root
+
+    def build(self) -> ft.Control:
+        views = self.shell.views
+        keys = [k for k in [*self.shell.keys(), *self.shell.foot_keys()] if k not in TABS]
+
+        def tile(key: str) -> ft.Control:
+            if key == "update":
+                icon, text, color = ft.Icon(ft.Icons.DOWNLOAD, color=t.GOOD), i18n.tr("Update"), t.GOOD
+            else:
+                icon, text, color = ft.Icon(views[key].icon, color=t.MUTED), i18n.tr(views[key].label), t.TEXT
+            return ft.Container(ft.Row([icon, ft.Text(text, size=16, color=color, expand=True),
+                                        ft.Icon(ft.Icons.CHEVRON_RIGHT, color=t.MUTED)], spacing=14),
+                                bgcolor=t.PANEL, border_radius=t.RADIUS, padding=ft.Padding(16, 14, 16, 14),
+                                on_click=lambda e, k=key: self.shell.choose(k))
+        return ft.Column([t.title("More"), *[tile(k) for k in keys]], spacing=10, scroll=ft.ScrollMode.AUTO)
+
+    def refresh(self) -> None:
+        self.root.content = translate(self.build())
+        try:
+            self.root.update()
+        except RuntimeError:
+            pass
 
 
 class Shell:
     def __init__(self, page: ft.Page, app: App) -> None:
         self.page, self.app = page, app
         self.views = {cls.key: cls(app) for cls in (*PAGES, *BOTTOM, DebugView)}
+        self.views["more"] = MoreView(self)
         self.current = "trade"
         self.content = ft.Container(expand=True, padding=ft.Padding(0, t.GAP, t.GAP, t.GAP))
         self.updates = Updates(app)
@@ -52,6 +93,11 @@ class Shell:
         # its bottom: Settings sits at the foot of the window and any spare room goes above Update / Plugins.
         self.foot = ft.NavigationRail(on_change=self._foot, bgcolor=t.PANEL, min_width=84, group_alignment=1.0,
                                       label_type=ft.NavigationRailLabelType.ALL)
+        # A phone's tab bar (t.compact): the TABS, then More.
+        self.bar = ft.NavigationBar(on_change=self._bar, bgcolor=t.PANEL,
+                                    destinations=[ft.NavigationBarDestination(icon=self.views[k].icon,
+                                                                              label=i18n.tr(self.views[k].label))
+                                                  for k in (*TABS, "more")])
         app.navigate = self.navigate
         app.rebuild_shell = self.rebuild
         app.views = self.views
@@ -86,15 +132,21 @@ class Shell:
         top, foot = self.keys(), self.foot_keys()
         self.rail.selected_index = top.index(self.current) if self.current in top else None
         self.foot.selected_index = foot.index(self.current) if self.current in foot else None
+        self.bar.selected_index = TABS.index(self.current) if self.current in TABS else len(TABS)
 
     def build(self) -> ft.Control:
         self.rail.destinations = [self._destination(k) for k in self.keys()]
         self.foot.destinations = [self._destination(k) for k in self.foot_keys()]
         self.foot.height = 85 * len(self.foot_keys())
-        if self.current not in self.keys() + self.foot_keys():
+        if self.current not in self.keys() + self.foot_keys() + (["more"] if t.compact else []):
             self.current = "trade"
         self._select()
         self.content.content = self.views[self.current].control()
+        if t.compact:                       # a phone: the page above the tab bar, edge to edge
+            self.content.padding = ft.Padding(10, 10, 10, 0)
+            return ft.Column([ft.Container(self.updates.banner, padding=ft.Padding(10, 0, 10, 0)), self.content,
+                              self.bar], spacing=0, expand=True)
+        self.content.padding = ft.Padding(0, t.GAP, t.GAP, t.GAP)
         rails = ft.Container(ft.Column([self.rail, self.foot], spacing=0), bgcolor=t.PANEL,
                              padding=ft.Padding(0, 0, 0, 12))
         # The PokeLDN banner (gui/promo.py) and the desktop-shortcut offer (gui/shortcut.py), each until closed, then
@@ -117,6 +169,26 @@ class Shell:
 
     def _rail(self, e) -> None:
         self.navigate(self.keys()[e.control.selected_index])
+
+    def _bar(self, e) -> None:
+        self.navigate((*TABS, "more")[e.control.selected_index])
+
+    def choose(self, key: str) -> None:
+        """A page chosen from More: Update offers the update, as on the rail; any other page opens."""
+        if key == "update":
+            self.updates.offer()
+            return
+        self.navigate(key)
+
+    def resized(self, width: float | None) -> None:
+        """The window crossed the phone width: the tab bar takes over from the rail, or the rail from the bar."""
+        narrow = bool(width) and width < t.COMPACT_WIDTH
+        if narrow == t.compact:
+            return
+        t.compact = narrow
+        if self.current == "more" and not narrow:
+            self.current = "trade"
+        self.rebuild()
 
     def _foot(self, e) -> None:
         key = self.foot_keys()[e.control.selected_index]
@@ -146,7 +218,11 @@ def main(page: ft.Page) -> None:
     if i18n.current().font_family:
         page.theme.font_family = page.dark_theme.font_family = i18n.current().font_family
     shell = Shell(page, app)
+    t.compact = bool(page.width) and page.width < t.COMPACT_WIDTH
+    page.on_resize = lambda e: shell.resized(e.width)
     page.add(shell.build())
+    if PHONE:
+        _watch_usb(app)
     shell.views["gts"].settle()               # settles what is live on the GTS, in the background
     if not page.web:
         shell.updates.at_start()              # the last update's outcome; a newer release, in the background
@@ -160,6 +236,26 @@ def main(page: ft.Page) -> None:
     def closing(e) -> None:
         app.closing()
     page.on_close = closing
+
+
+def _watch_usb(app: App) -> None:
+    """On Android a board plugged in, unplugged or allowed redraws the page (Bridge.changes counts those); on iOS a
+    board coming into or out of Bluetooth range, or Bluetooth turned on or off, does (pokeuds/app/ios.py)."""
+    import threading
+    import time
+
+    changes = ios.changes if ios.active() else android.changes
+
+    def watch() -> None:
+        seen = changes()
+        while True:
+            time.sleep(0.5)
+            now = changes()
+            if now != seen:
+                seen = now
+                if not app.busy():
+                    app.ui(app.changed)
+    threading.Thread(target=watch, daemon=True, name="usb-watch").start()
 
 
 def _report(message: str) -> None:

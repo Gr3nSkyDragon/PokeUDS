@@ -25,6 +25,10 @@ BAD = "#E8534A"
 INFO = "#5AA9E6"
 GAP = 16
 RADIUS = 12
+# A window narrower than this (a phone) shows a bottom tab bar and one panel at a time, as pokeldn's does (docs/gui.md,
+# Phones). ``compact`` is the shell's current choice, which the pages read when they lay themselves out.
+COMPACT_WIDTH = 760
+compact = False
 
 STATE_COLORS = {"idle": MUTED, "running": INFO, "done": GOOD, "stopped": WARN, "error": BAD}
 
@@ -47,6 +51,29 @@ def heading(text: str) -> ft.Text:
 
 def label(text: str, color: str = MUTED, size: int = 13, **kw) -> ft.Text:
     return ft.Text(text, size=size, color=color, **kw)
+
+
+def header(left: list[ft.Control], right: list[ft.Control], spacing: int = 8) -> ft.Control:
+    """A page's top row: its title on the left, its buttons on the right; on a phone (``compact``) the buttons wrap
+    onto the lines under the title instead of running off the screen."""
+    if compact:
+        return ft.Column([ft.Row(left, spacing=spacing, wrap=True),
+                          ft.Row(right, spacing=spacing, run_spacing=8, wrap=True)], spacing=8, tight=True)
+    return ft.Row([*left, ft.Container(expand=True), *right], spacing=spacing)
+
+
+PHONE_FIELD = 300        # the widest field or dialog a phone (360 points and up, less the page's padding) shows whole
+
+
+def fit(width: int) -> int:
+    """A field's or a dialog's width: as asked on a desktop, at most PHONE_FIELD on a phone. Never none: a text field
+    in a row needs a width."""
+    return min(width, PHONE_FIELD) if compact else width
+
+
+def slide(controls: list[ft.Control], spacing: int = 8) -> ft.Control:
+    """A row of wide controls (filters, segmented buttons) that a phone scrolls sideways rather than cuts off."""
+    return ft.Row(controls, spacing=spacing, scroll=ft.ScrollMode.AUTO if compact else None)
 
 
 def card(*controls: ft.Control, padding: int = GAP, expand: bool | int = False, spacing: int = 10) -> ft.Container:

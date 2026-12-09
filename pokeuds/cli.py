@@ -885,7 +885,7 @@ def cmd_board(args) -> int:
             print("No board found. If it is plugged in, hold BOOT while plugging it in, then release it.")
             return 1
         try:
-            board.flash(port, image)
+            board.flash(port, image, line=args.line)
         except Exception as exc:           # esptool.FatalError, a serial error, a bad image
             print(f"Flashing failed: {exc}")
             if not _expected_flash_error(exc):     # anything else is a bug: keep where it came from for the report
@@ -1605,6 +1605,8 @@ def main(argv: list[str] | None = None) -> int:
     p = bsub.add_parser("flash", help="install esp32-uds-bridge 2.1-uds (included with PokeUDS) for the chip found, at 0x0")
     p.add_argument("--port")
     p.add_argument("--firmware", help="another merged .bin for the board's chip instead (for developers)")
+    p.add_argument("--line", choices=["uds", "ble"], default="uds",
+                   help="ble: 2.1-ble, the Bluetooth line, for the iPhone app (alpha; not the S2, no DS trades yet)")
     p.set_defaults(func=cmd_board)
 
     p = sub.add_parser("build", help="build a legal Pokemon with PKHeX")

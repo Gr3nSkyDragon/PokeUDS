@@ -187,7 +187,8 @@ class DocsView(View):
         self.nav = ft.ListView(spacing=1, expand=True)
         self.body = ft.Column(spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.reader = ft.ListView([self.body], padding=ft.Padding(32, 24, 32, 32), expand=True)
-        left = ft.Container(ft.Column([
+        self.reading = False                 # a phone (t.compact) shows the list, or the page being read
+        self.left = left = ft.Container(ft.Column([
             ft.Row([t.heading("Docs"), ft.Container(expand=True),
                     ft.IconButton(ft.Icons.OPEN_IN_NEW, icon_size=18, tooltip="Open the docs on GitHub",
                                   on_click=lambda e: self.app.open_url(f"{REPO}/tree/main/docs"))],
@@ -196,7 +197,7 @@ class DocsView(View):
             self.nav,
         ], spacing=8, expand=True), width=280, bgcolor=t.PANEL, border_radius=t.RADIUS, padding=ft.Padding(12, 8, 8, 8),
             border=ft.Border.all(1, t.LINE))
-        right = ft.Container(self.reader, expand=True, bgcolor=t.CARD, border_radius=t.RADIUS,
+        self.right = right = ft.Container(self.reader, expand=True, bgcolor=t.CARD, border_radius=t.RADIUS,
                              border=ft.Border.all(1, t.LINE))
         self.layout = ft.Row([left, right], spacing=t.GAP, expand=True,
                              vertical_alignment=ft.CrossAxisAlignment.STRETCH)
@@ -206,7 +207,25 @@ class DocsView(View):
 
     def build(self) -> ft.Control:
         self._draw_nav()
+        if t.compact:
+            self.reader.padding = ft.Padding(16, 12, 16, 24)
+            self.layout.controls = []
+            if self.reading:
+                return ft.Column([ft.Row([ft.TextButton("All docs", icon=ft.Icons.ARROW_BACK, on_click=self._back),
+                                          ft.Text(self.page_title(self.file), color=t.MUTED, expand=True,
+                                                  max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]),
+                                  self.right], spacing=4, expand=True)
+            self.left.width, self.left.expand = None, True
+            self.layout.controls = []            # each pane is in one parent at a time
+            return self.left
+        self.reader.padding = ft.Padding(32, 24, 32, 32)
+        self.left.width, self.left.expand = 280, None
+        self.layout.controls = [self.left, self.right]
         return self.layout
+
+    def _back(self, e=None) -> None:
+        self.reading = False
+        self.refresh()
 
     def page_title(self, file: str) -> str:
         return next((p.title for p in (self.start, *self.pages) if p.file == file), file)
@@ -306,8 +325,12 @@ class DocsView(View):
         if file != self.file:
             self.file = file
             self._draw_page()
-        self._draw_nav()
-        self._update(translate(self.layout))
+        if t.compact:                            # a phone: from the list to the page
+            self.reading = True
+            self.refresh()
+        else:
+            self._draw_nav()
+            self._update(translate(self.layout))
         page = getattr(self.app, "page", None)
         if page is not None:
             page.run_task(self._scroll, at)

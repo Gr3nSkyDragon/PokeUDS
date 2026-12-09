@@ -69,15 +69,14 @@ class BankView(View):
         selected = next((e for e in entries if e.id == self.selected), None)
         duplicates = len(b.duplicates())
 
-        header = ft.Row([
-            t.title("Bank"), t.label(f"{len(entries)} Pokemon"), ft.Container(expand=True),
+        header = t.header([t.title("Bank"), t.label(f"{len(entries)} Pokemon")], [
             ft.IconButton(ft.Icons.REFRESH, tooltip="Look again", on_click=lambda e: self.refresh()),
             *self._check_all_controls(entries),
             *([t.secondary(f"Remove {duplicates} duplicate" + ("s" if duplicates > 1 else ""),
                            lambda e: self._confirm_dedupe(), ft.Icons.CLEANING_SERVICES_OUTLINED)] if duplicates else []),
             t.secondary("Import...", self._import, ft.Icons.FILE_UPLOAD_OUTLINED),
             t.secondary("Open folder", lambda e: open_folder(str(b.folder)), ft.Icons.FOLDER_OUTLINED),
-        ], spacing=8)
+        ])
         controls: list[ft.Control] = [header]
         choosing = self.app.bank_for
         if choosing:
@@ -91,18 +90,18 @@ class BankView(View):
                 t.secondary("Show everything", self._stop_choosing, ft.Icons.CLOSE)], spacing=8))
         else:
             roping = self.filter == "swsh"
-            controls.append(ft.Row([
+            controls.append(t.slide([
                 ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in FILTERS],
                                    selected=[] if roping else [self.filter], allow_empty_selection=True,
                                    on_change=self._filter),
-                ft.Container(expand=True),
+                *([] if t.compact else [ft.Container(expand=True)]),     # no stretching in a row that scrolls
                 ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v), icon=ft.Icons.EXIT_TO_APP)
                                              for k, v in ESCAPE_ROPE],
                                    selected=["swsh"] if roping else [], allow_empty_selection=True,
                                    show_selected_icon=False, on_change=self._filter,
                                    tooltip="The Pokemon Sword and Shield can take: make a .pk8 copy of any of them, "
                                            "as Pokemon HOME would move it"),
-            ], spacing=8))
+            ]))
         if self.message:
             controls.append(t.notice(self.message, self.message_color))
 
@@ -114,9 +113,12 @@ class BankView(View):
                                      "Nothing here matches."))
         else:
             listing = t.card(*[self._row(e) for e in shown[:300]], spacing=0, padding=8)
+        if t.compact:                            # a phone: the list, or the one chosen with its X to go back
+            controls.append(self._detail(selected) if selected else listing)
+            return ft.Column(controls, spacing=12, scroll=ft.ScrollMode.AUTO)
         body = ft.Row([ft.Container(listing, expand=True)], vertical_alignment=ft.CrossAxisAlignment.START, spacing=t.GAP)
         if selected:
-            body.controls.append(ft.Container(self._detail(selected), width=380))
+            body.controls.append(ft.Container(self._detail(selected), width=t.fit(380)))
         controls.append(body)
         return ft.Column(controls, spacing=12, scroll=ft.ScrollMode.AUTO)
 
@@ -528,7 +530,7 @@ class BankView(View):
 
         page.show_dialog(ft.AlertDialog(
             title=ft.Text(f"Migrate {entry.species} to Generation {target}?"),
-            content=ft.Column(controls, tight=True, spacing=12, width=460),
+            content=ft.Column(controls, tight=True, spacing=12, width=t.fit(460)),
             actions=[ft.TextButton("Cancel", on_click=close),
                      ft.FilledButton("Migrate and offer" if offer_in else "Migrate", on_click=go)]))
 
@@ -618,7 +620,7 @@ class BankView(View):
 
         page.show_dialog(ft.AlertDialog(
             title=ft.Text(f"Escape Rope: {entry.species} to Sword/Shield?"),
-            content=ft.Column(controls, tight=True, spacing=12, width=460),
+            content=ft.Column(controls, tight=True, spacing=12, width=t.fit(460)),
             actions=[ft.TextButton("Cancel", on_click=close), ft.FilledButton("Make the .pk8", on_click=go)]))
 
     def _rope_out(self, entry: bank.Entry, vc_game: str | None) -> None:

@@ -47,13 +47,43 @@ def test_each_chip_has_its_uds_image(chip):
     assert board.IMAGES[chip][2] == (chip == "ESP32")         # alpha: only the classic ESP32 (the others traded)
 
 
+@pytest.mark.parametrize("chip", board.BLE_IMAGES)
+def test_each_bluetooth_chip_has_its_ble_image(chip):
+    from esptool.targets import CHIP_DEFS
+
+    path = board.firmware(chip, "ble")
+    assert path.name == f"esp32-uds-bridge-2.1-ble-{board.BLE_IMAGES[chip][0]}.bin"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == board.BLE_IMAGES[chip][1]
+    board.check_image(path, next(c for c in CHIP_DEFS.values() if c.CHIP_NAME == chip))
+    assert board.BLE_IMAGES[chip][2]                         # alpha everywhere: not yet run on a board
+
+
+def test_the_s2_has_no_bluetooth_line():
+    with pytest.raises(OSError, match="no Bluetooth"):
+        board.firmware("ESP32-S2", "ble")
+
+
+def test_flash_writes_the_line_asked_for(monkeypatch):
+    from contextlib import nullcontext
+
+    from esptool.targets import ESP32C3ROM
+
+    writes = []
+    monkeypatch.setattr(board, "port_usb_id", lambda port: (0x303A, 0x1001))
+    monkeypatch.setattr(esptool, "detect_chip", lambda port, **o: nullcontext(ESP32C3ROM))
+    monkeypatch.setattr(esptool, "main", lambda args, **kw: writes.append(args))
+    said = []
+    board.flash("COM5", line="ble", say=said.append)
+    assert writes[0][-1] == str(board.firmware("ESP32-C3", "ble").resolve()) and "alpha" in said[0]
+
+
 def test_a_changed_firmware_file_is_refused(tmp_path, monkeypatch):
     fake = tmp_path / board.image_name("ESP32-C3")
     fake.write_bytes(s3_image())
-    monkeypatch.setattr(board, "firmware_path", lambda chip="ESP32-S3": fake)
+    monkeypatch.setattr(board, "firmware_path", lambda chip="ESP32-S3", line="uds": fake)
     with pytest.raises(OSError, match="SHA-256"):
         board.firmware("ESP32-C3")
-    monkeypatch.setattr(board, "firmware_path", lambda chip="ESP32-S3": tmp_path / "gone.bin")
+    monkeypatch.setattr(board, "firmware_path", lambda chip="ESP32-S3", line="uds": tmp_path / "gone.bin")
     with pytest.raises(FileNotFoundError):
         board.firmware("ESP32-C3")
     with pytest.raises(OSError, match="no build for the ESP32-H2"):
@@ -417,7 +447,9 @@ def test_a_check_that_never_answers_is_stopped_with_a_reason(tmp_path, monkeypat
             self.on_exit(130)
             done.set()
 
-    monkeypatch.setattr(gui_app, "Run", Stuck)
+    from pokeuds.app import runner
+
+    monkeypatch.setattr(runner, "Run", Stuck)       # what runner.start makes off Android
     app = gui_app.App(None, gui_app.Settings(radio="esp32", port="COM9"))
     app.start("probe", ["probe", "--radio", "esp32:COM9"], timeout=0.1, timeout_note="no answer in time")
     assert done.wait(5) and not app.busy()

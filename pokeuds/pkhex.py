@@ -210,11 +210,55 @@ class Gift:
     wifi_data: bytes = b""    # Gen 4/5: what the game's Wi-Fi Mystery Gift downloads (.myg 936 / .bin 720 bytes)
 
 
+def is_library(path: Path | str) -> bool:
+    """The helper compiled as a library (services/pkhex/Library.cs): a .dylib, or the iOS app's framework
+    (examples/ios/build.py). Python on macOS is a framework too, so the framework is matched by its name."""
+    text = str(path)
+    return text.endswith(".dylib") or "/pokeuds_pkhex.framework/" in text
+
+
+class _Library:
+    """The helper as a library, for iOS, which starts no second process: its request loop (Program.Serve) runs on a
+    thread over two pipes, behind the stdin, stdout, poll, wait and kill that Helper uses of a Popen."""
+
+    def __init__(self, path: Path | str) -> None:
+        import ctypes
+
+        serve = ctypes.CDLL(str(path)).pokeuds_pkhex_serve
+        serve.argtypes, serve.restype = (ctypes.c_int, ctypes.c_int), None
+        requests_read, requests_write = os.pipe()
+        replies_read, replies_write = os.pipe()
+        self.stdin = open(requests_write, "w", encoding="utf-8", buffering=1)
+        self.stdout = open(replies_read, "r", encoding="utf-8")
+        # The library owns its two ends and closes them; closing stdin here ends its loop.
+        self.thread = threading.Thread(target=serve, args=(requests_read, replies_write), name="pkhex", daemon=True)
+        self.thread.start()
+
+    def poll(self):
+        return None if self.thread.is_alive() else 0
+
+    def wait(self, timeout=None):
+        self.thread.join(timeout)
+        if self.thread.is_alive() and timeout is not None:
+            raise subprocess.TimeoutExpired("pkhex", timeout)
+        return 0
+
+    def kill(self) -> None:
+        """A thread cannot be stopped: a stuck helper is left with its pipes."""
+        self.thread = threading.Thread(target=lambda: None)
+        self.thread.start()
+
+
 class Helper:
     def __init__(self, path: Path | None = None) -> None:
         path = path or helper_path()
         if path is None:
             raise HelperMissing(status())
+        if is_library(path):
+            self.proc = _Library(path)
+            self._lock = threading.Lock()
+            self._next = 0
+            return
         self.proc = subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      **NO_WINDOW,
                                      text=True, encoding="utf-8", bufsize=1)

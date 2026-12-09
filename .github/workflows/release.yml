@@ -1,5 +1,7 @@
-# A release of PokeUDS: the Windows app (PokeUDS-windows.zip) and the Mac app (PokeUDS-macos-arm64.zip for Apple
-# Silicon, PokeUDS-macos-x64.zip for Intel), each carrying PKHeX inside, so players need nothing else; SHA256SUMS.
+# A release of PokeUDS: the Windows app (PokeUDS-windows.zip), the Mac app (PokeUDS-macos-arm64.zip for Apple
+# Silicon, PokeUDS-macos-x64.zip for Intel), the Android app (PokeUDS-android-arm64.apk) and the iOS app
+# (PokeUDS-ios.ipa, unsigned), each carrying PKHeX
+# inside, so players need nothing else; SHA256SUMS.
 # Push a tag like v0.1.0 (push main first, or with it: git push --atomic origin main v0.1.0), or run it by hand from
 # the Actions tab: with a tag name it makes that release, with none it only builds the apps, kept as the run's
 # artifacts (a test build, no release). docs/release.md has the checklist.
@@ -135,11 +137,76 @@ jobs:
           name: app-macos-${{ matrix.arch }}
           path: dist/PokeUDS-macos-${{ matrix.arch }}.zip
 
+  # The Android app (examples/android/README.md): PKHeX compiled ahead of time for Android needs a Linux or macOS host.
+  # scripts/android_release_key.py makes the release key and prints the two secrets; without them the APK is signed
+  # with a throwaway debug key, and each such build must be uninstalled before the next installs.
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      # AGP 8.13 runs on Gradle 8.13 to 9.5 (examples/android/build.py).
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.5.1"
+      - name: The release key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+        if: env.KEYSTORE != ''
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "POKEUDS_ANDROID_RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          GRADLE: gradle
+          POKEUDS_ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+          POKEUDS_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          POKEUDS_ANDROID_VERSION_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          python examples/android/build.py --release
+          cp examples/android/build/outputs/apk/release/pokeuds-release.apk PokeUDS-android-arm64.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-android
+          path: PokeUDS-android-arm64.apk
+
+  # The iOS app (examples/ios/build.py): unsigned, for AltStore or SideStore to sign on the phone; the board runs the
+  # Bluetooth firmware (2.1-ble). After pokeldn's ios job.
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-dotnet@v6          # PKHeX compiled ahead of time as a library (services/pkhex/Library.cs)
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build
+        run: |
+          python -m pip install setuptools wheel
+          python examples/ios/build.py --device
+          cp examples/ios/build/PokeUDS-ios.ipa PokeUDS-ios.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-ios
+          path: PokeUDS-ios.ipa
+
   release:
     # Only with every app built: no partial releases. A Mac that never got a runner fails on its own (fail-fast off,
     # above); "Re-run failed jobs" builds just that one, then this job.
     if: github.event_name == 'push' || inputs.tag != ''
-    needs: [app, app-macos]
+    needs: [app, app-macos, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -150,7 +217,7 @@ jobs:
           path: assets
           merge-multiple: true
       - name: SHA256SUMS
-        run: cd assets && sha256sum PokeUDS-*.zip > SHA256SUMS && cat SHA256SUMS
+        run: cd assets && sha256sum PokeUDS-*.zip PokeUDS-*.apk PokeUDS-*.ipa > SHA256SUMS && cat SHA256SUMS
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

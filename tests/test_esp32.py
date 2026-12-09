@@ -149,6 +149,7 @@ def test_vcadapter_build_is_named(board, monkeypatch):
     ((2, 1), 0, "ldn"),                                            # 2.1-ldn: both sides
     ((2, 0), 0, "ldn"),                                            # 2.0-uds had both sides: the ldn line
     ((2, 1), wire.FEATURE_LINK_PORT | wire.FEATURE_NO_SWITCH, "aio"),
+    ((2, 1), wire.FEATURE_BLE | wire.FEATURE_NO_SWITCH, "ble"),     # 2.1-ble: uds with the host link over Bluetooth too
 ])
 def test_lines_are_named(board, monkeypatch, version, features, build):
     from pokeuds.app import board as boards

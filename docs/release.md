@@ -1,6 +1,6 @@
 # Making a release
 
-A release carries the Windows app and the Mac app, each with PKHeX inside.
+A release carries the Windows app, the Mac app and the Android app, each with PKHeX inside.
 `.github/workflows/release.yml` builds them all when a `v*` tag is pushed (or by hand from the Actions tab with a tag
 name) and creates the release as a **draft**, marked pre-release for `v0.*`: nothing is public until it is published
 from the Releases page. Run by hand with no tag name, it only builds the apps and keeps them as the run's artifacts: a
@@ -11,7 +11,9 @@ test build, with no release.
 | `PokeUDS-windows.zip` | The Windows app: unzip, run `PokeUDS/PokeUDS.exe` (`scripts/build_exe.py`) |
 | `PokeUDS-macos-arm64.zip` | The Mac app for Apple Silicon: unzip, move `PokeUDS.app` to Applications (built on `macos-15`, Apple Silicon) |
 | `PokeUDS-macos-x64.zip` | The Mac app for Intel Macs (built on `macos-15-intel`) |
-| `SHA256SUMS` | Checksums of the zips |
+| `PokeUDS-ios.ipa` | The iOS app (experimental, unsigned, for AltStore or SideStore), built on `macos-26` ([examples/ios](../examples/ios/README.md)) |
+| `PokeUDS-android-arm64.apk` | The Android app (experimental), built on `ubuntu-24.04` ([examples/android](../examples/android/README.md)) |
+| `SHA256SUMS` | Checksums of the zips and the APK |
 
 GitHub's Apple Silicon Mac runners are sometimes short: the arm64 job can wait a long time and then fail with "The job
 was not acquired by Runner of type hosted", and the release job does not run (a release has every app or none). The
@@ -67,6 +69,23 @@ entitlements its build gave it, and without `com.apple.security.files.user-selec
 fails with `ENTITLEMENT_NOT_FOUND`. The wrapper seals the window's entitlements back in, and both the build and the
 release workflow stop if the packed window lacks that one. The workflow also tries to install firmware to a board
 that is not there and fails if that crashes instead of reporting the missing port.
+
+## The Android app
+
+The `android` job runs `python examples/android/build.py --release` on Linux, which builds PKHeX ahead of time for
+Android (.NET cannot do that from Windows) and the APK, numbered by the workflow run so each release installs over
+the last. It signs with the release key from two secrets, `ANDROID_RELEASE_KEYSTORE` (the keystore, base64) and
+`ANDROID_RELEASE_PASSWORD`; make them once with
+
+```bash
+python scripts/android_release_key.py
+```
+
+which writes the key to `%APPDATA%\PokeUDS-release` (`~/.config/PokeUDS-release` elsewhere) and says which file goes in
+which secret (`--gh OWNER/REPO` stores them with gh). Back the key up: an APK signed with another key does not install
+over the last one, so players would have to uninstall, losing the app's bank, to update. Without the secrets the job
+signs with a throwaway debug key, and every such build has the same problem. Test the APK on a phone before
+publishing: CI only builds it.
 
 ## Code signing (prepared, not in use)
 

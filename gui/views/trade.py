@@ -69,6 +69,12 @@ class TradeView(View):
         self.layout = ft.Row([self.games_box, self.middle, panel], spacing=t.GAP, expand=True,
                              vertical_alignment=ft.CrossAxisAlignment.STRETCH,
                              size_change_interval=100, on_size_change=self._fit)
+        self.pane = "options"                # on a phone (t.compact) one column shows: games, options or session
+        self.panes = ft.SegmentedButton(segments=[
+            ft.Segment(value="games", label=ft.Text("Games"), icon=ft.Icons.VIDEOGAME_ASSET_OUTLINED),
+            ft.Segment(value="options", label=ft.Text("Options"), icon=ft.Icons.TUNE),
+            ft.Segment(value="session", label=ft.Text("Session"), icon=ft.Icons.PLAY_CIRCLE_OUTLINE),
+        ], selected=[self.pane], show_selected_icon=False, on_change=self._pane_chosen)
 
     # -- state ----------------------------------------------------------------------------------
 
@@ -203,7 +209,7 @@ class TradeView(View):
             title=ft.Text(f"Add to the {self.entry.name} queue"),
             content=ft.Column([ft.TextField(hint_text="Search the bank", dense=True, prefix_icon=ft.Icons.SEARCH,
                                             on_change=search, autofocus=True), listing],
-                              tight=True, spacing=8, width=560),
+                              tight=True, spacing=8, width=t.fit(560)),
             actions=[ft.TextButton("Open the Bank page", icon=ft.Icons.INVENTORY_2_OUTLINED, on_click=browse),
                      ft.FilledButton("Done", on_click=lambda _: page.pop_dialog())]))
 
@@ -219,6 +225,8 @@ class TradeView(View):
         self.builder.set_game(key)
         self._suggest_language()
         self._load_offer()
+        if t.compact:                        # a phone: on to the chosen game's options
+            self.pane = "options"
         self.save()
 
     async def choose_offer(self, e=None) -> None:
@@ -334,6 +342,8 @@ class TradeView(View):
             return
         if self.app.busy() or self.problems():
             return
+        if t.compact:                        # a phone: the session shows the run
+            self.pane = "session"
         self.app.start("trade", self.command())
 
     # -- layout ---------------------------------------------------------------------------------
@@ -353,10 +363,31 @@ class TradeView(View):
         self.games_list.controls = self.games()
         self.middle.controls = [self.tool_setup() if self.tool else self.setup()]
         self.session()
+        if t.compact:
+            return self._compact()
+        if self.layout.controls != [self.games_box, self.middle, self.panel]:      # back from a phone's width
+            self.games_box.width, self.panel.width = GAMES_WIDTH, SESSION_WIDTH
+            self.games_box.expand = self.panel.expand = None
+            self.layout.controls = [self.games_box, self.middle, self.panel]
         return self.layout
+
+    def _compact(self) -> ft.Control:
+        """A phone's Trade page: the switcher, then the one column chosen at full width."""
+        shown = {"games": self.games_box, "options": self.middle, "session": self.panel}[self.pane]
+        for box in (self.games_box, self.panel):
+            box.width, box.expand = None, True
+        self.layout.controls = []                # each column is in one parent at a time
+        self.panes.selected = [self.pane]
+        return ft.Column([ft.Row([self.panes], scroll=ft.ScrollMode.AUTO), shown], spacing=10, expand=True)
+
+    def _pane_chosen(self, e) -> None:
+        self.pane = next(iter(e.control.selected or ["options"]))
+        self.refresh()
 
     def _fit(self, e) -> None:
         """A narrow window narrows the games and the session, so the options between them keep their room."""
+        if t.compact:
+            return
         games, session = (NARROW_GAMES, NARROW_SESSION) if e.width < NARROW else (GAMES_WIDTH, SESSION_WIDTH)
         if (games, session) != (self.games_box.width, self.panel.width):
             self.games_box.width, self.panel.width = games, session
@@ -433,7 +464,7 @@ class TradeView(View):
                                           options=[ft.DropdownOption(key=str(k), text=str(v)) for k, v in f.choices],
                                           on_select=lambda e, k=f.flag: values.__setitem__(k, e.control.value)))
             elif f.kind == "file":
-                fields.append(ft.Row([ft.TextField(label=f.label, value=str(value or ""), width=320, dense=True, read_only=True),
+                fields.append(ft.Row([ft.TextField(label=f.label, value=str(value or ""), width=t.fit(320), dense=True, read_only=True),
                                       t.secondary("Choose...", awaiting(self._tool_file, f), ft.Icons.FOLDER_OPEN,
                                                   disabled=busy)], spacing=8))
             else:
@@ -492,7 +523,7 @@ class TradeView(View):
         ]
         if self.role == "host" and entry.host_titles:
             controls.append(ft.Row([
-                ft.Dropdown(label="PokeUDS stands in for", value=self.host_title or entry.host_titles[0], width=260,
+                ft.Dropdown(label="PokeUDS stands in for", value=self.host_title or entry.host_titles[0], width=t.fit(260),
                             options=[ft.DropdownOption(key=k, text=catalog.host_title_label(k))
                                      for k in entry.host_titles],
                             on_select=self._host_title_changed, disabled=busy)], spacing=12))

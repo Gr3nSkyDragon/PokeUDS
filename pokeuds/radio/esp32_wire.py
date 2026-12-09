@@ -59,6 +59,8 @@ FEATURE_LINK_PORT = 1 << 0   # HELLO_ACK features: the VC-Adapter board build (c
 FEATURE_NO_SWITCH = 1 << 2   # 2.1 on: no Switch side (the uds line; aio images from before its GBA side), so HELLO never restarts the board
 FEATURE_WMB = 1 << 5         # 2.2 on: hosts DS Download Play (WMB_START/META/PACKET/STOP and the WMB events). 1 << 3 and 1 << 4
                              # are the DS capture's and the board-as-a-DS-host's, which the merged 2.1 firmware also advertises
+FEATURE_BLE = 1 << 7         # the ble line (2.1-ble): the host link runs over Bluetooth LE too (radio/ble.py); 1 << 6 is the
+                             # DS trades' TSF mode (games/ds/union.py)
 
 
 @dataclass

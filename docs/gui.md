@@ -76,6 +76,25 @@ network differs by game: in the PSS (Gen 6) and for the VC it matches the label,
 the invited player hosts it (docs/gen7.md), so **Joins** has PokeUDS host the trade network and the 3DS join it,
 and **Hosts** has PokeUDS join the 3DS's. The session panel and the log report the network role.
 
+## Phones
+
+The Android app ([examples/android](../examples/android/README.md)) is this app in a WebView. Below 760 points wide
+(`gui/theme.py`'s `COMPACT_WIDTH`; a phone held upright, or a narrow window) the layout changes:
+
+| | |
+|---|---|
+| navigation | a tab bar at the bottom: Trade, Gifts, GTS, Bank, and More, a list of the other pages, in place of the rail |
+| Trade | one panel at a time, chosen at the top: Games, Options (who hosts, the Pokemon, the switches), Session; picking a game moves to Options and Start to Session |
+| Gifts | the list or the gift: choosing a card, opening a file or saving the editor shows the gift; Choose goes back |
+| Bank | the list or the Pokemon chosen |
+| Docs | the list of pages, or one page with an **All docs** button back |
+| fields | no wider than 300 points; filter rows scroll sideways; headers wrap |
+
+The width is read when the page opens and again whenever it changes, so turning the phone round switches between
+the two layouts. On Android the Board page also says what it sees on USB: no board, a board waiting for USB access
+(**Allow USB access**), access refused, or the board ready; when no board is found it says where OTG is turned on.
+Runs go on the app's own interpreter there (`runner.InProcess`): Android starts no second Python.
+
 ## How it runs a trade
 
 As in pokeldn, the app never opens the radio itself. Start runs the command line as a child process

@@ -198,7 +198,7 @@ static partial class Program
             if (!RibbonNames.Contains(name))
                 throw new ArgumentException($"no ribbon {name} (one of {string.Join(", ", RibbonNames)})");
         foreach (var name in RibbonNames)
-            SetRibbon(card, name, ribbons.Contains(name));
+            SetRibbon(new Fields(card), name, ribbons.Contains(name));
     }
 
     // -- Gen 4 ----------------------------------------------------------------------------------
@@ -368,7 +368,7 @@ static partial class Program
             f["ivs"] = new JsonArray(ivs.Select(iv => (JsonNode)(iv <= 31 ? iv : -1)).ToArray());
             f["contest"] = new JsonArray((int)p.ContestCool, (int)p.ContestBeauty, (int)p.ContestCute, (int)p.ContestSmart,
                                          (int)p.ContestTough, (int)p.ContestSheen);
-            f["ribbons"] = new JsonArray(RibbonNames.Where(n => GetRibbon(p, n)).Select(n => (JsonNode)n).ToArray());
+            f["ribbons"] = new JsonArray(RibbonNames.Where(n => GetRibbon(new Fields(p), n)).Select(n => (JsonNode)n).ToArray());
             return f;
         }
         var c = (PCD)card;
@@ -399,7 +399,7 @@ static partial class Program
         f["pid"] = (long)pk.PID;
         f["contest"] = new JsonArray((int)pk.ContestCool, (int)pk.ContestBeauty, (int)pk.ContestCute, (int)pk.ContestSmart,
                                      (int)pk.ContestTough, (int)pk.ContestSheen);
-        f["ribbons"] = new JsonArray(RibbonNames.Where(n => GetRibbon(c, n)).Select(n => (JsonNode)n).ToArray());
+        f["ribbons"] = new JsonArray(RibbonNames.Where(n => GetRibbon(new Fields(c), n)).Select(n => (JsonNode)n).ToArray());
         return f;
     }
 

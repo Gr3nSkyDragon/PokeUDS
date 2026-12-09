@@ -16,6 +16,7 @@ import struct
 import threading
 import time
 
+from . import ble
 from . import esp32_wire as wire
 from .base import Radio, RxFrame, data_rate, is_group_addressed
 
@@ -204,30 +205,42 @@ class Esp32Radio(Radio):
             raise RuntimeError(
                 "No ESP32 found. Connect an S2, S3, C3 or C6 board's native USB port (Espressif USB CDC or Serial/JTAG, "
                 "303A:4001 or 303A:1001), or a classic ESP32 board's USB port (its CP210x or CH340), or pass --port.")
-        serial_number = usb_serial(name)     # read while the port is there: after a restart its name may change
+        wireless = ble.is_ble(name) or "://" in name     # Bluetooth (ble.py), or a URL: the iOS app's Bluetooth socket
+        serial_number = "" if wireless else usb_serial(name)   # read while the port is there: after a restart its name may change
         began = time.monotonic()
         deadline = began + OPEN_TIMEOUT
         restarted = opened = False
         while True:
             try:
-                usb_id = port_usb_id(name)
-                bridge = usb_id in BRIDGES
-                default_baud = BRIDGE_BAUD if bridge else NATIVE_BAUD
-                if usb_id == S2_CDC_USB:
-                    default_baud = 115200  # CDC line coding only; the S2 sends at USB speed.
-                baud = self.baud or default_baud
-                self._attach(open_serial(name, baud, bridge))
+                if ble.is_ble(name):
+                    port = ble.BleSerial(ble.target(name))
+                    name = port.port          # the board found, so a reconnection finds the same one
+                    self._attach(port)
+                elif "://" in name:
+                    self._attach(serial.serial_for_url(name, timeout=0.02, write_timeout=1.0))
+                else:
+                    usb_id = port_usb_id(name)
+                    bridge = usb_id in BRIDGES
+                    default_baud = BRIDGE_BAUD if bridge else NATIVE_BAUD
+                    if usb_id == S2_CDC_USB:
+                        default_baud = 115200  # CDC line coding only; the S2 sends at USB speed.
+                    baud = self.baud or default_baud
+                    self._attach(open_serial(name, baud, bridge))
                 opened = True
                 if self._say_hello(min(deadline, time.monotonic() + HELLO_WINDOW)):
                     break
             except (OSError, serial.SerialException) as exc:   # The port went away under us.
                 log.debug("ESP32 on %s: %s", name, exc)
+                if wireless and not opened:
+                    raise RuntimeError(str(exc)) from exc        # no board in range: says so itself
             lost = self._reader is not None and not self._reader.is_alive()
             self._detach()
             # The long wait is for a board that answered the port and then restarted (1.8); a port that has never
             # opened is not coming back by itself, so say why soon rather than retrying it for OPEN_TIMEOUT.
             if not opened and time.monotonic() - began >= UNOPENED_TIMEOUT:
                 raise RuntimeError(unopened(name))
+            if time.monotonic() >= deadline and wireless:
+                raise RuntimeError(f"{name} connected but did not answer. Is its firmware the Bluetooth line (2.1-ble)?")
             if time.monotonic() >= deadline:
                 raise RuntimeError(
                     f"Something is on {name} but it did not answer. Is the esp32-uds-bridge firmware flashed? "
@@ -237,7 +250,7 @@ class Esp32Radio(Radio):
                 restarted = True
                 log.info("ESP32 on %s dropped its port; waiting for it", name)
             time.sleep(REOPEN_DELAY)
-            found = find_again(name, serial_number) or (find_port() if auto else None)
+            found = None if wireless else find_again(name, serial_number) or (find_port() if auto else None)
             if found and found != name:
                 log.info("ESP32 came back on %s (was %s)", found, name)
                 name = found
@@ -252,6 +265,8 @@ class Esp32Radio(Radio):
         self.features = ack[9] if len(ack) >= 10 else 0
         if self.features & wire.FEATURE_LINK_PORT:
             self.firmware += ", VC-Adapter board build"
+        elif self.features & wire.FEATURE_BLE:
+            self.firmware += ", Bluetooth line"
         elif self.features & wire.FEATURE_NO_SWITCH:
             self.firmware += ", 3DS side only"
         log.info("ESP32 on %s, firmware %s", name, self.firmware)

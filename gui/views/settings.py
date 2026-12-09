@@ -70,7 +70,7 @@ class SettingsView(View):
         problem = name_problem(s.trainer_name)
         trainer = t.card(
             t.heading("Trainer"),
-            ft.TextField(label="Name the 3DS sees", value=s.trainer_name, width=260, max_length=7,
+            ft.TextField(label="Name the 3DS sees", value=s.trainer_name, width=t.fit(260), max_length=7,
                          on_blur=self._name, error=problem or None))
         from pokeuds.app import i18n
 
@@ -82,7 +82,7 @@ class SettingsView(View):
             t.label("Logs, file names and the command line stay English."),
             # A built-in language's entry carries its machine-translation tag ("日本語 · 機械翻訳"), so the chosen
             # one shows it here, in that language, and nowhere else.
-            ft.Dropdown(value=chosen, width=320, dense=True, on_select=self._language,
+            ft.Dropdown(value=chosen, width=t.fit(320), dense=True, on_select=self._language,
                         options=[ft.DropdownOption(key="", text="English")]
                         + [ft.DropdownOption(key=b.id, text=b.label()) for b in built_in]
                         + [ft.DropdownOption(key=p.id, text=f"{p.name} ({p.locale})") for p in packs]))

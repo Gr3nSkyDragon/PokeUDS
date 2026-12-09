@@ -6,7 +6,6 @@ looking for those to it, and once closed stays closed (Settings, ``pokeldn_banne
 
 from __future__ import annotations
 
-import webbrowser
 
 import flet as ft
 
@@ -27,7 +26,7 @@ def banner(app) -> ft.Container:
         box.update()
 
     link = ft.TextButton("PokeLDN", icon=ft.Icons.OPEN_IN_NEW, tooltip=POKELDN,
-                         on_click=lambda e: webbrowser.open(POKELDN),
+                         on_click=lambda e: app.open_url(POKELDN),
                          style=ft.ButtonStyle(color=t.ACCENT, padding=ft.Padding(8, 0, 8, 0),
                                               shape=ft.RoundedRectangleBorder(radius=8)))
     box.content = ft.Container(
