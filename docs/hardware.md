@@ -132,7 +132,9 @@ Two things PokeUDS handles since 1.8:
 **The screen.** A 128x64 SSD1306 I2C OLED (on the S3: SDA GPIO8, SCL GPIO9, 3V3, GND; connect it before powering
 the board; the other chips' pins are in VC-Adapter's `FIRMWARE.md`) shows the firmware, whether a host has said
 HELLO, and the raw radio's channel and frame counts while PokeUDS drives it, as it does for Azahar. PokeUDS sends
-nothing for it. It dims after a minute idle and turns off after ten; BOOT wakes it.
+nothing for it. On the ideaspark ESP32 board with its built-in 1.9-inch ST7789 TFT, the same picture goes to the
+TFT instead (VC-Adapter's `UDS_DISPLAY_IDEASPARK19`, built with `sdkconfig.ideaspark19`). It dims after a minute
+idle and turns off after ten; BOOT wakes it.
 
 ### Installing the firmware
 
