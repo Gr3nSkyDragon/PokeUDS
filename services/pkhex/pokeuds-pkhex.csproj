@@ -18,9 +18,10 @@
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <!-- Trimming drops framework code the helper never reaches. PKHeX.Core, the C# runtime binder and the helper
-         itself stay whole: the card editor (CardEditor.cs) reaches card fields and its own methods through `dynamic`
-         and reflection, which full trimming would cut out from under it. -->
+    <!-- Trimming drops framework code the helper never reaches. PKHeX.Core and the helper itself stay whole: the
+         card editor (CardEditor.cs) reaches card fields and its own methods by reflection, which full trimming would
+         cut out from under it. No `dynamic`: the Android build (examples/android/build_native.py) compiles this ahead
+         of time, which cannot run it. -->
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>full</TrimMode>
     <EventSourceSupport>false</EventSourceSupport>
@@ -36,8 +37,7 @@
 
   <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
     <TrimmerRootAssembly Include="PKHeX.Core" />
-    <TrimmerRootAssembly Include="Microsoft.CSharp" />
-    <TrimmerRootAssembly Include="pokeuds-pkhex" />      <!-- its own methods, called through `dynamic` -->
+    <TrimmerRootAssembly Include="pokeuds-pkhex" />      <!-- its own methods, called by reflection -->
   </ItemGroup>
 
 </Project>

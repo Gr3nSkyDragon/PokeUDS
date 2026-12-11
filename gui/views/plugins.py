@@ -13,6 +13,7 @@ from pathlib import Path
 import flet as ft
 
 from pokeuds import plugins
+from pokeuds.app import android, ios
 from pokeuds.app import plugin_store as store
 
 from .. import theme as t
@@ -38,10 +39,10 @@ class PluginsView(View):
     def build(self) -> ft.Control:
         reg = plugins.registry()
         controls: list[ft.Control] = [
-            ft.Row([t.title("Plugins"), ft.Container(expand=True),
-                    t.primary("Add a plugin...", self._add, ft.Icons.ADD),
-                    t.secondary("Open the folder", lambda e: open_folder(str(plugins.plugins_dir())), ft.Icons.FOLDER_OPEN)],
-                   spacing=8),
+            t.header([t.title("Plugins")],
+                     [t.primary("Add a plugin", self._add, ft.Icons.ADD),
+                      t.secondary("Open the folder", lambda e: open_folder(str(plugins.plugins_dir())),
+                                  ft.Icons.FOLDER_OPEN)]),
             t.notice("A plugin runs as Python inside PokeUDS with full access to your files, console keys, the network "
                      "and the radio. Install only plugins you trust; PokeUDS does not review them. The install screen "
                      "says what the code does, and guardrails stop it deleting files outside its own folders, but "
@@ -53,7 +54,8 @@ class PluginsView(View):
         controls.append(t.card(t.heading("Installed"), *(cards or [t.label(
             f"No plugins yet. Add a .udsplugin file, or browse a source below. Plugins live in {plugins.plugins_dir()}.")]),
             spacing=12))
-        controls.append(self.radio.control())
+        if not (android.active() or ios.active()):   # ldnd.exe is a Windows program: no USB Wi-Fi adapter on a phone
+            controls.append(self.radio.control())
         controls.append(self._sources())
         return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
 
@@ -80,7 +82,7 @@ class PluginsView(View):
             rows.append(t.label(p.error, color=t.BAD if state == "Needs attention" else t.WARN, size=12, selectable=True))
         if not p.development:
             rows.append(ft.Row([
-                t.secondary("Update from a file...", self._add, ft.Icons.UPGRADE),
+                t.secondary("Update from a file", self._add, ft.Icons.UPGRADE),
                 t.secondary("Folder", lambda e, x=p: open_folder(str(x.folder)), ft.Icons.FOLDER_OUTLINED),
                 *([ft.TextButton("Page", on_click=lambda e, x=p: self.app.open_url(x.homepage))] if p.homepage else []),
                 ft.TextButton("Remove", icon=ft.Icons.DELETE_OUTLINE, on_click=lambda e, x=p: self._confirm_remove(x),
@@ -117,7 +119,7 @@ class PluginsView(View):
             t.heading("Sources"),
             t.label("A source is a published list of plugins (a pokeuds-source.json). Follow one by its GitHub OWNER/REPO "
                     "or an https:// address; Browse lists what it offers.", size=12),
-            ft.Row([ft.TextField(label="OWNER/REPO or https://...", value=self.source_text, width=420, dense=True,
+            ft.Row([ft.TextField(label="OWNER/REPO or https://...", value=self.source_text, width=t.fit(420), dense=True,
                                  on_change=lambda e: setattr(self, "source_text", e.control.value or "")),
                     t.secondary("Follow", self._follow, ft.Icons.ADD_LINK),
                     t.primary("Browse", self._browse, ft.Icons.TRAVEL_EXPLORE, disabled=self.browsing),
@@ -244,7 +246,7 @@ class PluginsView(View):
             t.label(f"Its files go in {plugins.plugins_dir() / package.id}; it may change files only in its own folders, "
                     "the received folder, the bank and temporary folders.", size=12),
             first, second,
-        ], spacing=8, tight=True, scroll=ft.ScrollMode.AUTO, width=560, height=440)
+        ], spacing=8, tight=True, scroll=ft.ScrollMode.AUTO, width=t.fit(560), height=440)
         page.show_dialog(ft.AlertDialog(title=ft.Text(f"{how.title()} {package.name}?"), content=body,
                                         actions=[ft.TextButton("Cancel", on_click=close), go]))
 

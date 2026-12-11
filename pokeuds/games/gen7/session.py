@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from ... import pkx
+from ... import pkx, screen
 from ..gen6 import session as gen6
 from ..gen6.session import TradeEnded
 from . import wire
@@ -162,8 +162,10 @@ class Gen7Session(gen6.Gen6Session):
         else:
             self.take(wire.TRADE, wire.CMD_START, "the console to start the trade")
         self._emit("phase", phase="confirm")
+        screen.traded(self.game, lambda: screen.of_pkx(record))    # the swap's syncs run around the console's animation
         for ident in wire.SYNC_SWAP:
             self.sync_point(ident, wire.TRADE)
+        screen.arrived()
         self.received.append(record)
         self.offers.traded(record)
         if self.on_received:
@@ -196,6 +198,7 @@ class Gen7Session(gen6.Gen6Session):
             log.info("the console has not shown its trade screen after %.0f s; offering anyway", self.screen_wait)
 
     def _offer(self, sealed: bytes, species: int) -> None:
+        screen.offer(self.game, lambda: screen.of_pkx(sealed))
         self._command(wire.SCREEN, wire.CMD_SHOW, wire.show(sealed, species, chosen=True))
         self._command(wire.TRADE, wire.CMD_OFFER, sealed)
 

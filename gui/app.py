@@ -7,6 +7,7 @@ from typing import Callable
 import flet as ft
 
 from pokeuds.app.progress import Progress
+from pokeuds.app import android, ios, runner
 from pokeuds.app.runner import Run
 from pokeuds.app.settings import Settings
 
@@ -106,6 +107,10 @@ class App:
         # Sprites download only in the running app (never in a test's page-less App), and when Settings allow it.
         sprites.CACHE.online = page is not None and self.settings.sprites
         self.picker = ft.FilePicker() if page is not None else None
+        if page is not None and android.active():   # a web view's picker gives no paths (pokeuds/app/android.py)
+            self.picker = android.Picker()
+        elif page is not None and ios.active():     # nor on iOS (pokeuds/app/ios.py)
+            self.picker = ios.Picker()
         self.clipboard = ft.Clipboard() if page is not None else None
         if page is not None:                     # dialogs are translated too (gui/translate.py)
             from .translate import translate
@@ -131,6 +136,12 @@ class App:
     def open_url(self, url: str) -> None:
         """Open a web address in the browser. Flet 1.1's Page has no launch_url (it moved to a UrlLauncher service), so
         this is the standard library's, as the PokeLDN banner and the update bar use."""
+        if android.active():                     # a phone has no webbrowser module's browser: Android's own opens it
+            android.open_url(url)
+            return
+        if ios.active():                         # Safari, over the app
+            ios.open_url(url)
+            return
         import webbrowser
 
         webbrowser.open(url)
@@ -271,7 +282,7 @@ class App:
                 on_exit(code)
             self.ui(self.changed)
 
-        self.run = run = Run(args, on_line=line, on_event=event, on_exit=exited, **({"env": env} if env else {}))
+        self.run = run = runner.start(args, on_line=line, on_event=event, on_exit=exited, **({"env": env} if env else {}))
         if timeout:
             def expire() -> None:
                 if run.running():

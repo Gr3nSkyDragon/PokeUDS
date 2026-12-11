@@ -43,8 +43,14 @@ from .settings import data_dir, system_data_dir
 EXTENSIONS = (".pk1", ".pk2", ".pk3", ".pk4", ".pk5", ".pk6", ".pk7", ".pk8")
 IMPORTABLE = EXTENSIONS + (".ek3", ".ek4", ".ek5", ".ek6", ".ek7", ".ek8")
 SOURCES = {"received": "Received", "imported": "Imported", "built": "Built", "converted": "Converted",
-           "gift": "Mystery Gift", "migrated": "Migrated", "gts": "GTS"}
+           "gift": "Mystery Gift", "migrated": "Migrated", "gts": "GTS", "save": "Save file"}
 _UNSAFE = re.compile(r"[^\w\-]+", re.UNICODE)
+# The game language's tag, as the games' summary screens show it, by PKHeX's LanguageID (what Gen 3-8 records hold) and
+# by the bank's names for a Game Boy game's language (pokeuds.games.vc.LANGUAGES).
+LANGUAGE_TAGS = {1: "JPN", 2: "ENG", 3: "FRE", 4: "ITA", 5: "GER", 7: "SPA", 8: "KOR", 9: "CHS", 10: "CHT"}
+GB_LANGUAGE_TAGS = {"jp": "JPN", "en": "ENG", "fr": "FRE", "it": "ITA", "de": "GER", "es": "SPA", "kr": "KOR"}
+LANGUAGE_NAMES = {"JPN": "Japanese", "ENG": "English", "FRE": "French", "ITA": "Italian", "GER": "German",
+                  "SPA": "Spanish", "KOR": "Korean", "CHS": "Chinese (Simplified)", "CHT": "Chinese (Traditional)"}
 
 
 PORTABLE = "Bank"           # the packaged Windows app's bank, beside PokeUDS.exe
@@ -152,15 +158,23 @@ class Entry:
     has_mail: bool = False
     meta: dict = field(default_factory=dict, compare=False, repr=False)
     form: int = 0            # Gen 3-8: the form (Alolan, Unown's letter...), for its sprite
+    language: str = ""       # the game language's tag (LANGUAGE_TAGS: "JPN", "ENG"...); "" when not known
 
     @property
     def when(self) -> str:
         return time.strftime("%Y-%m-%d %H:%M", time.localtime(self.created))
 
+    def own_name(self) -> str:
+        """The name the Pokemon carries, in its own language, then the species in English when that differs: a
+        Japanese Sentret never nicknamed is "オタチ (Sentret)", an English Pikachu named Sparky "Sparky (Pikachu)", one
+        not nicknamed "Pikachu" (an all-capitals Gen 1-3 name too)."""
+        if not self.nickname or self.nickname.upper() == self.species.upper():
+            return self.species
+        return f"{self.nickname} ({self.species})"
+
     def describe(self) -> str:
-        name = f"{self.species}" + (f" '{self.nickname}'" if self.nickname and self.nickname.upper() != self.species.upper() else "")
         level = f" Lv {self.level}" if self.level else ""
-        return f"{name}{level}, OT {self.ot} {self.shown_tid()}"
+        return f"{self.own_name()}{level}, OT {self.ot} {self.shown_tid()}"
 
     def shown_tid(self) -> str:
         """The trainer ID as the game shows it: five digits, six from Gen 7 on."""
@@ -186,6 +200,7 @@ class Parsed:
     held_item: int
     form: int = 0
     family: str = "intl"     # a Game Boy record's language family (pokeuds.vc.gbtext); "intl" for Gen 6-8
+    language: str = ""       # LANGUAGE_TAGS' tag: from the record for Gen 3-8, from what the bank knows for Gen 1/2
 
 
 def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Parsed:
@@ -201,8 +216,9 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
         if f".{record.extension}" != ext:
             raise ValueError(f"{path.name}: the file holds a Generation {record.generation} Pokemon")
         shiny = record.generation == 2 and _gen2_shiny(record.data[21:23])   # Gen 1 has no shininess
+        tag = GB_LANGUAGE_TAGS.get(language) or {"jp": "JPN", "kr": "KOR"}.get(record.family, "")
         return Parsed(raw, ext[1:], record.generation, record.dex, record.nickname_text(), record.level,
-                      shiny, record.ot_text(), record.ot_id, record.held_item, family=record.family)
+                      shiny, record.ot_text(), record.ot_id, record.held_item, family=record.family, language=tag)
     if ext in (".pk3", ".ek3"):
         try:
             plain = pk3.plain(raw)
@@ -213,7 +229,7 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
             raise ValueError(f"{path.name}: not a real Generation 3 species")
         level = s.level or species.level_for_exp(s.species, s.exp)
         return Parsed(plain[:pk3.STORED_SIZE], "pk3", 3, s.species, s.nickname, level, s.shiny, s.ot_name, s.tid,
-                      s.held_item, form=s.form)
+                      s.held_item, form=s.form, language=LANGUAGE_TAGS.get(plain[0x12], ""))
     if ext in (".pk4", ".pk5", ".ek4", ".ek5"):
         gen = pk45.generation_of(ext)
         try:
@@ -225,7 +241,7 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
             raise ValueError(f"{path.name}: species {s.species} does not exist in Generation {gen}")
         level = s.level or species.level_for_exp(s.species, s.exp)
         return Parsed(plain[:pk45.STORED_SIZE], f"pk{gen}", gen, s.species, s.nickname, level, s.shiny, s.ot_name,
-                      s.tid, s.held_item, form=s.form)
+                      s.tid, s.held_item, form=s.form, language=LANGUAGE_TAGS.get(plain[0x17], ""))
     if ext in (".pk6", ".pk7", ".ek6", ".ek7"):
         if len(raw) not in pkx.SIZES:
             raise ValueError(f"{path.name}: {len(raw)} bytes is not a Generation 6/7 record (232 or 260)")
@@ -238,8 +254,9 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
         if not 0 < s.species <= fmt.max_species:
             raise ValueError(f"{path.name}: species {s.species} does not exist in Generation {gen}")
         level = s.level or species.level_for_exp(s.species, int.from_bytes(plain[0x10:0x14], "little"))
-        return Parsed(pkx.to_stored(plain), f"pk{gen}", gen, s.species, s.nickname, level, s.shiny, s.ot_name,
-                      s.tid if gen == 6 else _g7_tid(plain), s.held_item, form=plain[0x1D] >> 3)
+        return Parsed(pkx.to_stored(plain), f"pk{gen}", gen, s.species, pkx.shown(s.nickname), level, s.shiny, pkx.shown(s.ot_name),
+                      s.tid if gen == 6 else _g7_tid(plain), s.held_item, form=plain[0x1D] >> 3,
+                      language=LANGUAGE_TAGS.get(s.language, ""))
     if ext in (".pk8", ".ek8"):
         if len(raw) not in pk8.SIZES:
             raise ValueError(f"{path.name}: {len(raw)} bytes is not a Sword/Shield record (328 or 344)")
@@ -254,7 +271,7 @@ def parse(path: str | Path, raw: bytes | None = None, language: str = "") -> Par
                              f"(1-{pkx.PK7.max_species}), not species {s.species}")
         level = s.level or species.level_for_exp(s.species, s.exp)
         return Parsed(pk8.to_stored(plain), "pk8", 8, s.species, s.nickname, level, s.shiny, s.ot_name,
-                      s.shown_tid, s.held_item, form=s.form)
+                      s.shown_tid, s.held_item, form=s.form, language=LANGUAGE_TAGS.get(s.language, ""))
     raise ValueError(f"{path.name}: not a Pokemon file ({', '.join(IMPORTABLE)})")
 
 
@@ -433,7 +450,7 @@ class Bank:
                      parsed.nickname, parsed.level, parsed.shiny, parsed.ot, parsed.tid, parsed.held_item,
                      meta.get("source", "imported"), float(meta.get("created", path.stat().st_mtime)),
                      meta.get("origin", ""), meta.get("note", ""), meta.get("legal"), meta.get("report", ""),
-                     path.with_suffix(".mail").exists(), meta, form=parsed.form)
+                     path.with_suffix(".mail").exists(), meta, form=parsed.form, language=parsed.language)
 
     def _meta_path(self, path: Path) -> Path:
         return self.info / f"{path.stem}.json"
@@ -627,6 +644,57 @@ def games_for(entry: Entry) -> list[str]:
             continue
         keys.append(game.key)
     return keys
+
+
+# -- importing a save file --------------------------------------------------------------------------
+
+# PKHeX's LanguageID as the bank names a Game Boy game's language (received_language): Gen 1/2 records do not hold it.
+SAVE_LANGUAGES = {1: "jp", 2: "en", 3: "fr", 4: "it", 5: "de", 7: "es", 8: "kr"}
+
+
+@dataclass
+class SaveImport:
+    game: str                                           # as PKHeX names it ("HeartGold", "Ultra Moon"...)
+    trainer: str
+    added: list[Entry] = field(default_factory=list)
+    already: int = 0                                    # Pokemon the bank holds already (identity)
+    skipped: list[str] = field(default_factory=list)    # why each one left out was
+
+
+def import_save(bank: Bank, path: str | Path, helper=None) -> SaveImport:
+    """Every Pokemon in a game's save file (its party and boxes) into the bank, as it is: PKHeX reads the save
+    (services/pkhex/Saves.cs), which is not changed. One already banked is not added again; one the bank cannot
+    hold (a format it does not keep, a damaged slot) is listed in ``skipped``. Raises ValueError for a file PKHeX
+    does not take for a save, and pkhex.HelperMissing without the helper."""
+    import base64
+
+    from .. import pkhex
+
+    path = Path(path).expanduser()
+    reply = (helper or pkhex.shared()).save(path.read_bytes(), path.name)
+    out = SaveImport(str(reply.get("game") or "?"), str(reply.get("trainer") or ""))
+    language = SAVE_LANGUAGES.get(int(reply.get("language") or 0), "")
+    digests = bank._digests()
+    for mon in reply.get("pokemon", []):
+        where = f"box {mon['box']}, slot {mon['slot']}" if mon.get("box") else f"party slot {mon['slot']}"
+        extension = str(mon.get("extension", ""))
+        if f".{extension}" not in EXTENSIONS:
+            out.skipped.append(f"{where}: the bank does not keep .{extension} Pokemon")
+            continue
+        extra = {"save": path.name, "save_game": out.game, "save_slot": where}
+        if extension in ("pk1", "pk2") and language:
+            extra["language"] = language
+        try:
+            entry, new = bank.deposit(base64.b64decode(mon["data"]), extension, source="save", origin=str(path),
+                                      extra=extra, digests=digests)
+        except ValueError as exc:
+            out.skipped.append(f"{where}: {exc}")
+            continue
+        if new:
+            out.added.append(entry)
+        else:
+            out.already += 1
+    return out
 
 
 # -- legality -------------------------------------------------------------------------------------

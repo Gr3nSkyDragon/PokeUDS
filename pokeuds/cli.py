@@ -869,7 +869,9 @@ def cmd_board(args) -> int:
         except RuntimeError as exc:
             print(exc)
             return 1
-        advice = board.advice(found)
+        from . import screen
+
+        advice = board.advice(found, screen.style())
         build = board.describe(found)
         print(f"esp32-uds-bridge {found.firmware} ({build}) on {found.port}, MAC {found.mac}")
         if advice:
@@ -885,7 +887,7 @@ def cmd_board(args) -> int:
             print("No board found. If it is plugged in, hold BOOT while plugging it in, then release it.")
             return 1
         try:
-            board.flash(port, image)
+            board.flash(port, image, line=args.line)
         except Exception as exc:           # esptool.FatalError, a serial error, a bad image
             print(f"Flashing failed: {exc}")
             if not _expected_flash_error(exc):     # anything else is a bug: keep where it came from for the report
@@ -1100,6 +1102,9 @@ def cmd_gift_distribute_ds(args) -> int:
               "Mystery Gift > Receive Gift > the wireless option (not Wi-Fi)")
         status.emit("distributing", generation=gen, fragments=len(dist.fragments), channel=channel,
                     language=dist.language)
+        from . import screen
+
+        screen.gift("Mystery Gift", delivery.GAME_NAMES[args.game])     # the board's screen, in its sprite style
         sent = 0
         try:
             sent = delivery.send(radio, dist, args.seconds, channel=channel)
@@ -1153,6 +1158,9 @@ def cmd_gift_distribute(args) -> int:
         print("note: PokeUDS keeps the card's own date and full-file CRC and signs the compressed message with the "
               "distributor's OPSSR key, so the game recovers and accepts it (docs/mystery_gift.md).")
     status.emit("distributing", card_id=delivery.card_id(full), fragments=len(parts), channel=args.channel)
+    from . import screen
+
+    screen.gift("Mystery Gift", f"card {delivery.card_id(full)}")         # the board's screen, in its sprite style
     deadline = time.monotonic() + args.seconds
     i = 0
     try:
@@ -1480,6 +1488,25 @@ GAME_KEYS = ["xy", "oras", "sm", "usum"]
 DS_GAME_KEYS = ["dp", "pt", "hgss", "bw", "b2w2"]
 
 
+def cmd_bank_import_save(args) -> int:
+    from .app import bank as bank_mod
+
+    bank = bank_mod.Bank(args.bank)
+    failed = 0
+    for path in args.save:
+        try:
+            result = bank_mod.import_save(bank, path)
+        except (OSError, ValueError, RuntimeError) as exc:      # unreadable, not a save, the helper missing
+            print(f"{path}: not imported: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        print(f"{path}: {result.game} ({result.trainer}): added {len(result.added)}, "
+              f"{result.already} already in the bank, {len(result.skipped)} left out")
+        for why in result.skipped:
+            print(f"  left out: {why}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pokeuds", description="3DS local wireless (UDS) trading toolkit")
     parser.add_argument("-v", "--verbose", action="count", default=0)
@@ -1605,7 +1632,16 @@ def main(argv: list[str] | None = None) -> int:
     p = bsub.add_parser("flash", help="install esp32-uds-bridge 2.1-uds (included with PokeUDS) for the chip found, at 0x0")
     p.add_argument("--port")
     p.add_argument("--firmware", help="another merged .bin for the board's chip instead (for developers)")
+    p.add_argument("--line", choices=["uds", "ble"], default="uds",
+                   help="ble: 2.1-ble, the Bluetooth line, for the iPhone app (alpha; not the S2, no DS trades yet)")
     p.set_defaults(func=cmd_board)
+
+    bk = sub.add_parser("bank", help="the bank, the Pokemon the app keeps (docs/gui.md, The bank)")
+    bksub = bk.add_subparsers(dest="bank_command", required=True)
+    p = bksub.add_parser("import-save", help="every Pokemon in a game's save file (Gen 1-7, read by PKHeX) into the bank")
+    p.add_argument("save", nargs="+", help="save files: .sav, .dsv, a 3DS game's main...")
+    p.add_argument("--bank", help="the bank folder (default: the app's)")
+    p.set_defaults(func=cmd_bank_import_save)
 
     p = sub.add_parser("build", help="build a legal Pokemon with PKHeX")
     p.add_argument("game", choices=["rby", "gsc", "xy", "oras", "sm", "usum"])

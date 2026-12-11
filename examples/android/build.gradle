@@ -1,0 +1,111 @@
+// The Android app (README.md): the desktop interface (gui/) served by embedded Python (Chaquopy) in a WebView.
+plugins {
+    id 'com.android.application' version '8.13.0'
+    id 'com.chaquo.python' version '17.0.0'
+}
+
+android {
+    namespace 'org.pokeuds.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.pokeuds.app'
+        minSdk 26
+        targetSdk 36
+        // The release workflow numbers each build: a higher versionCode installs as an update.
+        versionCode((System.getenv('POKEUDS_ANDROID_VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('POKEUDS_ANDROID_VERSION_NAME') ?: 'dev'
+        // arm64 for phones; POKEUDS_ANDROID_ABIS=arm64-v8a,x86_64 adds the emulator's (build.py --emulator).
+        ndk { abiFilters.addAll((System.getenv('POKEUDS_ANDROID_ABIS') ?: 'arm64-v8a').split(',') as List) }
+    }
+    signingConfigs {
+        debug {
+            def existingKey = System.getenv('POKEUDS_ANDROID_KEYSTORE')
+            if (existingKey) storeFile file(existingKey)
+        }
+        // The release key (README, Releases); absent, a release build signs with the debug key.
+        release {
+            def key = System.getenv('POKEUDS_ANDROID_RELEASE_KEYSTORE')
+            if (key) {
+                storeFile file(key)
+                storePassword System.getenv('POKEUDS_ANDROID_RELEASE_PASSWORD')
+                keyAlias 'pokeuds'
+                keyPassword System.getenv('POKEUDS_ANDROID_RELEASE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled false
+            signingConfig System.getenv('POKEUDS_ANDROID_RELEASE_KEYSTORE')
+                ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src/java']
+            res.srcDirs = ['res']
+            jniLibs.srcDirs = ['jniLibs']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    applicationVariants.all { variant ->
+        variant.outputs.all { outputFileName = "pokeuds-${variant.buildType.name}.apk" }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version '3.13'
+        buildPython(System.getenv('POKEUDS_ANDROID_BUILD_PYTHON') ?: 'python3.13')
+        extractPackages '*'
+        pip {
+            // Every package is pinned here: fastapi (pydantic-core) has no Android build, so pip resolves nothing
+            // and src/python/fastapi stands in for it (README, How it works).
+            options '--no-deps'
+            install 'pyserial==3.5'
+            install 'pycryptodome==3.21.0'
+            install 'certifi==2026.10.23'
+            // Flet's web server and its client side.
+            install 'flet==1.1.2'
+            install 'flet-web==1.1.2'
+            install './wheels/msgpack-1.2.4-py3-none-any.whl'
+            install 'repath==0.9.0'
+            install 'six==1.17.0'
+            install 'oauthlib==4.0.0'
+            install 'httpx==0.28.1'
+            install 'httpcore==1.0.9'
+            install 'anyio==4.15.1'
+            install 'sniffio==1.3.1'
+            install 'idna==3.20'
+            install 'typing_extensions==4.16.0'
+            install 'starlette==1.7.0'
+            install 'uvicorn==0.54.0'
+            install 'h11==0.16.0'
+            install 'click==8.5.0'
+            install 'websockets==17.4'
+            // esptool: the Board page installs the firmware from the phone.
+            install './wheels/esptool-5.6.0-py3-none-any.whl'
+            install './wheels/esp_pylib-1.2.1-py3-none-any.whl'
+            install './wheels/reedsolo-1.7.0-py3-none-any.whl'
+            install './wheels/intelhex-2.3.0-py2.py3-none-any.whl'
+            install 'cryptography==42.0.8'
+            install 'cffi==1.17.1'
+            install 'pycparser==2.22'
+            install 'pyyaml==6.0.3'
+            install 'rich-click==1.9.9'
+            install 'rich==15.0.0'
+            install 'markdown-it-py==4.2.0'
+            install 'mdurl==0.1.2'
+            install 'pygments==2.19.2'
+        }
+        pyc { src = false }
+    }
+    sourceSets {
+        main { srcDirs = ['src/python', 'staged'] }
+    }
+}

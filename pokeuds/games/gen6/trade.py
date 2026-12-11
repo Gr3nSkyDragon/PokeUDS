@@ -257,7 +257,7 @@ class Gen6Trade:
         self._emit("session", state="trading")
         trade = session.Gen6Session(self.station, self.trainer, self.party, partner.pss_id, self.trades,
                                     queue=self.queue_party, offers=self.offers,
-                                    on_received=self._received, announce=self.announce)
+                                    on_received=self._received, announce=self.announce, game=self.game.key)
         trade.run()
 
     def _received(self, record: bytes) -> None:

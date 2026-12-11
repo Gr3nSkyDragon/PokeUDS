@@ -170,6 +170,7 @@ class Settings:
     plaza: dict = field(default_factory=dict)       # Gen 7 Festival Plaza identity, made once: {pid, id8} (hex)
     language: str = ""                              # a language pack's plugin id; "" is English
     sprites: bool = True                            # download Pokemon sprites from PokeAPI (pokeuds.app.sprites)
+    board_screen: str = "classic"                   # the ESP32 board's screen: "classic" or "sprites" (pokeuds.screen)
     updates: bool = True                            # ask GitHub for a newer release at start (pokeuds.app.update)
     window: dict = field(default_factory=dict)      # the app window's last place and size (gui/window.py)
     pokeldn_banner: bool = True                     # the "Looking for Switch games?" banner, until closed (gui/promo.py)
@@ -214,6 +215,10 @@ class Settings:
         if isinstance(raw, dict) and raw.get("output") == PORTABLE_OUTPUT:
             raw["output"] = default_output()       # the default output follows the folder when the app is moved
         _migrate_output(raw)
+        from . import ios
+
+        if ios.active():                           # iOS moves the app's container on every install and update
+            raw = {k: [ios.rebase(x) for x in v] if isinstance(v, list) else ios.rebase(v) for k, v in raw.items()}
         known = {f.name for f in fields(cls)}
         return cls(**{k: v for k, v in raw.items() if k in known})
 

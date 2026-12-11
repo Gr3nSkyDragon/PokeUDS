@@ -145,10 +145,12 @@ def test_vcadapter_build_is_named(board, monkeypatch):
 
 
 @pytest.mark.parametrize("version, features, build", [
+    ((2, 1), bytes([wire.FEATURE_NO_SWITCH, 0]), "uds"),             # 2.1 from 2.1-ble on sends both bytes
     ((2, 1), wire.FEATURE_NO_SWITCH, "uds"),                       # 2.1-uds: the 3DS side alone
     ((2, 1), 0, "ldn"),                                            # 2.1-ldn: both sides
     ((2, 0), 0, "ldn"),                                            # 2.0-uds had both sides: the ldn line
     ((2, 1), wire.FEATURE_LINK_PORT | wire.FEATURE_NO_SWITCH, "aio"),
+    ((2, 1), bytes([wire.FEATURE_NO_SWITCH | wire.FEATURE_DISPLAY, wire.FEATURE2_BLE]), "ble"),   # 2.1-ble: the 2nd byte
 ])
 def test_lines_are_named(board, monkeypatch, version, features, build):
     from pokeuds.app import board as boards
@@ -156,7 +158,7 @@ def test_lines_are_named(board, monkeypatch, version, features, build):
     def hello(self, data):
         for frame in self.decoder.feed(data):
             if frame.type == wire.Type.HELLO:
-                self._reply(wire.Type.HELLO_ACK, frame.seq, bytes([1, *version]) + bytes(6) + bytes([features]))
+                self._reply(wire.Type.HELLO_ACK, frame.seq, bytes([1, *version]) + bytes(6) + (features if isinstance(features, bytes) else bytes([features])))
             else:
                 self._reply(wire.Type.STATUS, frame.seq, bytes([frame.type]) + struct.pack("<i", 0))
     monkeypatch.setattr(FakeBoard, "write", hello)

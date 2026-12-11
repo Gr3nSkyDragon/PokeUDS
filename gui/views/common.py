@@ -114,8 +114,14 @@ def log_box(lines: list[str], height: int = 220, last: int = 300, app=None) -> f
 
 
 def open_folder(path: str) -> None:
+    from pokeuds.app import android, ios
+
     os.makedirs(path, exist_ok=True)
-    if sys.platform == "win32":
+    if android.active():                         # a phone has no file manager to open: share the folder as a zip
+        android.share_folder(path)
+    elif ios.active():                           # iOS's export sheet takes the zip to Files or iCloud Drive
+        ios.share_folder(path)
+    elif sys.platform == "win32":
         os.startfile(path)  # noqa: S606 - the user's own output folder
     elif sys.platform == "darwin":
         subprocess.Popen(["open", path])

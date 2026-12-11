@@ -19,7 +19,7 @@ plugins are not distributed, reviewed or supported by PokeUDS.
 
 ## Installing a plugin
 
-On **Plugins** (above Board in the side menu), press **Add a plugin...** and choose a `.udsplugin` file, or
+On **Plugins** (above Board in the side menu), press **Add a plugin** and choose a `.udsplugin` file, or
 install one from a [source](#sources) you follow. Read the install screen and accept it. The plugin's tools
 then appear on the Trade page under their game, marked "plugin".
 

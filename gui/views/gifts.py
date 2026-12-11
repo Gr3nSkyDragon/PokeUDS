@@ -80,6 +80,7 @@ class GiftsView(View):
         self.cards: dict[str, list[dict]] = {}
         self.loading = False
         self.selected = ""
+        self.pane = "pick"                   # on a phone (t.compact): "pick" the list or editor, or the "gift"
         self.gift = None                    # pkhex.Gift on show
         self.saved: bank.Entry | None = None
         self.working = False
@@ -125,9 +126,9 @@ class GiftsView(View):
             return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
         modes = MODES
         controls.append(ft.Row([
-            ft.Dropdown(label="Game", value=self.game, width=280, dense=True, on_select=self._game,
+            ft.Dropdown(label="Game", value=self.game, width=t.fit(280), dense=True, on_select=self._game,
                         options=[ft.DropdownOption(key=k, text=v) for k, v in GAMES.items()]),
-            *([ft.Dropdown(label="DS game", value=self.ds_game, width=240, dense=True, on_select=self._ds_game,
+            *([ft.Dropdown(label="DS game", value=self.ds_game, width=t.fit(240), dense=True, on_select=self._ds_game,
                            options=[ft.DropdownOption(key=k, text=v) for k, v in ds.GAME_NAMES.items()])]
               if self.is_ds else []),
             ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in modes], selected=[self.mode],
@@ -138,11 +139,28 @@ class GiftsView(View):
         left = {"official": self._official, "file": self._file, "custom": self._custom}[self.mode]()
         # The page itself does not scroll: the list (or the editor) does, and the gift panel beside it, Start sending
         # and all, stays where it is; it scrolls only when it is taller than the window.
+        if t.compact:                            # a phone: the list or the gift, one at a time
+            chosen = left if self.pane == "pick" else self._result()
+            controls.append(ft.SegmentedButton(segments=[
+                ft.Segment("pick", label=ft.Text("Choose"), icon=ft.Icons.LIST),
+                ft.Segment("gift", label=ft.Text("Gift"), icon=ft.Icons.CARD_GIFTCARD)],
+                selected=[self.pane], show_selected_icon=False, on_change=self._pane_chosen))
+            controls.append(ft.Column([chosen], scroll=ft.ScrollMode.AUTO, expand=True))
+            return ft.Column(controls, spacing=12, expand=True)
         controls.append(ft.Row([
             ft.Column([left], scroll=ft.ScrollMode.AUTO, expand=True),
-            ft.Column([self._result()], scroll=ft.ScrollMode.AUTO, width=400),
+            ft.Column([self._result()], scroll=ft.ScrollMode.AUTO, width=t.fit(400)),
         ], vertical_alignment=ft.CrossAxisAlignment.START, spacing=t.GAP, expand=True))
         return ft.Column(controls, spacing=t.GAP, expand=True)
+
+    def _pane_chosen(self, e) -> None:
+        self.pane = next(iter(e.control.selected or ["pick"]))
+        self.refresh()
+
+    def _to_gift(self) -> None:
+        """A card was chosen or made: a phone shows it (its Gift pane)."""
+        if t.compact:
+            self.pane = "gift"
 
     def _official(self) -> ft.Control:
         cards = self.cards.get(self.helper_game)
@@ -242,6 +260,8 @@ class GiftsView(View):
         ]
         if f["kind"] != "other":
             controls += [pick("shiny", SHINIES), pick("category", CATEGORIES)]
+        if t.compact:                            # a phone: the search on its own line, the filters sharing the next
+            return ft.Column([ft.Row(controls[:1]), ft.Row(controls[1:], spacing=6)], spacing=8, tight=True)
         return ft.Row(controls, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _languages_menu(self, cards: list[dict]) -> ft.Control:
@@ -365,14 +385,14 @@ class GiftsView(View):
                         "names: the gift file the DS beacons carry). Its received date and checksum are put right "
                         "before it is sent."),
                 t.label("The DS game above decides how it is read.", size=12),
-                t.primary("Choose a card file...", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
+                t.primary("Choose a card file", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
                 spacing=12)
         return t.card(
             t.heading("Open a card"),
             t.label(f"A .wc{self.generation} (264 bytes, as PKHeX and the event galleries keep them) or a "
                     f".wc{self.generation}full (784 bytes: the distribution header, then the card). The game above "
                     "decides how it is read."),
-            t.primary("Choose a card file...", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
+            t.primary("Choose a card file", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
             spacing=12)
 
     def _custom(self) -> ft.Control:
@@ -382,6 +402,7 @@ class GiftsView(View):
     def _editor_result(self, gift) -> None:
         """The editor previewed or exported a card: show it in the result panel."""
         self.gift, self.saved = gift, None
+        self._to_gift()
         self.app.ui(self.refresh)
 
     def follow_editor(self, game: str) -> None:
@@ -506,7 +527,7 @@ class GiftsView(View):
             rows.append(t.notice(problem, t.WARN))
         if self.is_ds:
             rows.insert(1, ft.Dropdown(
-                label="The DS game's language", value=self.ds_language or "auto", width=260, dense=True,
+                label="The DS game's language", value=self.ds_language or "auto", width=t.fit(260), dense=True,
                 disabled=sending, on_select=self._ds_language,
                 options=[ft.DropdownOption(key="auto", text="The card's own" if self.generation == 5 else "English"),
                          *[ft.DropdownOption(key=k, text=v) for k, v in ds.LANGUAGE_NAMES.items()]]))
@@ -597,6 +618,7 @@ class GiftsView(View):
 
     def _pick(self, key: str) -> None:
         self.selected = key
+        self._to_gift()
         game, trainer = self.helper_game, self.trainer()
         from pokeuds import pkhex
 
@@ -618,6 +640,7 @@ class GiftsView(View):
         game, trainer = self.helper_game, self.trainer()
         from pokeuds import pkhex
 
+        self._to_gift()
         self._show(lambda: pkhex.shared().gift(game, data=data, trainer=trainer))
 
     # -- inputs and results ---------------------------------------------------------------------

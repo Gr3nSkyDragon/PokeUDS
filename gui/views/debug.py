@@ -32,7 +32,7 @@ class DebugView(View):
             t.label("A simulated DS stands in for the ESP32 board on the DS games' pages: PokeUDS's real Union Room "
                     "host against a scripted DS that trades once and leaves. Two PokeUDS apps, each with one, trade "
                     "with each other online."),
-            ft.Dropdown(label="Simulated console", value=s.port if s.radio == "demo" else "", width=320, disabled=busy,
+            ft.Dropdown(label="Simulated console", value=s.port if s.radio == "demo" else "", width=t.fit(320), disabled=busy,
                         options=[ft.DropdownOption(key=k, text=v) for k, v in DEMOS], on_select=self._demo))
         scan = t.card(
             t.heading("Network scan"),

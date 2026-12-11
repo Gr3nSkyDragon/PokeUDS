@@ -136,6 +136,8 @@ the 232-byte box format PKHeX opens, one file per trade.
 | `pokeuds/capture/` | Azahar-log and sniff transcripts, the protocol decoders behind `analyze` |
 | `pokeuds/games/gen6/delivery.py`, `gen7/delivery.py`, `ds/delivery.py` | Local-wireless Mystery Gift: the beacon fragments, LZ10, Gen 7's OPSSR signing; the DS games' gift beacons |
 | `gui/`, `pokeuds/app/` | The app (Flet) and what it shares with the command line; `gui/assets/` holds the icon |
+| `examples/ios/`, `pokeuds/app/ios.py`, `pokeuds/radio/ble.py` | The iOS app: its Objective-C shell and build, the board over Bluetooth LE on a local socket, and the desktop's Bluetooth radio through bleak ([examples/ios](../examples/ios/README.md)) |
+| `examples/android/`, `pokeuds/app/android.py` | The Android app: its Java shell and build, and the board as a pyserial port over Android's USB ([examples/android](../examples/android/README.md)) |
 | `packaging/`, `scripts/build_exe.py` | The Windows exe's entry point, the icon artwork and the build ([release.md](release.md)) |
 | `services/pkhex/` | PKHeX's side (a .NET program the app runs): building and checking Pokemon, Mystery Gift cards, migration |
 | `profiles/` | Each game's network constants, from captures |

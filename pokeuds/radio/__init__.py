@@ -1,6 +1,8 @@
 """Radio backends. ``open_radio`` turns a command-line spec into a radio:
 
-- ``esp32`` or ``esp32:COM4``: an ESP32-S3 running esp32-uds-bridge (found by USB ID if no port).
+- ``esp32`` or ``esp32:COM4``: an ESP32-S3 running esp32-uds-bridge (found by USB ID if no port); ``esp32:ble`` or
+  ``esp32:ble:NAME`` the same over Bluetooth LE (the 2.1-ble firmware, ``ble.py``); ``esp32:socket://HOST:PORT`` any
+  stream that carries it (the iOS app's Bluetooth).
 - ``ldnd`` or ``ldnd:\\\\.\\pipe\\name``: a USB Wi-Fi adapter through legacy ldnd.exe 0.0.5 (Windows).
 - ``demo:red`` (any VC title; ``gold-tc`` for the Time Capsule; ``x``, ``y``, ``or``, ``as``; ``sun``, ``moon``, ``us``,
   ``um``): a simulated 3DS, no hardware.

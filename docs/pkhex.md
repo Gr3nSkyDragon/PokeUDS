@@ -70,6 +70,7 @@ One JSON object per line each way. Every reply has `ok`; a refused request has `
 | `{"cmd":"card","game":"usum","species":778, ...}` | a card from the editor's fields and its Pokemon (docs/wonder_cards.md) |
 | `{"cmd":"card_fields","game":"usum","data":"<base64>"}` | any card as the editor's fields, which `card` turns back into the same bytes |
 | `{"cmd":"migrate","game":"sm","from":"rby","source":"red","data":"<base64>","trainer":{...}}` | a Gen 1/2/6 record moved to Gen 7, or a Gen 3/4/5 one moved one generation up (below), described as `check` describes one, with `notes`: what the copy lost |
+| `{"cmd":"save","data":"<base64>","name":"main"}` | a game's save file read (any game PKHeX.Core knows; no `game`): its `game`, `generation`, `language` (PKHeX's LanguageID), `trainer`, and `pokemon`, each with its `extension`, `data` (as `check` gives it), `box` (from 1; `null` for the party), `slot`, `species`, `egg` and `checksum`. The Bank page's **Import Save** (docs/gui.md, The bank) |
 
 Wishes, all optional: `level`, `form`, `shiny`, `nature` (0 to 24), `gender` (`male`, `female`),
 `ability` (`1`, `2`, `hidden`), `moves` (up to four move ids), `held_item`, `ball`, `nickname`, and

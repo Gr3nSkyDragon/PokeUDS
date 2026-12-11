@@ -39,14 +39,25 @@ from pathlib import Path
 FIRMWARE_VERSION = (2, 1)
 FIRMWARE = "2.1-uds"
 FEATURE_NIFI_TSF = 0x40        # games/ds/union.py's: what the DS trades need, in images from 0.2.6 on
+FEATURE_DISPLAY = 0x80         # radio/esp32_wire.py's: the Sprites board screen (pokeuds/screen.py), images from 0.2.10 on
 # esptool's chip name -> (the image's chip part, its SHA-256, alpha: not yet seen working on that chip).
 IMAGES = {
-    "ESP32-S3": ("esp32s3", "cbb1bbf868cf0e13fafb75b3c0053b33bb8e02678ab777153c124ad5c460d052", False),
-    "ESP32-C3": ("esp32c3", "0c634ce63cf2b49827236a8b909057226994fea1c98596b948b8a1814475a95d", False),
-    "ESP32-C6": ("esp32c6", "7023617a944023501e7c9ca132aeae7068f80a1e7bcfd71bfcc6c88206356b70", False),
-    "ESP32": ("esp32", "05b7186202526796182cf3358191dfeb9779f0b1ca923ea3db7a9fe602da8140", True),
-    "ESP32-S2": ("esp32s2", "a0525e9fcd0c6f3be95c08d629e69d37fb44bca922def4a986c7e45b9488b6a2", False),
+    "ESP32-S3": ("esp32s3", "4080a37afe52755405091fe8df213bc51b7adb890a00ef8d0ac7719cf6410be2", False),
+    "ESP32-C3": ("esp32c3", "726984de1d90c0de336ccac5514c6f2e3c32c005b8c730d79e93a4dd1e50d71f", False),
+    "ESP32-C6": ("esp32c6", "900daee9e4b52fa909efb26efb0c9ac6c84302de55c9f032abceb6c38ba1681d", False),
+    "ESP32": ("esp32", "cc446b04266ce35c154361e654b0012248b02a065ecce04784d89be6009276e0", True),
+    "ESP32-S2": ("esp32s2", "5e7c0e9e3cfdf54c64c8a871e3fe8cc749fc92e12f59ad2ededa818ccaad2967", False),
 }
+# The Bluetooth line (2.1-ble, pokeuds/radio/ble.py): the board on an iPhone, where the app reaches it over Bluetooth LE.
+# The S2 has no Bluetooth. Built on 2.1-uds: DS side, TSF mode and the sprite screen included. Alpha on every chip: not yet run on a board.
+BLE_FIRMWARE = "2.1-ble"
+BLE_IMAGES = {
+    "ESP32-S3": ("esp32s3", "77afe6f4c1e14b198d626ee6472d6a8698b3adeba6b3fdaea90b613fb5b2b275", True),
+    "ESP32-C3": ("esp32c3", "cd29d31ceac007b7302096f37c443e3dca64e96fe42fdbb44b09009ac7ab3aa9", True),
+    "ESP32-C6": ("esp32c6", "35cd4fd50d0acc4a4264cb1378140a86a89ededf2f5a8f8e3e66790dbe86b35e", True),
+    "ESP32": ("esp32", "f62f70975079ec1bc3487b6a2f41218f8a9dceabd05e0a1f64673425ec0aded0", True),
+}
+LINES = {"uds": (FIRMWARE, IMAGES), "ble": (BLE_FIRMWARE, BLE_IMAGES)}
 CHIPS = tuple(IMAGES)
 IMAGE_BYTES = 8 << 20          # a merged image is well under the flash of the boards it targets
 FLASH_BAUD = "460800"
@@ -57,8 +68,9 @@ BOOTLOADER_OFFSET = {"ESP32": 0x1000, "ESP32-S2": 0x1000}
 from ..radio.esp32 import BRIDGES, S2_CDC_USB, S2_ROM_USB, is_native_radio_port, port_usb_id  # noqa: E402
 
 
-def image_name(chip: str) -> str:
-    return f"esp32-uds-bridge-{FIRMWARE}-{IMAGES[chip][0]}.bin"
+def image_name(chip: str, line: str = "uds") -> str:
+    name, images = LINES[line]
+    return f"esp32-uds-bridge-{name}-{images[chip][0]}.bin"
 
 
 # -- boards ---------------------------------------------------------------------------------------
@@ -136,7 +148,7 @@ class Identity:
 STANDALONE = ("aio", "vcadapter")   # the standalone VC-Adapter board's lines (2.0 on, 1.9)
 
 # What each build is, for the Board page and ``board check``.
-BUILDS = {"uds": "uds line, 3DS side only", "ldn": "ldn line, 3DS and Switch sides",
+BUILDS = {"uds": "uds line, 3DS side only", "ble": "ble line, 3DS and DS sides over USB or Bluetooth LE", "ldn": "ldn line, 3DS and Switch sides",
           "aio": "aio line, VC-Adapter standalone board", "gblink": "GB-Link build, 3DS and Switch sides",
           "vcadapter": "VC-Adapter standalone build", "": "3DS only"}
 
@@ -159,7 +171,7 @@ def identify(port: str) -> Identity:
     from ..radio.esp32 import Esp32Radio
     from ..radio import esp32_wire as wire
 
-    usb_id = port_usb_id(port)
+    usb_id = None if "://" in port or port.startswith("ble") else port_usb_id(port)
     if usb_id == S2_ROM_USB:
         raise RuntimeError("The ESP32-S2 is in download mode. Install firmware or press RESET to run the existing image.")
     radio = Esp32Radio(port)
@@ -168,7 +180,8 @@ def identify(port: str) -> Identity:
         build = ""
         board_line = bool(radio.features & wire.FEATURE_LINK_PORT)       # the standalone board's line
         if radio.version >= (2, 0):          # no Switch side: 2.1-uds; 2.0 never set that bit, its uds had both sides
-            build = "aio" if board_line else "uds" if radio.features & wire.FEATURE_NO_SWITCH else "ldn"
+            build = ("aio" if board_line else "ble" if radio.features2 & wire.FEATURE2_BLE
+                     else "uds" if radio.features & wire.FEATURE_NO_SWITCH else "ldn")
         elif radio.version >= (1, 8):
             build = "vcadapter" if board_line else "gblink"
         return Identity(radio.port_name, radio.version, f"{radio.version[0]}.{radio.version[1]}",
@@ -179,19 +192,24 @@ def identify(port: str) -> Identity:
 
 # -- the firmware PokeUDS carries ---------------------------------------------------------------
 
-def firmware_path(chip: str = "ESP32-S3") -> Path:
-    return Path(__file__).with_name("data") / "firmware" / image_name(chip)
+def firmware_path(chip: str = "ESP32-S3", line: str = "uds") -> Path:
+    return Path(__file__).with_name("data") / "firmware" / image_name(chip, line)
 
 
-def firmware(chip: str = "ESP32-S3") -> Path:
-    """The bundled image (``FIRMWARE``) for ``chip`` (esptool's name), after checking it is the one PokeUDS shipped with."""
-    if chip not in IMAGES:
+def firmware(chip: str = "ESP32-S3", line: str = "uds") -> Path:
+    """The bundled image of ``line`` (uds: ``FIRMWARE``; ble: ``BLE_FIRMWARE``) for ``chip`` (esptool's name), after
+    checking it is the one PokeUDS shipped with."""
+    name, images = LINES[line]
+    if chip not in images:
+        if line == "ble" and chip in IMAGES:
+            raise OSError(f"The {chip} has no Bluetooth, so it cannot run {BLE_FIRMWARE}: it runs on the "
+                          f"{', '.join(BLE_IMAGES)}")
         raise OSError(f"esp32-uds-bridge has no build for the {chip}: it runs on the {', '.join(CHIPS)}")
-    digest = IMAGES[chip][1]
+    digest = images[chip][1]
     if digest is None:
-        raise FileNotFoundError(f"The bundled {FIRMWARE} image for {chip} is pending. Use a VC-Adapter release image "
+        raise FileNotFoundError(f"The bundled {name} image for {chip} is pending. Use a VC-Adapter release image "
                                 "with `pokeuds board flash --firmware IMAGE`.")
-    path = firmware_path(chip)
+    path = firmware_path(chip, line)
     if not path.is_file():
         raise FileNotFoundError(f"{path} is missing: reinstall PokeUDS")
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -210,8 +228,9 @@ def bundled() -> dict[str, Path | str]:
     return out
 
 
-def advice(identity: Identity) -> str:
-    """Why to install PokeUDS's firmware on this board, or "" when it already runs a line PokeUDS works with."""
+def advice(identity: Identity, screen: str = "classic") -> str:
+    """Why to install PokeUDS's firmware on this board, or "" when it already runs a line PokeUDS works with.
+    ``screen``: the board screen style chosen (pokeuds/screen.py); Sprites needs FEATURE_DISPLAY."""
     if identity.build in STANDALONE:
         return (f"This is VC-Adapter's standalone board firmware ({identity.firmware}). PokeUDS uses {FIRMWARE}, the "
                 "line for a board on a computer; installing replaces it.")
@@ -220,6 +239,10 @@ def advice(identity: Identity) -> str:
     if identity.build == "uds" and identity.features >= 0 and not identity.features & FEATURE_NIFI_TSF:
         return (f"PokeUDS includes a newer {FIRMWARE}, which trades with the Gen 4 and Gen 5 DS games. Install it for those; "
                 "the 3DS games work with this one.")
+    if (screen == "sprites" and identity.build == "uds" and identity.features >= 0
+            and not identity.features & FEATURE_DISPLAY):
+        return (f"PokeUDS includes a newer {FIRMWARE}, which draws the Sprites board screen. Install it for that on a "
+                "board with a screen (not an ESP32-S2, which has none); trades work with this one.")
     if has_switch(identity.version, identity.build) and not has_switch(FIRMWARE_VERSION, FIRMWARE.split("-")[1]):
         return (f"Optional: this board's firmware ({identity.firmware}, {describe(identity)}) works, but restarts into its "
                 f"3DS mode each time PokeUDS connects. PokeUDS's {FIRMWARE} has the 3DS side only and never restarts. "
@@ -255,8 +278,9 @@ def check_image(path: str | Path, chip=None) -> None:
         raise esptool.FatalError(f"{path}: the image's checksum does not match")
 
 
-def flash(port: str, image: str | Path | None = None, say=print) -> None:
-    """Detect the chip, pick its image (or check ``image`` against it) and write it at 0x0 on one connection."""
+def flash(port: str, image: str | Path | None = None, say=print, line: str = "uds") -> None:
+    """Detect the chip, pick its image of ``line`` (or check ``image`` against it) and write it at 0x0 on one
+    connection."""
     import esptool
 
     if image is not None and not Path(image).is_file():
@@ -272,12 +296,12 @@ def flash(port: str, image: str | Path | None = None, say=print) -> None:
             raise esptool.FatalError(f"this is an {name}; esp32-uds-bridge runs on the {', '.join(CHIPS)}")
         if image is None:
             try:
-                image = firmware(name)
+                image = firmware(name, line)
             except OSError as error:
                 raise esptool.FatalError(str(error)) from error
         image = Path(image)
         check_image(image, chip)
-        alpha = " (alpha: not yet tried on this chip)" if IMAGES[name][2] else ""
+        alpha = " (alpha: not yet tried on this chip)" if LINES[line][1].get(name, IMAGES[name])[2] else ""
         say(f"Writing {image.name} to the {name} on {port}{alpha} (this erases keys stored on the board)")
         esptool.main(["--baud", FLASH_BAUD, "--after", "hard-reset", "write-flash", "0x0", str(image.resolve())], esp=chip)
     if name == "ESP32-S2":

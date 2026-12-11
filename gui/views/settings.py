@@ -57,9 +57,9 @@ class SettingsView(View):
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if gen7_ok else ft.Icons.ERROR_OUTLINE,
                             color=t.GOOD if gen7_ok else t.WARN, size=18),
                     ft.Text(gen7_path or "No key installed", color=t.TEXT, size=14, expand=True)], spacing=8),
-            ft.Row([t.primary("Choose distributor..." if not gen7_path else "Replace distributor...",
+            ft.Row([t.primary("Choose distributor" if not gen7_path else "Replace distributor",
                               self._pick_distributor, ft.Icons.KEY),
-                    t.secondary("Choose key file...", self._pick_gen7_key, ft.Icons.FOLDER_OPEN)],
+                    t.secondary("Choose key file", self._pick_gen7_key, ft.Icons.FOLDER_OPEN)],
                    spacing=8, wrap=True),
             *([t.label(gen7_problem, color=t.WARN)] if gen7_problem and gen7_path else []),
             *([t.label(_gen7["message"], color=_gen7["color"])] if _gen7["message"] else []))
@@ -70,7 +70,7 @@ class SettingsView(View):
         problem = name_problem(s.trainer_name)
         trainer = t.card(
             t.heading("Trainer"),
-            ft.TextField(label="Name the 3DS sees", value=s.trainer_name, width=260, max_length=7,
+            ft.TextField(label="Name the 3DS sees", value=s.trainer_name, width=t.fit(260), max_length=7,
                          on_blur=self._name, error=problem or None))
         from pokeuds.app import i18n
 
@@ -82,7 +82,7 @@ class SettingsView(View):
             t.label("Logs, file names and the command line stay English."),
             # A built-in language's entry carries its machine-translation tag ("日本語 · 機械翻訳"), so the chosen
             # one shows it here, in that language, and nowhere else.
-            ft.Dropdown(value=chosen, width=320, dense=True, on_select=self._language,
+            ft.Dropdown(value=chosen, width=t.fit(320), dense=True, on_select=self._language,
                         options=[ft.DropdownOption(key="", text="English")]
                         + [ft.DropdownOption(key=b.id, text=b.label()) for b in built_in]
                         + [ft.DropdownOption(key=p.id, text=f"{p.name} ({p.locale})") for p in packs]))
@@ -97,6 +97,19 @@ class SettingsView(View):
                                        "already downloaded show.")],
                               spacing=4, expand=True),
                     ft.Switch(value=s.sprites, on_change=self._sprites)]))
+        # The ESP32 board's OLED (pokeuds/screen.py): its own scenes, or pokeldn's sprite scenes driven from here.
+        from pokeuds import screen
+
+        board_screen = t.card(
+            t.heading("Board screen"),
+            t.label("What an ESP32 board with a screen shows. Classic: its own scenes, a ball rolling along the cable. "
+                    "Sprites: the trade itself, each Pokemon's sprite sent and received, as pokeldn draws it. Sprites "
+                    "needs the board's 2.1-uds firmware from December 2026 or later, and applies from the next "
+                    "connection."),
+            ft.Dropdown(value=s.board_screen if s.board_screen in screen.STYLES else screen.STYLES[0], width=320,
+                        dense=True, on_select=self._board_screen,
+                        options=[ft.DropdownOption(key="classic", text="Classic"),
+                                 ft.DropdownOption(key="sprites", text="Sprites")]))
         root = update.install_root()
         updates = t.card(
             ft.Row([ft.Column([t.heading("Updates"),
@@ -128,7 +141,8 @@ class SettingsView(View):
                                t.label("Adds a Debug page: the demo radio, a network scan and capture analysis.")],
                               spacing=4, expand=True),
                     ft.Switch(value=s.debug, on_change=self._debug)]))
-        return ft.Column([c for c in (t.title("Settings"), keys, gen7, output, trainer, language, helper, art, updates,
+        return ft.Column([c for c in (t.title("Settings"), keys, gen7, output, trainer, language, helper, art, board_screen,
+                                      updates,
                                       desktop, debug)
                           if c is not None] + [
                           t.label(f"PokeUDS {__version__}", size=12)],
@@ -240,6 +254,12 @@ class SettingsView(View):
 
         self.app.settings.sprites = bool(e.control.value)
         sprites.CACHE.online = self.app.settings.sprites
+        self.app.save()
+
+    def _board_screen(self, e) -> None:
+        from pokeuds import screen
+
+        self.app.settings.board_screen = e.control.value or screen.STYLES[0]
         self.app.save()
 
     def _shortcut(self, e) -> None:

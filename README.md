@@ -114,6 +114,23 @@ notarized by Apple, so the first time it is refused: open it once, then System S
 **Open Anyway**. Your Pokemon are kept in `~/Library/Application Support/PokeUDS/bank`, outside the app, so replacing
 `PokeUDS.app` with a newer one leaves them alone (Settings can point the bank somewhere else).
 
+**Android (experimental):** download `PokeUDS-android-arm64.apk` on the phone, open it and allow installing from
+that app when Android asks. The board plugs into the phone's USB-C port (a USB-C to USB-C cable, or an OTG adapter;
+some phones need OTG turned on in Settings first). The app asks for USB access when the board is plugged in; tap
+**Allow**. It is the same app with the pages one at a time: a tab bar at the bottom (Trade, Gifts, GTS, Bank, and More
+for the rest). The GBA page and the USB Wi-Fi adapter are not in it. It does not update itself: when a new version is out, More
+shows **Update**, which opens the release page; install the new APK over the old one, which keeps your bank and
+settings. No trade has been tried on a real phone yet
+([examples/android](examples/android/README.md)).
+
+**iPhone and iPad (experimental, not yet built or tried):** `PokeUDS-ios.ipa` is unsigned: install it with
+AltStore or SideStore, which sign it with your own Apple ID. To be told of updates, add the source
+`https://gr3nskydragon.github.io/PokeUDS/altstore.json` in AltStore or SideStore (Sources, +) and install from there. An iPhone cannot use a USB serial device, so the app
+reaches the board over **Bluetooth LE**; the board needs USB only for power (a charger or power bank). That needs an
+ESP32-S3, C3, C6 or classic ESP32 (the S2 has no Bluetooth) running the Bluetooth firmware, 2.1-ble: install it once
+from the desktop app's Board page, **Install 2.1-ble (Bluetooth, for iPhone)**. It carries the 3DS and DS sides of 2.1-uds; no trade has been tried
+over Bluetooth yet ([examples/ios](examples/ios/README.md)).
+
 **Linux:** there is no packaged app; run it from source, below.
 
 **From source** (any OS, Python 3.11 or newer):
@@ -195,6 +212,8 @@ Read [Start here](docs/guide.md).
 | Installing or writing plugins and language packs, the USB Wi-Fi adapter's setup | [Plugins](docs/plugins.md) |
 | The GBA page (experimental) | [The GBA page](docs/wmb.md) |
 | Using PokeUDS from a terminal | [Command-line instructions](docs/cli.md) |
+| The Android app: how it is built and how it works | [Android](examples/android/README.md), [Phones](docs/gui.md#phones) |
+| The iPhone app and the board over Bluetooth LE | [iOS](examples/ios/README.md) |
 | Each game: what to do on the console, and how its protocol works | [Virtual Console](docs/vc.md), [DS games (Gen 4 and 5)](docs/ds.md), [Gen 6](docs/gen6.md), [Gen 7](docs/gen7.md) |
 | Code layout and tests | [Architecture](docs/architecture.md) |
 | Local wireless and captures | [UDS](docs/uds.md), [captures](docs/captures.md) |
@@ -203,13 +222,13 @@ Read [Start here](docs/guide.md).
 ## Credits
 
 PokeUDS follows [pokeldn](https://github.com/Decryptu/pokeldn) by [Decryptu](https://github.com/Decryptu), which
-does the same for the Switch: the app's shape and design, its PKHeX integration and updater, and code taken from it
-under the AGPL-3.0. pokeldn is a fork of
+does the same for the Switch: the app's shape and design, its PKHeX integration and updater, the Sprites board
+screen's animations (pokeldn's OLED scenes, ported to the board's firmware), and code taken from it under the AGPL-3.0. pokeldn is a fork of
 [MercuryEnigma/frlg-ldn-trade](https://github.com/MercuryEnigma/frlg-ldn-trade), itself a fork of
 [tornadus/frlg-ldn-trade](https://github.com/tornadus/frlg-ldn-trade): Tornadus's proof of concept, a computer
 emulating FireRed and LeafGreen trades with a real Switch over local wireless, is the other heavy influence on PokeUDS
 and the project that kickstarted the initial research which led to this project's creation. PokeUDS asks the same
-question of the 3DS.
+question of the 3DS. The Android and iOS apps' shells (`examples/android`, `examples/ios`) and the PKHeX library they use are adapted from pokeldn's phone apps.
 
 The 3DS protocols were read off logs of retail trades; AI tools helped reverse engineer them and write parts of the
 code.

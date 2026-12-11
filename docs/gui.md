@@ -25,7 +25,7 @@ other chips can join the firmware list later without renaming anything.
 | page | what it does |
 |---|---|
 | Trade | pick the game, who hosts, the Pokemon to offer (or the Online switch, experimental, beside PokeUDS's Joins/Hosts choice, and a room code: the partner's Pokemon is offered instead, docs/online.md; or Touch Trade beside it, experimental, for trade evolutions: the 3DS's own Pokemon is offered back, docs/cli.md; the two switches turn each other off; the Gen 4 DS games have both too, docs/online.md, The DS games; the DS games gray out Joins, as PokeUDS can only host a DS, docs/ds.md), Start in the session panel on the right, which follows the run, an online partner included: radio, 3DS connected, link up, Pokemon received, what happened, the log (each run's log is also saved in `<data>/logs`, `Data/logs` beside the packaged app; the newest 30 are kept) |
-| Bank | every Pokemon the app keeps, received ones included: details, PKHeX legality (a Pokemon from the received folder is checked on its own when it arrives; Check is for files added by hand), offer in a trade, List on the GTS, Time Capsule copy, import, export, delete |
+| Bank | every Pokemon the app keeps, received ones included: details, PKHeX legality (a Pokemon from the received folder is checked on its own when it arrives; Check is for files added by hand), offer in a trade, List on the GTS, Time Capsule copy, import (files, or every Pokemon in a save file), Migrate, export, delete |
 | GTS | list a banked Pokemon against one to three wants, browse other players' listings by format and species and offer on one, and see where your listings and offers stand (Yours shows what is still going; traded, taken-down and ended ones wait under History); Check now settles them (docs/online.md) |
 | Gifts | Gen 6/7 Mystery Gift cards, and Gen 4/5's under Nintendo DS: PKHeX's official events (Pokemon, items and Gen 4's key items, filtered by what they give, language, shininess and legendary or mythical; the list scrolls and the gift panel stays in view), a `.wc6`/`.wc7` (or full) file (for the DS `.pcd`/`.wc4`/`.myg`, `.pgf`/`.wc5full`/`.bin`), or a custom card from the editor (every field, Customize any card, save as `.udsgift`, export `.wc6`/`.wc7`); the card's Pokemon into the bank and a trade; a card sent over local wireless as an event distribution did: Gen 6 and Gen 7 to the 3DS (Gen 7 signed with the key from Settings; Mystery Gift, Get via Local Wireless on the 3DS), Gen 4 and Gen 5 to the DS (docs/mystery_gift.md, docs/wonder_cards.md) |
 | GBA | experimental groundwork, not working yet: builds a DS Download Play sender firmware from your GBA BIOS and DS Download Station dumps and flashes it to an ESP32, replacing the trading firmware until the Board page installs it again (docs/wmb.md) |
@@ -33,7 +33,7 @@ other chips can join the firmware list later without renaming anything.
 | Plugins | installed plugins: on and off, update, remove, add from a file or a followed source, the install screen (docs/plugins.md); the **Radio: USB Wi-Fi adapter** section (ldnd.exe, linux-firmware, the adapter, starting and stopping ldnd, docs/hardware.md) and the switch that picks the radio trades use: the ESP32 board, the adapter, or a plugin's radio |
 | Board | ESP32 boards (the S3, C3, C6 and S2; alpha: the classic ESP32): their firmware and line, install the included esp32-uds-bridge 2.1-uds for the board's chip (and say when a board's 2.1-uds predates the DS trades), Use for trades (`board ...` children; docs/hardware.md) |
 | Docs | these documents, as pokeldn's Docs page: Start here (`docs/guide.md`), then every page in `docs/` in the order and groups `docs/nav.toml` gives; a search over every section; links between the pages open here, web links in the browser, other repository files on GitHub. The docs ship inside the app, so it works offline (`gui/views/docs.py`) |
-| Settings | `aes_keys.txt`, the Gen 7 Mystery Gift Key (extracted from your Gen 7 Local Distributor dump into `rsa_d_key.txt`), the output folder, the trainer name the 3DS sees, the app language (English, a built-in machine translation tagged as one, or an installed language pack laid over it), a desktop shortcut (the Windows app), Debug tools |
+| Settings | `aes_keys.txt`, the Gen 7 Mystery Gift Key (extracted from your Gen 7 Local Distributor dump into `rsa_d_key.txt`), the output folder, the trainer name the 3DS sees, the app language (English, a built-in machine translation tagged as one, or an installed language pack laid over it), Pokemon sprites, the Board screen (Classic or Sprites, docs/hardware.md), a desktop shortcut (the Windows app), Debug tools |
 
 Above every page, a banner points players looking for the Switch games to
 [pokeldn](https://github.com/Decryptu/pokeldn) ("Looking for Switch games? Check out PokeLDN on GitHub.", the
@@ -75,6 +75,34 @@ starting it. The steps below the choice say what to do on the 3DS. Under the hoo
 network differs by game: in the PSS (Gen 6) and for the VC it matches the label, but in the Festival Plaza (Gen 7)
 the invited player hosts it (docs/gen7.md), so **Joins** has PokeUDS host the trade network and the 3DS join it,
 and **Hosts** has PokeUDS join the 3DS's. The session panel and the log report the network role.
+
+## Phones
+
+The Android app ([examples/android](../examples/android/README.md)) is this app in a WebView. Below 760 points wide
+(`gui/theme.py`'s `COMPACT_WIDTH`; a phone held upright, or a narrow window) the layout changes:
+
+| | |
+|---|---|
+| navigation | a tab bar at the bottom: Trade, Gifts, GTS, Bank, and More, a list of the other pages, in place of the rail |
+| Trade | one panel at a time, chosen at the top: Games, Options (who hosts, the Pokemon, the switches), Session; picking a game moves to Options and Start to Session |
+| Gifts | the list or the gift: choosing a card, opening a file or saving the editor shows the gift; Choose goes back |
+| Bank | the list or the Pokemon chosen |
+| Docs | the list of pages, or one page with an **All docs** button back |
+| fields | no wider than 300 points; filter rows scroll sideways; headers wrap |
+
+The width is read when the page opens and again whenever it changes, so turning the phone round switches between
+the two layouts. On Android the Board page also says what it sees on USB: no board, a board waiting for USB access
+(**Allow USB access**), access refused, or the board ready; when no board is found it says where OTG is turned on.
+Runs go on the app's own interpreter there (`runner.InProcess`): Android starts no second Python.
+
+On a phone the interface is Flet's web client, offline, and it draws every letter itself: it cannot use the phone's
+fonts. `gui/web` is laid over its files (`gui/main.py`): the loading screen shows the PokeUDS mark
+(`icons/loading-animation.png`, from `scripts/make_icon.py`) in place of Flet's logo, and `assets/fonts` holds the
+pieces of the Noto fonts it asks for when Roboto lacks a character, so Japanese, Korean and Chinese text (names and
+the translations) and the games' symbols (♪, ☆) show with no network. They are mirrored from Google Fonts by
+`python scripts/web_fonts.py` (about 15 MB, SIL Open Font License, each family's `OFL.txt` beside it), and must be
+again after a Flet update, which renames them: `tests/test_web_fonts.py` fails until then. The desktop app draws with
+the computer's own fonts and leaves `gui/web` out.
 
 ## How it runs a trade
 
@@ -124,7 +152,7 @@ it is `<data folder>/bank`. Settings' `bank` overrides both.
 ```
 Gen 6/20261104-153012_025_Sparky_1a2b3c4d.pk6    the record: .pk1/.pk2 as PokeUDS writes them, .pk3 to .pk8 decrypted and stored, as PKHeX opens them
 Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it holds one, beside its .pk2
-.info/20261104-153012_025_Sparky_1a2b3c4d.json   source (received, imported, built, converted, gift, migrated, gts), when, the file it came from, a note, PKHeX's verdict
+.info/20261104-153012_025_Sparky_1a2b3c4d.json   source (received, imported, built, converted, gift, migrated, gts, save), when, the file it came from, a note, PKHeX's verdict
 .info/received.json                              the received files already deposited
 .gts/                                            the GTS's listings and offers, each with the record that left the bank (docs/online.md)
 ```
@@ -134,9 +162,24 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
   the Bank page opens, files there that it has not seen are deposited; one deleted from the bank is not
   brought back (`.info/received.json` remembers what was seen).
 - **One copy each:** a Pokemon already banked is not added again, whatever its file name, and also after a trade there and back: what a trade writes into a record (Gen 6/7: the handling trainer, geolocations, memories, friendship and affection, the checksum; Gen 2: friendship) does not count. Anything else does, so a Pokemon that levelled up, learned a move or evolved is a new entry. Copies banked before this check existed show a **Remove duplicates** button, which keeps the oldest copy of each and moves an offer on a removed copy to it.
-- **Import** takes `.pk1` to `.pk8` and `.ek3` to `.ek8` (encrypted records are stored decrypted;
+- **Each row** shows the Pokemon's own name, as its game shows it, in its own language whatever language the app
+  is in, then the species in English when that differs (a Japanese Sentret: オタチ (Sentret); a Pikachu named
+  Sparky: Sparky (Pikachu)), and its game language's tag as the summary screens show it (JPN, ENG, FRE, ITA, GER,
+  SPA, KOR, CHS, CHT). Gen 3 to 8 records hold their language; a Gen 1/2 one shows a tag when the bank knows its
+  game's (a Japanese or Korean record, one received from a Virtual Console game, or one from a save file). Sun/Moon
+  and Ultra Sun/Ultra Moon keep Chinese text in private codes, which the bank shows as the games do
+  (`pokeuds/app/data/gen7_zh.json`, made from PKHeX.Core by `scripts/gen7_chinese.py`); the record keeps the codes.
+- **Import Files** takes `.pk1` to `.pk8` and `.ek3` to `.ek8` (encrypted records are stored decrypted;
   a `.pk8` only of a species the 3DS games have),
   with a `.pk2`'s `.mail` beside it.
+- **Import Save** takes a game's save file (`.sav`, `.dsv`, `sav.dat`, a 3DS game's `main`, any name) and puts
+  every Pokemon in its party and boxes into the bank as it is: PKHeX reads the save (`services/pkhex/Saves.cs`), and
+  the save is not changed. Generation 1 to 7 (and Sword/Shield Pokemon of species the 3DS games have) are kept;
+  formats the bank does not hold (Let's Go, BDSP, Legends, Scarlet/Violet) are left out and counted, as are a damaged
+  slot and a Pokemon already in the bank. Eggs come in too. Each one's details show the save, its game and the box
+  and slot it was in (`.info`: `save`, `save_game`, `save_slot`); its source is **Save file**. It needs PKHeX, so the
+  button is off where PKHeX is missing. On a phone it is the way into the bank for Pokemon from an emulator's save
+  or a save dumped from a cartridge. `pokeuds bank import-save` does the same from the command line.
 - **Add to a trade queue** lists the games that take the record (a `.pk1` or `.pk2` reaches both VC games,
   the Time Capsule converting it on the way; a `.pk4` the Gen 4 DS games; a `.pk5` the Gen 5 ones; a `.pk6` X/Y and
   ORAS; a `.pk7` Sun/Moon and Ultra Sun/Ultra Moon; an older record also a newer game, through its migration) and adds
@@ -147,7 +190,9 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
 - **Check** asks PKHeX (docs/pkhex.md) and keeps the answer with the record.
 - **Check all** (the header) checks every record in turn, with a Stop button; the illegal ones are then shown
   through the **Not legal** filter.
-- **Migrate to a later generation** makes a copy for a newer game, the way the real games and apps do it, through
+- **Migrate** (just before the Escape Rope, for the selected Pokemon) asks which generation to move it to, and lists
+  only those it can reach, Sword and Shield's (the Escape Rope's copy, below) among them; a copy made before is
+  shown instead of made again. It makes a copy for a newer game, the way the real games and apps do it, through
   PKHeX.Core's own versions of them (docs/pkhex.md). The original stays in the bank as it was. A copy can't go back.
 
   | From | To | The same as |
@@ -168,7 +213,7 @@ Gen 2/20261104-153012_155_Cynda_5e6f7a8b.mail    a Gen 2 Pokemon's mail, when it
   and Not legal.
 - **Escape Rope** (the filter row's far end) lists everything Sword/Shield can take: the species and forms they
   have (`pokeuds/app/data/swsh_present.json`, from PKHeX: `scripts/swsh_present.py`), and the `.pk8` copies already
-  made. A record's **Migrate to SwSh** makes a `.pk8` copy as Pokemon HOME would bring it to Sword/Shield, kept
+  made. **Migrate**'s Generation 8 makes a `.pk8` copy as Pokemon HOME would bring it to Sword/Shield, kept
   beside the original, once (asking again shows that copy). An older record goes through its `.pk7` copy (the
   one made before, else a new one, kept too), as it would through Transporter and Bank to HOME. The copy keeps the
   game it came from, so the Switch games show its origin mark: the Game Boy for a Virtual Console Pokemon, the

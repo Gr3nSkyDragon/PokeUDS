@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ... import pkx, status
+from ... import pkx, screen, status
 from ...nex import prudp
 from ...uds import Role, Station
 from ...uds.station import UdsError
@@ -93,6 +93,7 @@ class Gen6Session:
     clock: Callable[[], float] = time.monotonic
     step_timeout: float = 300.0          # Longest wait for the console (a human picks and confirms).
     announce: bool = True                # Emit status events.
+    game: str = "xy"                     # The game's key, for the board's screen (pokeuds.screen).
     received: list[bytes] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -423,6 +424,7 @@ class Gen6Session:
             if record:
                 break
             log.info("the console declined the trade; offering again")
+        screen.traded(self.game, lambda: screen.of_pkx(record))    # both said yes: the console's animation follows the swap
         self._command(wire.TRADE, wire.CMD_DONE, wire.DONE)
         self.take(wire.TRADE, wire.CMD_DONE, "the swap")
         self.received.append(record)
@@ -432,6 +434,7 @@ class Gen6Session:
         self._emit("phase", phase="swapped")
         self._hub += 1
         self.sync_point(self._hub)
+        screen.arrived()          # the console asks for this sync once its animation is over
         self._command(wire.TRADE, wire.CMD_STATE, wire.STATE_IDLE)
         self.take(wire.TRADE, wire.CMD_STATE, "the trade screen to reopen")
         if self.host:
@@ -497,6 +500,7 @@ class Gen6Session:
         return record
 
     def _send_offer(self, record: bytes, first: bool) -> None:
+        screen.offer(self.game, lambda: screen.of_pkx(record))
         if first:
             self._command(wire.TRADE, wire.CMD_STATE, wire.STATE_OFFERING)
         self._command(wire.TRADE, wire.CMD_POKEMON, pkx.encrypt(record))

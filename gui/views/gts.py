@@ -144,7 +144,7 @@ class GtsView(View):
         for url, ok, detail in self.relay_check:
             rows.append(ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if ok else ft.Icons.ERROR_OUTLINE,
                                         color=t.GOOD if ok else t.BAD, size=16),
-                                ft.Text(url, size=13, color=t.TEXT, width=280, selectable=True),
+                                ft.Text(url, size=13, color=t.TEXT, width=t.fit(280), selectable=True),
                                 t.label(detail, size=12, selectable=True, expand=True)], spacing=8))
         if not answered:
             rows.append(t.label("None answered. If this computer is online, a firewall or antivirus may be blocking "
@@ -202,7 +202,7 @@ class GtsView(View):
             return t.card(*rows)
         chosen = next((e for e in entries if e.id == self.listing_entry), None)
         rows.append(ft.Dropdown(
-            label="From the bank", value=chosen.id if chosen else None, width=460, dense=True, disabled=busy,
+            label="From the bank", value=chosen.id if chosen else None, width=t.fit(460), dense=True, disabled=busy,
             options=[ft.DropdownOption(key=e.id, text=f"{e.describe()} (.{e.extension})") for e in entries[:300]],
             on_select=self._pick_entry))
         if chosen is None:
@@ -288,12 +288,12 @@ class GtsView(View):
     def _browse_card(self, busy: bool) -> ft.Control:
         options = species_options(self.browse_format)
         rows: list[ft.Control] = [t.heading("Browse"), ft.Row([
-            ft.Dropdown(label="Format", value=self.browse_format, width=400, dense=True, disabled=busy,
+            ft.Dropdown(label="Format", value=self.browse_format, width=t.fit(400), dense=True, disabled=busy,
                         options=[ft.DropdownOption(key=k, text=v) for k, v in FORMATS], on_select=self._pick_format),
             pick_box("Offering", self.browse_species, [(0, "Any Pokemon")] + options, self._pick_browse_species,
                      width=220, disabled=busy, redraw=self.refresh),
             t.secondary("Look", lambda e: self._background("browse", self._browse_work), ft.Icons.SEARCH, disabled=busy),
-        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)]
+        ], spacing=8, run_spacing=8, wrap=t.compact, vertical_alignment=ft.CrossAxisAlignment.CENTER)]
         if self.found is None:
             rows.append(t.label("Look to see the open listings.", size=12))
         elif not self.found:
@@ -319,7 +319,7 @@ class GtsView(View):
                 side = [t.label("Nothing in your bank fits", size=12)]
             else:
                 pick = self.offer_choice.get(listing.id) or fits[0].id
-                side = [ft.Dropdown(value=pick, width=260, dense=True, disabled=busy,
+                side = [ft.Dropdown(value=pick, width=t.fit(260), dense=True, disabled=busy,
                                     options=[ft.DropdownOption(key=e.id, text=e.describe()) for e in fits[:50]],
                                     on_select=lambda e, k=listing.id: self.offer_choice.__setitem__(k, e.control.value)),
                         t.primary("Offer", lambda e, l=listing: self._offer(l), ft.Icons.SWAP_HORIZ, disabled=busy)]
