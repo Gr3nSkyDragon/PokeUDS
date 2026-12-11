@@ -89,14 +89,14 @@ def test_a_listing_is_offered_on_and_traded(world):
     assert offered.detail() == "Offered, waiting for the lister's app (for Pikachu Lv 30)"
     assert ben.round(world.pool) == []                                  # sent; Ann's app has not opened
     world.later(3 * DAY)
-    assert ann.round(world.pool) == ["Pikachu Lv 30 was traded for Eevee 'Vee' Lv 30, now in the bank"]
+    assert ann.round(world.pool) == ["Pikachu Lv 30 was traded for Vee (Eevee) Lv 30, now in the bank"]
     got = ann.bank.entries()[0]
     assert held(ann) == ["Eevee"] and got.source == "gts" and got.legal is True and "with Ben" in got.note
     assert got.data() == eevee_data and ann.items()[0].status == "traded" and not ann.live()
     assert ben.browse(world.pool) == []                                 # the listing reads as traded now
 
     world.later(DAY)
-    assert ben.round(world.pool) == ["Eevee 'Vee' Lv 30 was traded for Pikachu 'Sparky' Lv 30, now in the bank"]
+    assert ben.round(world.pool) == ["Vee (Eevee) Lv 30 was traded for Sparky (Pikachu) Lv 30, now in the bank"]
     mine = ben.bank.entries()[0]
     assert held(ben) == ["Pikachu"] and mine.data() == pikachu_data and mine.source == "gts" and "with Ann" in mine.note
     assert ben.items()[0].status == "traded" and not ben.live()
@@ -149,15 +149,15 @@ def test_the_first_valid_offer_wins_and_the_rest_come_back(world):
     cat.round(world.pool)
     world.later(60)
     said = ann.round(world.pool)
-    assert len(said) == 1 and "Eevee 'First'" in said[0] and [e.nickname for e in ann.bank.entries()] == ["First"]
-    assert cat.round(world.pool) == ["Eevee 'Second' Lv 30 is back in the bank: the listing was already traded"]
+    assert len(said) == 1 and "First (Eevee)" in said[0] and [e.nickname for e in ann.bank.entries()] == ["First"]
+    assert cat.round(world.pool) == ["Second (Eevee) Lv 30 is back in the bank: the listing was already traded"]
     assert [e.nickname for e in cat.bank.entries()] == ["Second"] and cat.items()[0].status == "returned"
     assert cat.items()[0].detail() == "Returned to the bank: the listing was already traded"
     assert "Pikachu" in ben.round(world.pool)[0] and held(ben) == ["Eevee", "Pikachu"]
 
     # Dan read the listing before it was traded and offers after: Ann's app is closed, the listing itself tells him.
     dan.offer(put(dan, 133, "Late", ec=3), listing, "Dan")
-    assert dan.round(world.pool) == ["Eevee 'Late' Lv 30 is back in the bank: "
+    assert dan.round(world.pool) == ["Late (Eevee) Lv 30 is back in the bank: "
                                      "the listing was traded with someone else"]
     assert held(dan) == ["Eevee"]
     assert ann.round(world.pool) == [] and held(ann) == ["Eevee"]       # nothing of Dan's is left to answer
@@ -227,7 +227,7 @@ def test_a_listing_taken_down_returns_everything(world):
         ann.withdraw(ann.items()[0])
     assert ben.round(world.pool) == []                                  # Ann's app has not said so yet
     assert ann.round(world.pool) == [] and ann.browse(world.pool) == [] and len(ann.bank.entries()) == 1
-    assert ben.round(world.pool) == ["Eevee 'Vee' Lv 30 is back in the bank: the listing was taken down"]
+    assert ben.round(world.pool) == ["Vee (Eevee) Lv 30 is back in the bank: the listing was taken down"]
     assert held(ben) == ["Eevee"] and ben.round(world.pool) == [] and held(ben) == ["Eevee"]
 
 
@@ -241,7 +241,7 @@ def test_a_listing_ends_after_thirty_days(world):
     assert ben.round(world.pool) == [] and len(ben.browse(world.pool)) == 1
     world.later(DAY + 2 * wire.SKEW)                                    # neither app opened in time
     assert ben.browse(world.pool) == []
-    assert ben.round(world.pool) == ["Eevee 'Vee' Lv 30 is back in the bank: the listing ended"]
+    assert ben.round(world.pool) == ["Vee (Eevee) Lv 30 is back in the bank: the listing ended"]
     assert ann.round(world.pool) == ["Pikachu Lv 30: the listing ended after 30 days and the Pokemon is back in the bank"]
     assert held(ann) == ["Pikachu"] and held(ben) == ["Eevee"] and ann.items()[0].status == "expired"
     assert ann.round(world.pool) == [] and len(ann.bank.entries()) == 1
@@ -396,16 +396,16 @@ def test_the_gts_page(world, monkeypatch, tmp_path):
     ben.control()                                                       # the listing row, with what fits
     ben._offer(ben.found[0])
     wait(ben)
-    assert ben.message.startswith("Offered Eevee 'Vee' Lv 30 for Pikachu Lv 30") and ben.found == []
+    assert ben.message.startswith("Offered Vee (Eevee) Lv 30 for Pikachu Lv 30") and ben.found == []
     assert ben.gts.items()[0].status == "waiting"
 
     _, ann_again = page("ann")
     ann_again.settle()                                                  # the app opens: the trade settles
     wait(ann_again)
-    assert "traded for Eevee 'Vee' Lv 30" in ann_again.message and held(ann_again.gts) == ["Eevee"]
+    assert "traded for Vee (Eevee) Lv 30" in ann_again.message and held(ann_again.gts) == ["Eevee"]
     ben._background("round", ben._round_work)
     wait(ben)
-    assert "traded for Pikachu 'Sparky' Lv 30" in ben.message and held(ben.gts) == ["Pikachu"]
+    assert "traded for Sparky (Pikachu) Lv 30" in ben.message and held(ben.gts) == ["Pikachu"]
     ben.control()
     ann_again.control()
 

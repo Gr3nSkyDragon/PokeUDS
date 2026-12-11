@@ -88,6 +88,32 @@ it is missing). The simulator has no Bluetooth, so a board can only be reached f
 A `v*` tag's release workflow builds `PokeUDS-ios.ipa` on a macOS runner. It is unsigned: AltStore or SideStore
 signs it on the phone with the player's own Apple ID.
 
+### AltStore source
+
+Players who add the source `https://gr3nskydragon.github.io/PokeUDS/altstore.json` to AltStore or SideStore
+(Sources, +) install the app from there and are told when a new release has it. `.github/workflows/altstore.yml`
+makes the source again whenever a release is published, unpublished, edited or deleted, with
+`scripts/altstore_source.py`, and GitHub Pages serves it with the app's icon. Nothing is done by hand per release.
+
+- It lists every **published** release that has `PokeUDS-ios.ipa`, newest version first; AltStore offers an update
+  when the first one differs from the installed app. A draft is never listed: its files cannot be downloaded.
+- `version` and `buildVersion` are the tag's version; `build.py` sets the bundle's `CFBundleShortVersionString` and
+  `CFBundleVersion` to the same, and the script stops if the newest .ipa says another version.
+- AltStore refuses an app whose permissions differ from the source's, so the bundle ID and every `...UsageDescription`
+  text are read from the newest .ipa's `Info.plist`. The list of entitlements is empty: the .ipa is signed ad hoc
+  with none, and AltStore's own signing ones are not listed.
+- A release event runs on its tag, and GitHub Pages deploys only from `main` by default, so the workflow's first job
+  starts it again on `main` to build and deploy. Run it by hand from the Actions tab to rebuild the source.
+- Set up once: the repository's Settings, Pages, Source **GitHub Actions**. If the website is ever served from Pages
+  too, this workflow must deploy it with the source: each Pages deploy replaces everything there.
+- AltStore Classic and SideStore only. AltStore PAL (the EU) installs only apps notarized by Apple.
+
+```bash
+python scripts/altstore_source.py -o altstore.json --base-url https://gr3nskydragon.github.io/PokeUDS/
+```
+
+makes the same file locally from GitHub's releases.
+
 ## Self-test
 
 Start the app with `--selftest` (for example `xcrun simctl launch booted org.pokeuds.app --selftest`). It writes one

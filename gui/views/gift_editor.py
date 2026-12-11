@@ -459,8 +459,8 @@ class GiftEditor(View):
             return t.card(
                 ft.Row([t.primary("Preview", self._preview, ft.Icons.VISIBILITY, disabled=self.working),
                         ft.ProgressRing(width=18, height=18, visible=self.working),
-                        t.secondary("Save gift...", self._save, ft.Icons.SAVE),
-                        t.secondary("Open...", self._open, ft.Icons.FOLDER_OPEN),
+                        t.secondary("Save gift", self._save, ft.Icons.SAVE),
+                        t.secondary("Open", self._open, ft.Icons.FOLDER_OPEN),
                         t.secondary(f"Export .{card}", awaiting(self._export, False), ft.Icons.FILE_DOWNLOAD_OUTLINED),
                         t.secondary(f"Export .{wifi}", awaiting(self._export, True), ft.Icons.FILE_DOWNLOAD_OUTLINED),
                         ft.TextButton("Start over", on_click=self._reset)], wrap=True, spacing=8),
@@ -472,8 +472,8 @@ class GiftEditor(View):
         return t.card(
             ft.Row([t.primary("Preview", self._preview, ft.Icons.VISIBILITY, disabled=self.working),
                     ft.ProgressRing(width=18, height=18, visible=self.working),
-                    t.secondary("Save gift...", self._save, ft.Icons.SAVE),
-                    t.secondary("Open...", self._open, ft.Icons.FOLDER_OPEN),
+                    t.secondary("Save gift", self._save, ft.Icons.SAVE),
+                    t.secondary("Open", self._open, ft.Icons.FOLDER_OPEN),
                     t.secondary(f"Export .{ext}", awaiting(self._export, False), ft.Icons.FILE_DOWNLOAD_OUTLINED),
                     t.secondary(f"Export .{ext}full", awaiting(self._export, True), ft.Icons.FILE_DOWNLOAD_OUTLINED),
                     ft.TextButton("Start over", on_click=self._reset)], wrap=True, spacing=8),

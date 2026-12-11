@@ -40,7 +40,7 @@ class PluginsView(View):
         reg = plugins.registry()
         controls: list[ft.Control] = [
             t.header([t.title("Plugins")],
-                     [t.primary("Add a plugin...", self._add, ft.Icons.ADD),
+                     [t.primary("Add a plugin", self._add, ft.Icons.ADD),
                       t.secondary("Open the folder", lambda e: open_folder(str(plugins.plugins_dir())),
                                   ft.Icons.FOLDER_OPEN)]),
             t.notice("A plugin runs as Python inside PokeUDS with full access to your files, console keys, the network "
@@ -82,7 +82,7 @@ class PluginsView(View):
             rows.append(t.label(p.error, color=t.BAD if state == "Needs attention" else t.WARN, size=12, selectable=True))
         if not p.development:
             rows.append(ft.Row([
-                t.secondary("Update from a file...", self._add, ft.Icons.UPGRADE),
+                t.secondary("Update from a file", self._add, ft.Icons.UPGRADE),
                 t.secondary("Folder", lambda e, x=p: open_folder(str(x.folder)), ft.Icons.FOLDER_OUTLINED),
                 *([ft.TextButton("Page", on_click=lambda e, x=p: self.app.open_url(x.homepage))] if p.homepage else []),
                 ft.TextButton("Remove", icon=ft.Icons.DELETE_OUTLINE, on_click=lambda e, x=p: self._confirm_remove(x),

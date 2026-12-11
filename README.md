@@ -124,7 +124,8 @@ settings. No trade has been tried on a real phone yet
 ([examples/android](examples/android/README.md)).
 
 **iPhone and iPad (experimental, not yet built or tried):** `PokeUDS-ios.ipa` is unsigned: install it with
-AltStore or SideStore, which sign it with your own Apple ID. An iPhone cannot use a USB serial device, so the app
+AltStore or SideStore, which sign it with your own Apple ID. To be told of updates, add the source
+`https://gr3nskydragon.github.io/PokeUDS/altstore.json` in AltStore or SideStore (Sources, +) and install from there. An iPhone cannot use a USB serial device, so the app
 reaches the board over **Bluetooth LE**; the board needs USB only for power (a charger or power bank). That needs an
 ESP32-S3, C3, C6 or classic ESP32 (the S2 has no Bluetooth) running the Bluetooth firmware, 2.1-ble: install it once
 from the desktop app's Board page, **Install 2.1-ble (Bluetooth, for iPhone)**. It carries the 3DS and DS sides of 2.1-uds; no trade has been tried

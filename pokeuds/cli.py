@@ -1488,6 +1488,25 @@ GAME_KEYS = ["xy", "oras", "sm", "usum"]
 DS_GAME_KEYS = ["dp", "pt", "hgss", "bw", "b2w2"]
 
 
+def cmd_bank_import_save(args) -> int:
+    from .app import bank as bank_mod
+
+    bank = bank_mod.Bank(args.bank)
+    failed = 0
+    for path in args.save:
+        try:
+            result = bank_mod.import_save(bank, path)
+        except (OSError, ValueError, RuntimeError) as exc:      # unreadable, not a save, the helper missing
+            print(f"{path}: not imported: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        print(f"{path}: {result.game} ({result.trainer}): added {len(result.added)}, "
+              f"{result.already} already in the bank, {len(result.skipped)} left out")
+        for why in result.skipped:
+            print(f"  left out: {why}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pokeuds", description="3DS local wireless (UDS) trading toolkit")
     parser.add_argument("-v", "--verbose", action="count", default=0)
@@ -1616,6 +1635,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--line", choices=["uds", "ble"], default="uds",
                    help="ble: 2.1-ble, the Bluetooth line, for the iPhone app (alpha; not the S2, no DS trades yet)")
     p.set_defaults(func=cmd_board)
+
+    bk = sub.add_parser("bank", help="the bank, the Pokemon the app keeps (docs/gui.md, The bank)")
+    bksub = bk.add_subparsers(dest="bank_command", required=True)
+    p = bksub.add_parser("import-save", help="every Pokemon in a game's save file (Gen 1-7, read by PKHeX) into the bank")
+    p.add_argument("save", nargs="+", help="save files: .sav, .dsv, a 3DS game's main...")
+    p.add_argument("--bank", help="the bank folder (default: the app's)")
+    p.set_defaults(func=cmd_bank_import_save)
 
     p = sub.add_parser("build", help="build a legal Pokemon with PKHeX")
     p.add_argument("game", choices=["rby", "gsc", "xy", "oras", "sm", "usum"])

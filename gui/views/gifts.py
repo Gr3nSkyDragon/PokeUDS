@@ -385,14 +385,14 @@ class GiftsView(View):
                         "names: the gift file the DS beacons carry). Its received date and checksum are put right "
                         "before it is sent."),
                 t.label("The DS game above decides how it is read.", size=12),
-                t.primary("Choose a card file...", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
+                t.primary("Choose a card file", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
                 spacing=12)
         return t.card(
             t.heading("Open a card"),
             t.label(f"A .wc{self.generation} (264 bytes, as PKHeX and the event galleries keep them) or a "
                     f".wc{self.generation}full (784 bytes: the distribution header, then the card). The game above "
                     "decides how it is read."),
-            t.primary("Choose a card file...", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
+            t.primary("Choose a card file", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
             spacing=12)
 
     def _custom(self) -> ft.Control:

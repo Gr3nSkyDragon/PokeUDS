@@ -284,7 +284,12 @@ def run() -> None:
         home.remember(home.install_folder())    # where a launcher moved out of the folder finds it (docs/gui.md)
     if port := os.environ.get("POKEUDS_GUI_WEB"):
         # POKEUDS_GUI_HOST=0.0.0.0 also serves other machines (a preview pane, a phone on the LAN).
-        ft.run(main, view=ft.AppView.WEB_BROWSER, no_cdn=True, port=int(port), host=os.environ.get("POKEUDS_GUI_HOST") or None)
+        # gui/web lays over Flet's web files (the Android and iOS apps run this way): icons/loading-animation.png puts
+        # the PokeUDS mark on the loading screen in place of Flet's logo (scripts/make_icon.py), and assets/fonts holds
+        # the Japanese, Korean and Chinese fonts Flet's client asks for, which it cannot take from the phone
+        # (scripts/web_fonts.py).
+        ft.run(main, view=ft.AppView.WEB_BROWSER, no_cdn=True, port=int(port), host=os.environ.get("POKEUDS_GUI_HOST") or None,
+               assets_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "web"))
     else:
         # Flet 1.1's window renders with Impeller, slower than Skia on weak GPUs; pokeldn turns it off the same way.
         # FLET_NO_IMPELLER=false in the environment turns it back on.

@@ -342,6 +342,11 @@ class Helper:
         fields = {"key": key} if key else {"data": base64.b64encode(data or b"").decode()}
         return self.request("card_fields", game=game, **fields)["fields"]
 
+    def save(self, data: bytes, name: str = "") -> dict:
+        """A game's save file read for its Pokemon (services/pkhex/Saves.cs): its "game", "generation", "language",
+        "trainer" and "pokemon", each with its "extension", record "data" (base64), "box" (None: the party) and "slot"."""
+        return self.request("save", data=base64.b64encode(data).decode(), name=name)
+
     def _gift(self, reply: dict) -> "Gift":
         pokemon = self._built({**reply["pokemon"]}) if reply.get("pokemon") else None
         return Gift(reply["card"], base64.b64decode(reply.get("card_data", "")), base64.b64decode(reply.get("full_data", "")),

@@ -1,0 +1,59 @@
+# The AltStore source for the iOS app (scripts/altstore_source.py), served by GitHub Pages as altstore.json, made
+# again whenever a release is published, unpublished, edited or deleted. A draft is never listed: its files cannot be
+# downloaded. AltStore and SideStore then tell players who added the source that an update is there.
+#
+# A release event runs on the release's tag, and GitHub Pages deploys only from main by default, so the release job
+# starts this workflow again on main, which builds and deploys. Run it by hand (Actions tab, on main) to rebuild the
+# source. Needs once: Settings, Pages, Source "GitHub Actions" (examples/ios/README.md, AltStore source).
+name: altstore
+
+on:
+  release:
+    types: [published, unpublished, edited, deleted]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  start:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run altstore.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+
+  source:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}altstore.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir pages
+          cp gui/assets/icon.png pages/icon.png
+          python scripts/altstore_source.py -o pages/altstore.json --base-url "${{ steps.pages.outputs.base_url }}"
+          cat pages/altstore.json
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages
+      - id: deploy
+        uses: actions/deploy-pages@v5

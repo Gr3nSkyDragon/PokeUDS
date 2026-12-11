@@ -106,6 +106,30 @@ def fix_checksum(pkx: bytes) -> bytes:
     return bytes(out)
 
 
+_PRIVATE: dict[int, str] | None = None
+
+
+def _private() -> dict[int, str]:
+    """The private codes Gen 6/7 text uses for real characters: Sun/Moon's and Ultra Sun/Ultra Moon's Chinese, and the
+    gender signs (pokeuds/app/data/gen7_zh.json, made by scripts/gen7_chinese.py from PKHeX.Core)."""
+    global _PRIVATE
+    if _PRIVATE is None:
+        import json
+
+        path = Path(__file__).resolve().parent / "app" / "data" / "gen7_zh.json"
+        try:
+            _PRIVATE = {ord(k): v for k, v in json.loads(path.read_text(encoding="utf-8")).items()}
+        except (OSError, ValueError):
+            _PRIVATE = {}
+    return _PRIVATE
+
+
+def shown(text: str) -> str:
+    """Gen 6/7 text as the games show it: private codes made into the characters they stand for. For showing only:
+    what goes back to a game (a trainer name sent in a trade) keeps the codes, which the games expect."""
+    return text.translate(_private()) if any(0xE000 <= ord(c) <= 0xF8FF for c in text) else text
+
+
 def _text(raw: bytes) -> str:
     return raw.decode("utf-16-le", "replace").split("\0", 1)[0]
 

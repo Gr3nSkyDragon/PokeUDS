@@ -164,4 +164,5 @@ A language pack for the same language lays over the built-in one (docs/plugins.m
    `main` too: GitHub refuses to make a release from a commit whose workflow files differ from `main`'s.
 5. When the workflow is done, check the draft: each zip unzips and starts on a computer without Python (the Mac app
    on a Mac, after Open Anyway), SHA256SUMS lists every file.
-6. Publish the draft.
+6. Publish the draft. Publishing starts `.github/workflows/altstore.yml`, which lists the new iOS app in the AltStore
+   source ([examples/ios](../examples/ios/README.md#altstore-source)); check that its run is green.

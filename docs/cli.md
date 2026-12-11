@@ -264,6 +264,13 @@ python -m pokeuds plugins list
 python -m pokeuds plugin run TOOL -- ARGS
 ```
 
+```bash
+python -m pokeuds bank import-save SAVE [SAVE...]
+```
+
+puts every Pokemon in a game's save files (Gen 1 to 7, read by PKHeX) into the bank, as the Bank page's **Import a
+save...** does ([gui.md](gui.md#the-bank)); `--bank FOLDER` picks another bank. It lists what it left out.
+
 `plugins` lists, installs (`install FILE.udsplugin`, after showing what it does), removes, enables and disables
 plugins; `plugin run` runs a plugin's tool ([plugins.md](plugins.md)). From source, `pkhex status` says where
 PKHeX is and `pkhex build` builds it (needs the .NET 10 SDK; [pkhex.md](pkhex.md)).

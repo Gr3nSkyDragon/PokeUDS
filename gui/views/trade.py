@@ -465,7 +465,7 @@ class TradeView(View):
                                           on_select=lambda e, k=f.flag: values.__setitem__(k, e.control.value)))
             elif f.kind == "file":
                 fields.append(ft.Row([ft.TextField(label=f.label, value=str(value or ""), width=t.fit(320), dense=True, read_only=True),
-                                      t.secondary("Choose...", awaiting(self._tool_file, f), ft.Icons.FOLDER_OPEN,
+                                      t.secondary("Choose", awaiting(self._tool_file, f), ft.Icons.FOLDER_OPEN,
                                                   disabled=busy)], spacing=8))
             else:
                 fields.append(ft.TextField(label=f.label, value=str(value), width=220 if f.kind == "text" else 140,

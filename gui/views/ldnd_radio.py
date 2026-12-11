@@ -167,7 +167,7 @@ class LdndRadio:
             ft.TextField(label=label, value=str(value) if value else "", expand=True, dense=True,
                          hint_text="in the plugins folder", on_blur=lambda e, f=field: self._typed_path(f, e)),
             t.label(hint, size=11),
-            t.secondary("Choose...", on_pick, ft.Icons.FOLDER_OPEN),
+            t.secondary("Choose", on_pick, ft.Icons.FOLDER_OPEN),
             *([ft.TextButton("Use the plugins folder's", on_click=lambda e, f=field: self._set(f, ""))]
               if getattr(self.app.settings, field) else []),
         ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)

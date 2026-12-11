@@ -32,7 +32,7 @@ def test_import_reads_and_keeps_once(b, tmp_path):
     assert pkx.checksum_valid(entry.data()) and entry.source == "imported" and entry.origin == str(src)
     again, added = b.import_file(src)
     assert not added and again.id == entry.id and len(b.entries()) == 1
-    assert entry.describe().startswith("Pikachu 'Sparky' Lv 30, OT Ash")
+    assert entry.describe().startswith("Sparky (Pikachu) Lv 30, OT Ash")
 
 
 def test_refuses_what_is_not_a_pokemon(b, tmp_path):
@@ -168,7 +168,7 @@ def test_gen3_files_are_banked(b, tmp_path):
     src.write_bytes(pk3.encrypt(pk3_record(size=pk3.PARTY_SIZE)))
     entry, added = b.import_file(src)
     assert added and entry.extension == "pk3" and entry.generation == 3 and entry.path.parent.name == "Gen 3"
-    assert entry.describe() == "Pikachu 'SPARKY' Lv 30, OT ASH 01234" and len(entry.data()) == pk3.STORED_SIZE
+    assert entry.describe() == "SPARKY (Pikachu) Lv 30, OT ASH 01234" and len(entry.data()) == pk3.STORED_SIZE
     assert bank.pkhex_game(entry) == "gen3" and bank.games_for(entry) == []
     assert pk3.national(277) == 252 and pk3.national(411) == 358 and pk3.national(260) == 0 and pk3.national(412) == 0
     (tmp_path / "egg.pk3").write_bytes(pk3_record(index=260))

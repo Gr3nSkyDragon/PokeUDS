@@ -15,6 +15,7 @@
 //   {"cmd":"migrate","game":"bw_b2w2",...}           -> a Gen 3, 4 or 5 record moved one generation up (MigrateUp.cs)
 //   {"cmd":"migrate","game":"swsh","from":"sm",...}  -> a Gen 7 record moved to Sword/Shield as Pokemon HOME does
 //   {"cmd":"present","game":"swsh"}                  -> the Gen 7 species and forms Sword/Shield take
+//   {"cmd":"save","data":"<base64>"}                 -> every Pokemon in a game's save file, any game (Saves.cs)
 //
 // Every reply has "ok"; a failed request has "error" instead. Games: rby, gsc, xy, oras, sm, usum; for Mystery
 // Gifts only so far, dp, pt, hgss, bw, b2w2; gen3 and swsh for checking and migrating only.
@@ -93,6 +94,8 @@ static partial class Program
         var cmd = (string?)request["cmd"] ?? throw new ArgumentException("no cmd");
         if (cmd == "ping")
             return new JsonObject { ["ok"] = true, ["pkhex"] = typeof(PKM).Assembly.GetName().Version!.ToString() };
+        if (cmd == "save")
+            return SaveDump(request);
         var game = Games.GetValueOrDefault((string?)request["game"] ?? "") ?? throw new ArgumentException("unknown game");
         return cmd switch
         {
