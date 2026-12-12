@@ -259,7 +259,9 @@ class Helper:
             self._lock = threading.Lock()
             self._next = 0
             return
-        self.proc = subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        # What the helper prints on stderr (.NET's report of a crash) is kept, to say why it stopped (_stopped).
+        self._errors = tempfile.TemporaryFile()
+        self.proc = subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors,
                                      **NO_WINDOW,
                                      text=True, encoding="utf-8", bufsize=1)
         self._lock = threading.Lock()
@@ -270,15 +272,43 @@ class Helper:
             if self.proc.poll() is not None:
                 raise RuntimeError("PKHeX has stopped")
             self._next += 1
-            self.proc.stdin.write(json.dumps({"cmd": cmd, "id": self._next, **fields}) + "\n")
-            self.proc.stdin.flush()
-            line = self.proc.stdout.readline()
+            try:
+                self.proc.stdin.write(json.dumps({"cmd": cmd, "id": self._next, **fields}) + "\n")
+                self.proc.stdin.flush()
+            except OSError:                 # it ended before the request could go: the pipe is broken
+                line = ""
+            else:
+                line = self.proc.stdout.readline()
         if not line:
-            raise RuntimeError("PKHeX stopped answering")
+            raise RuntimeError("PKHeX stopped answering" + self._stopped())
         reply = json.loads(line)
         if not reply.get("ok"):
             raise ValueError(reply.get("error", "PKHeX refused the request"))
         return reply
+
+    def _stopped(self) -> str:
+        """How the helper ended, for the message: its exit code or the signal that stopped it, and the last thing it
+        printed on stderr (on Android a crash is otherwise invisible). Empty when it is still running."""
+        try:
+            code = self.proc.wait(2)
+        except subprocess.TimeoutExpired:
+            return ""
+        if code < 0:
+            import signal
+
+            try:
+                how = f"stopped by {signal.Signals(-code).name}"
+            except ValueError:
+                how = f"stopped by signal {-code}"
+        else:
+            how = f"exit code {code}"
+        errors = getattr(self, "_errors", None)
+        last = ""
+        if errors is not None:
+            errors.seek(0)
+            lines = [line.strip() for line in errors.read().decode("utf-8", "replace").splitlines() if line.strip()]
+            last = " ".join(lines[-3:])[-300:]
+        return f" ({how}{': ' + last if last else ''})"
 
     def ping(self) -> str:
         return self.request("ping")["pkhex"]

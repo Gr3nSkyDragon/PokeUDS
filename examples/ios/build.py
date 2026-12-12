@@ -40,6 +40,9 @@ PACKAGES = ("pyserial==3.5", "certifi==2026.10.23", "flet==1.1.2", "flet-web==1.
             "typing_extensions==4.16.0", "starlette==1.7.0", "uvicorn==0.54.0", "h11==0.16.0", "click==8.5.0",
             "websockets==17.4")
 CRYPTO = "pycryptodome==3.21.0"
+# Built from sdists into pure-Python wheels, as examples/android/build.py builds them: msgpack, which Flet's protocol
+# imports (without it the interface never starts and the app shows an empty page), without its C extension.
+LOCAL = (("msgpack==1.2.4", {"MSGPACK_PUREPYTHON": "1"}),)
 
 
 def run(*cmd, **kw):
@@ -85,6 +88,15 @@ def stage_code(app: Path) -> None:
 
 
 def pure_packages(target: Target, packages: Path) -> None:
+    wheels = BUILD / "wheels"
+    wheels.mkdir(parents=True, exist_ok=True)
+    for spec, extra in LOCAL:
+        name, version = spec.split("==")
+        if not list(wheels.glob(f"{name}-{version}-*.whl")):
+            run(sys.executable, "-m", "pip", "wheel", "--quiet", "--no-deps", "--no-binary", ":all:", "-w", wheels, spec,
+                env={**os.environ, **extra})
+        run(sys.executable, "-m", "pip", "install", "--quiet", "--no-deps", "--no-compile", "--target", packages,
+            next(wheels.glob(f"{name}-{version}-*.whl")))
     run(sys.executable, "-m", "pip", "install", "--quiet", "--no-deps", "--no-compile", "--only-binary", ":all:",
         "--platform", f"ios_13_0_arm64_{target.soabi}", "--platform", "any", "--python-version", "3.13",
         "--implementation", "cp", "--target", packages, *PACKAGES)
