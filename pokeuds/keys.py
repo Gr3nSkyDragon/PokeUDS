@@ -12,6 +12,7 @@ Keys are console secrets. They are read from the user's own file and never store
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -77,3 +78,42 @@ class KeyFile:
                 "aes_keys.txt has no keyslot 0x2D key: add slot0x2DKeyN, or slot0x2DKeyX, "
                 "slot0x2DKeyY and generatorConstant")
         return key
+
+
+# --- Azahar's keys -------------------------------------------------------------------------------------------------
+# Azahar builds its default keys into the program from src/core/hw/default_keys.h: one array, default_keys_enc, of a
+# keys file encrypted with AES-CBC under an all-zero key and IV (its key.cpp decrypts it the same way at start). A user
+# keys file (sysdata/keys.txt) is plain text in the format above, with section lines such as ":AES" that parse skips.
+AZAHAR_FILE = "azahar_aes_keys.txt"
+_ARRAY = re.compile(r"default_keys_enc\s*\[\s*\]\s*=\s*\{([^}]*)\}")
+
+
+def read_azahar(path: str | Path) -> KeyFile:
+    """The keys in Azahar's default_keys.h, or in an Azahar or Citra keys file."""
+    text = Path(path).expanduser().read_text(encoding="utf-8", errors="replace")
+    array = _ARRAY.search(text)
+    if array is None:
+        return KeyFile.parse(text)
+    blob = bytes(int(value, 0) & 0xFF for value in re.findall(r"0[xX][0-9a-fA-F]+|\d+", array.group(1)))
+    if not blob or len(blob) % 16:
+        raise ValueError(f"{Path(path).name}: default_keys_enc is not whole AES blocks")
+    from Crypto.Cipher import AES
+
+    plain = AES.new(bytes(16), AES.MODE_CBC, iv=bytes(16)).decrypt(blob)
+    pad = plain[-1]
+    if 1 <= pad <= 16 and plain.endswith(bytes([pad]) * pad):
+        plain = plain[:-pad]
+    return KeyFile.parse(plain.decode("utf-8", errors="replace"))
+
+
+def import_azahar(source: str | Path, target: str | Path) -> Path:
+    """Write the keyslot 0x2D normal key from Azahar's keys (``read_azahar``) to ``target``, an aes_keys.txt holding
+    only that key. KeyError if they have none."""
+    key = read_azahar(source).normal_key(UDS_KEYSLOT)
+    if key is None:
+        raise KeyError(f"{Path(source).name} has no keyslot 0x2D key")
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"# The keyslot 0x2D key, imported by PokeUDS from Azahar's {Path(source).name}\n"
+                      f"slot0x2DKeyN={key.hex().upper()}\n", encoding="utf-8")
+    return target

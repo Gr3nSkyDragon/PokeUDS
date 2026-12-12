@@ -128,3 +128,45 @@ def test_key_file():
     with pytest.raises(KeyError):
         KeyFile.parse("slot0x2CKeyN=00000000000000000000000000000000").uds_key()
     assert scramble(bytes(16), bytes(16), bytes(16)) == bytes(16)
+
+
+def _azahar_header(text: str) -> str:
+    """A stand-in for Azahar's default_keys.h: a keys file under AES-CBC with an all-zero key and IV, PKCS#7 padded."""
+    from Crypto.Cipher import AES
+    from Crypto.Util.Padding import pad
+
+    blob = AES.new(bytes(16), AES.MODE_CBC, iv=bytes(16)).encrypt(pad(text.encode(), 16))
+    return ("#pragma once\nconstexpr unsigned char default_keys_enc[] = {\n    "
+            + ", ".join(f"0x{b:02x}" for b in blob) + "\n};\nconstexpr std::size_t default_keys_enc_size = "
+            "sizeof(default_keys_enc);\n")
+
+
+def test_azahar_default_keys_give_the_uds_key(tmp_path):
+    from pokeuds import keys
+
+    x, y, c = bytes(range(16)), bytes(range(16, 32)), bytes(range(32, 48))
+    source = tmp_path / "default_keys.h"
+    source.write_text(_azahar_header(f":AES\nslot0x2DKeyX={x.hex()}\nslot0x2DKeyY={y.hex()}\n"
+                                     f"generatorConstant={c.hex()}\nslot0x11KeyN={'ab' * 16}\n"))
+    target = keys.import_azahar(source, tmp_path / "data" / keys.AZAHAR_FILE)
+    assert KeyFile.load(target).uds_key() == scramble(x, y, c)
+    assert "0x11" not in target.read_text().lower()                 # only the one key PokeUDS needs is kept
+
+
+def test_an_azahar_keys_txt_imports_too(tmp_path):
+    from pokeuds import keys
+
+    source = tmp_path / "keys.txt"
+    source.write_text(":AES\nslot0x2DKeyN=" + "11" * 16 + "\n")
+    target = keys.import_azahar(source, tmp_path / keys.AZAHAR_FILE)
+    assert KeyFile.load(target).uds_key() == bytes([0x11] * 16)
+
+
+def test_azahar_keys_without_the_uds_key_are_refused(tmp_path):
+    from pokeuds import keys
+
+    source = tmp_path / "default_keys.h"
+    source.write_text(_azahar_header(":AES\nslot0x11KeyN=" + "ab" * 16 + "\n"))
+    with pytest.raises(KeyError):
+        keys.import_azahar(source, tmp_path / keys.AZAHAR_FILE)
+    assert not (tmp_path / keys.AZAHAR_FILE).exists()
