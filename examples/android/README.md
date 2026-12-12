@@ -73,7 +73,7 @@ A `v*` tag's release workflow builds `PokeUDS-android-arm64.apk` with `--release
 as an update, and signs it with the release key in the `ANDROID_RELEASE_KEYSTORE` and `ANDROID_RELEASE_PASSWORD`
 secrets. `python scripts/android_release_key.py` makes that key once and writes both values to paste into GitHub. An
 APK signed with another key does not install over it: a phone holding one uninstalls it first, which loses the app's
-bank and settings. Without the secrets the APK is signed with a throwaway debug key.
+bank and settings. Without the secrets a tag's release stops at its first Android step: an APK signed with a throwaway debug key installs over nothing (0.3.0's was, so its players uninstall once to reach the first one signed with the release key).
 
 The APK carries no keys or Pokemon. The player picks `aes_keys.txt` in Settings; Android's picker copies it into the
 app's private files.

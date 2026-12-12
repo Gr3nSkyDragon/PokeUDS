@@ -97,3 +97,26 @@ def test_gen7_chinese_names_are_shown_as_the_game_shows_them(tmp_path):
     assert entry.language == "CHS" and entry.nickname == "蛋妙" and entry.own_name() == "蛋妙 (Pikachu)"
     assert pkx.summary(entry.data()).nickname == "\ue800\ue801"      # what goes back to a game keeps the codes
     assert pkx.shown("Nidoran\ue08f") == "Nidoran♀"
+
+
+def test_a_helper_that_dies_says_how(tmp_path):
+    """On Android a crashed helper was only 'PKHeX stopped answering': the message now carries its exit code and the
+    last thing it printed on stderr."""
+    import os
+    import sys
+
+    import pytest
+
+    from pokeuds import pkhex
+
+    if sys.platform == "win32":
+        script = tmp_path / "dies.cmd"
+        script.write_text("@echo GC heap initialization failed 1>&2\r\n@exit /b 3\r\n")
+    else:
+        script = tmp_path / "dies.sh"
+        script.write_text("#!/bin/sh\necho GC heap initialization failed >&2\nexit 3\n")
+        os.chmod(script, 0o755)
+    helper = pkhex.Helper(script)
+    with pytest.raises(RuntimeError) as failed:
+        helper.ping()
+    assert "exit code 3" in str(failed.value) and "GC heap initialization failed" in str(failed.value)

@@ -41,6 +41,10 @@ def serve(port, files_dir, native_dir):
     home = Path(files_dir)
     os.environ.update(HOME=str(home), POKEUDS_DATA=str(home / "data"), POKEUDS_GUI_WEB=str(port),
                       POKEUDS_PLATFORM="android", POKEUDS_PKHEX=str(Path(native_dir) / "libpokeuds_pkhex.so"))
+    # PKHeX (.NET, compiled ahead of time) reserves address space for its heap from the size of the machine: by default
+    # far more than some phones' kernels give a process, and a failed reservation ends it at its first request. A
+    # 1 GB limit keeps the reservation small; the helper uses well under that.
+    os.environ.setdefault("DOTNET_GCHeapHardLimit", "0x40000000")
     import shutil
     shutil.rmtree(home / "outbox", ignore_errors=True)   # copies already handed to Android's pickers
     import pokeuds

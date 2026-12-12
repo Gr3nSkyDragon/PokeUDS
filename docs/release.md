@@ -81,7 +81,7 @@ the last. It signs with the release key from two secrets, `ANDROID_RELEASE_KEYST
 python scripts/android_release_key.py
 ```
 
-which writes the key to `%APPDATA%\PokeUDS-release` (`~/.config/PokeUDS-release` elsewhere) and says which file goes in
+which writes the key to `PokeUDS-release` in the main checkout (kept out of git) and says which file goes in
 which secret (`--gh OWNER/REPO` stores them with gh). Back the key up: an APK signed with another key does not install
 over the last one, so players would have to uninstall, losing the app's bank, to update. Without the secrets the job
 signs with a throwaway debug key, and every such build has the same problem. Test the APK on a phone before

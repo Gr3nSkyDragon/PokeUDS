@@ -142,7 +142,16 @@ jobs:
   # with a throwaway debug key, and each such build must be uninstalled before the next installs.
   android:
     runs-on: ubuntu-24.04
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
     steps:
+      # A release signed with a throwaway key installs over nothing: every player would uninstall (losing the app's
+      # bank) to update. 0.3.0 went out that way. examples/android/README.md, Releases.
+      - name: A release needs the release key
+        if: env.KEYSTORE == '' && (github.event_name == 'push' || inputs.tag != '')
+        run: |
+          echo "::error::No ANDROID_RELEASE_KEYSTORE secret: run python scripts/android_release_key.py and add both secrets (examples/android/README.md, Releases)"
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -159,8 +168,6 @@ jobs:
         with:
           gradle-version: "9.5.1"
       - name: The release key
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
         if: env.KEYSTORE != ''
         run: |
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
