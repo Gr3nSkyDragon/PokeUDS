@@ -257,10 +257,10 @@ def test_pkhex_finds_the_apps_openssl_first(tmp_path, monkeypatch):
     except OSError as error:            # Windows without the right to make links
         pytest.skip(f"no symlinks here: {error}")
     link = home / "openssl" / "libssl.so"
-    assert os.readlink(link) == str(old / "libssl_python.so")
+    assert os.path.samefile(link, old / "libssl_python.so")
     assert os.environ["LD_LIBRARY_PATH"].split(os.pathsep) == [str(home / "openssl"), str(old), "/vendor/lib64"]
     gui._pkhex_finds_openssl(home, str(new))            # an app update moves the library folder
-    assert os.readlink(link) == str(new / "libssl_python.so")
+    assert os.path.samefile(link, new / "libssl_python.so")
 
 
 def test_no_openssl_link_without_chaquopys_openssl(tmp_path, monkeypatch):
