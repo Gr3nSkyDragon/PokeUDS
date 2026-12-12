@@ -43,6 +43,7 @@ HELLO_TIMEOUT = 12.0         # paired, but nothing heard back: search again
 LOST_AFTER = 45.0
 TICK = 0.1
 ACK_DELAY = 0.3              # one ack covers what arrives together; relays rate-limit bursts
+FLUSH_WAIT = 3.0             # close: how long the partner has to acknowledge what was sent (one resend fits)
 EVENT_LIMIT = 8192
 PEERS_LIMIT = 128
 WINDOW = 64
@@ -193,6 +194,15 @@ class Partner:
     def close(self, reason: str = "closed") -> None:
         if self.closed.is_set():
             return
+        # What was sent last (a trade's answer, its "done") must reach the partner before the relays close: a run
+        # that ends at once, as a DS leaving right after its trade ends it, otherwise takes it along, and the partner
+        # waits for an answer that never comes. The ticker resends meanwhile; a partner already gone ends the wait.
+        deadline = time.monotonic() + FLUSH_WAIT
+        while time.monotonic() < deadline:
+            with self.lock:
+                if self.state != "paired" or not self.unacked:
+                    break
+            time.sleep(0.05)
         with self.lock:
             if self.state == "paired":
                 self._send({"t": "bye", "why": reason}, reliable=False)

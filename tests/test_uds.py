@@ -170,3 +170,78 @@ def test_azahar_keys_without_the_uds_key_are_refused(tmp_path):
     with pytest.raises(KeyError):
         keys.import_azahar(source, tmp_path / keys.AZAHAR_FILE)
     assert not (tmp_path / keys.AZAHAR_FILE).exists()
+
+
+def _azahar_program(text: str, before: int = 1001, after: int = 777) -> bytes:
+    """A stand-in for Azahar's program: the encrypted key blob compiled in somewhere among other bytes."""
+    import os
+
+    from Crypto.Cipher import AES
+    from Crypto.Util.Padding import pad
+
+    blob = AES.new(bytes(16), AES.MODE_CBC, iv=bytes(16)).encrypt(pad(text.encode(), 16))
+    return b"MZ\0\0" + os.urandom(before) + blob + os.urandom(after)
+
+
+AZAHAR_TEXT = ":AES\nslot0x2DKeyN=" + "22" * 16 + "\ngeneratorConstant=" + "33" * 16 + "\n:RSA\n"
+
+
+def test_azahar_program_gives_the_uds_key(tmp_path):
+    from pokeuds import keys
+
+    exe = tmp_path / "azahar.exe"
+    exe.write_bytes(_azahar_program(AZAHAR_TEXT))
+    target = keys.import_azahar(exe, tmp_path / keys.AZAHAR_FILE)
+    assert KeyFile.load(target).uds_key() == bytes([0x22] * 16)
+
+
+def test_the_blobs_first_line_is_read_too(tmp_path):
+    from pokeuds import keys
+
+    for before in range(16):                          # every alignment the blob can have in the program
+        exe = tmp_path / f"azahar{before}.exe"
+        exe.write_bytes(_azahar_program("slot0x2DKeyN=" + "44" * 16 + "\n:AES\n", before=before))
+        assert keys.read_azahar(exe).normal_key(0x2D) == bytes([0x44] * 16), before
+
+
+def test_azahar_app_on_a_mac_and_an_apk(tmp_path):
+    import zipfile
+
+    from pokeuds import keys
+
+    app = tmp_path / "Azahar.app" / "Contents" / "MacOS"
+    app.mkdir(parents=True)
+    (app / "azahar").write_bytes(_azahar_program(AZAHAR_TEXT))
+    (app / "helper").write_bytes(b"\0" * 10)
+    assert keys.read_azahar(tmp_path / "Azahar.app").normal_key(0x2D) == bytes([0x22] * 16)
+    apk = tmp_path / "azahar.apk"
+    with zipfile.ZipFile(apk, "w", zipfile.ZIP_DEFLATED) as package:
+        package.writestr("classes.dex", b"dex\n035\0")
+        package.writestr("lib/arm64-v8a/libazahar-android.so", _azahar_program(AZAHAR_TEXT))
+    assert keys.read_azahar(apk).normal_key(0x2D) == bytes([0x22] * 16)
+
+
+def test_a_program_without_azahars_keys_has_none(tmp_path):
+    import os
+
+    from pokeuds import keys
+
+    exe = tmp_path / "other.exe"
+    exe.write_bytes(b"MZ\0\0" + os.urandom(4096))
+    with pytest.raises(KeyError):
+        keys.import_azahar(exe, tmp_path / keys.AZAHAR_FILE)
+
+
+def test_installed_azahar_is_found_where_the_installer_puts_it(tmp_path, monkeypatch):
+    import sys
+
+    from pokeuds import keys
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    for name in ("ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    assert keys.installed_azahar() == []
+    (tmp_path / "Azahar").mkdir()
+    (tmp_path / "Azahar" / "azahar.exe").write_bytes(b"MZ")
+    assert keys.installed_azahar() == [tmp_path / "Azahar" / "azahar.exe"]

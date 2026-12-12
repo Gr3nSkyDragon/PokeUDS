@@ -48,7 +48,7 @@ def _pkhex_finds_openssl(home, native_dir):
     folder.mkdir(parents=True, exist_ok=True)
     link = folder / "libssl.so"
     try:
-        current = os.readlink(link)
+        current = os.readlink(link).removeprefix("\\\\?\\")   # Windows, where the tests run, says \\?\C:\...
     except OSError:
         current = None
     if current != str(ssl):                # the library folder moves when the app is updated

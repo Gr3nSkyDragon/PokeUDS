@@ -42,8 +42,9 @@ class SettingsView(View):
             t.heading("Console keys"),
             t.label("aes_keys.txt with the keyslot 0x2D key (slot0x2DKeyN, or slot0x2DKeyX, slot0x2DKeyY and "
                     "generatorConstant): the same file Azahar uses. PokeUDS reads it and never stores it."),
-            t.label("Import Azahar Keys takes that key from Azahar's default_keys.h (in Azahar's source code) or "
-                    "its keys.txt, and keeps only that key in PokeUDS's data folder."),
+            t.label("Import Azahar Keys takes that key from Azahar: the installed Azahar if PokeUDS finds it, else "
+                    "the file you pick (azahar.exe, Azahar.app, an Azahar APK, its default_keys.h or keys.txt). "
+                    "It keeps only that key, in PokeUDS's data folder."),
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if not keys_problem else ft.Icons.ERROR_OUTLINE,
                             color=t.GOOD if not keys_problem else t.WARN, size=18),
                     ft.Text(s.keys or "No file chosen", color=t.TEXT, size=14, expand=True)], spacing=10),
@@ -163,15 +164,25 @@ class SettingsView(View):
             self.app.changed()
 
     async def _import_azahar(self, e) -> None:
-        """Azahar's default_keys.h or keys.txt: its keyslot 0x2D key, kept as PokeUDS's own aes_keys.txt. Only the
-        Console keys field changes."""
-        files = await self.app.picker.pick_files(dialog_title="Choose Azahar's default_keys.h or keys.txt",
-                                                 file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["h", "txt"])
-        if not files or not files[0].path:
-            return
+        """The keyslot 0x2D key from Azahar, kept as PokeUDS's own aes_keys.txt: from the installed Azahar first
+        (azahar.exe, Azahar.app), else from a file the user picks (Azahar itself, an Azahar APK, its default_keys.h or
+        keys.txt). Only the Console keys field changes."""
         from pokeuds import keys
 
-        source = Path(files[0].path)
+        for place in await asyncio.to_thread(keys.installed_azahar):
+            if await self._import_azahar_from(place):
+                return
+        files = await self.app.picker.pick_files(
+            dialog_title="Choose Azahar (azahar.exe, Azahar.app or its APK), or its default_keys.h or keys.txt",
+            file_type=ft.FilePickerFileType.ANY)
+        if files and files[0].path:
+            await self._import_azahar_from(Path(files[0].path))
+
+    async def _import_azahar_from(self, source: Path) -> bool:
+        from pokeuds import keys
+
+        _keys.update(message=f"Reading {source.name}...", color=t.INFO)
+        self.app.changed()
         try:
             target = await asyncio.to_thread(keys.import_azahar, source, data_dir() / keys.AZAHAR_FILE)
         except KeyError:
@@ -181,8 +192,11 @@ class SettingsView(View):
         else:
             self.app.settings.keys = str(target)
             self.save()
-            _keys.update(message=f"Imported the keyslot 0x2D key from {source.name}.", color=t.GOOD)
+            _keys.update(message=f"Imported the keyslot 0x2D key from {source}.", color=t.GOOD)
+            self.app.changed()
+            return True
         self.app.changed()
+        return False
 
     async def _pick_distributor(self, e) -> None:
         """Let the user point at their own distributor, extract the key, and choose where to save it."""
