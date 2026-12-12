@@ -65,7 +65,10 @@ static partial class Program
         // shininess or OT rarely matches what was asked for.
         EncounterMovesetGenerator.PriorityList = [EncounterTypeGroup.Slot, EncounterTypeGroup.Static,
             EncounterTypeGroup.Trade, EncounterTypeGroup.Egg, EncounterTypeGroup.Mystery];
-        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        // iOS has no console code page: this throws PlatformNotSupportedException ("Operation is not supported on
+        // this platform") and, in the in-process helper, ends the request loop. The pipes are already UTF-8.
+        try { Console.OutputEncoding = System.Text.Encoding.UTF8; }
+        catch (PlatformNotSupportedException) { }
         string? line;
         while ((line = Console.ReadLine()) is not null)
         {

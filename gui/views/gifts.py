@@ -603,7 +603,13 @@ class GiftsView(View):
         def work() -> None:
             from pokeuds import pkhex
 
-            self.cards[game] = pkhex.shared().gifts(game)
+            try:
+                self.cards[game] = pkhex.shared().gifts(game)
+            except Exception:
+                # A miss must stick. Leaving the game out of cards makes the next draw call _load again, and the
+                # page redraws as fast as PKHeX answers (or dies).
+                self.cards.setdefault(game, [])
+                raise
 
         self._thread("pkhex-gifts", work)
 
