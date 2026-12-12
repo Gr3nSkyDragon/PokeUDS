@@ -332,6 +332,7 @@ class SimulatedGen5Ds:
         self._leaving = False
         self._chose = False
         self._answered_no = False
+        self._host_said_no = False           # the host answered no to this pick: both pick again
         self._announce = False
         self.state_error = False             # it saw something a retail DS would end the talk over
         self._started = False                # a set came: it shares data from then on (polls before get nothing)
@@ -473,6 +474,10 @@ class SimulatedGen5Ds:
         elif cmd == 0x0C01 and len(d) == t.PARTY_SIZE:     # the host's pick: which of its offers it takes
             self.host_pick = d
             w.send(0x0C17)
+        elif cmd == 0x0C0B and d:                              # the host took an offer back
+            self.host_offers.pop(d[0], None)
+        elif cmd == 0x0C00 and d and d[0] in (t.PHASE_YES, t.PHASE_NO):
+            self._host_said_no = d[0] == t.PHASE_NO
         elif cmd == 0x0008 and len(d) >= 2:
             self._synced(d[0], d[1])
 
@@ -515,8 +520,11 @@ class SimulatedGen5Ds:
             self._sync(0x1D, 0x08)
             self._answered_no = no
         elif (a, b) == (0x1D, 0x08):
-            self._sync(0x19, 0x08) if self._answered_no else self._sync(0x0D, 0x08)
+            if self._host_said_no and not self._answered_no:
+                self.say("PokeUDS said no to the trade: picks again")
+            self._sync(0x19, 0x08) if self._answered_no or self._host_said_no else self._sync(0x0D, 0x08)
         elif (a, b) == (0x19, 0x08):
+            self._host_said_no = False
             self._send_pick()
         elif (a, b) == (0x0D, 0x08):
             w.send(0x0C03, b"\x00")

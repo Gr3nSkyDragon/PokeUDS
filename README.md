@@ -61,7 +61,7 @@ it the way the real games and apps do: Gen 3 to 4 (Pal Park), 4 to 5 (the Poke T
 - **DS trades (Gen 4/5), experimental**: a Union Room trade with a retail DS, on the ESP32 board with the firmware PokeUDS
   includes (0.2.6 on). In Diamond, Pearl, Platinum, HeartGold and SoulSilver the DS asks PokeUDS's trainer; in Black,
   White, Black 2 and White 2 PokeUDS calls the DS. Tested on the ESP32-S3: Gen 4 with a retail DS, Gen 5 with a retail
-  Black. The Gen 4 games also have Online and Touch Trade, tried only against a simulated DS
+  Black. Both generations also have Online and Touch Trade, tried only against a simulated DS
   ([docs/ds.md](docs/ds.md)).
 - **DS Mystery Gifts (Gen 4/5)**: Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and
   White 2 receive PKHeX's official cards, or a Pokemon or item card you build, over DS local wireless, as a store

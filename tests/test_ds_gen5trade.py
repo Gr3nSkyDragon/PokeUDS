@@ -398,7 +398,8 @@ def test_the_demo_radio_spec_opens_a_gen5_ds():
 
 
 @pytest.mark.parametrize("argv,why", [
-    (["ds", "trade", "bw_b2w2", "--radio", "demo:white", "--touch-trade"], "come later"),
+    (["ds", "trade", "bw_b2w2", "--radio", "demo:white", "--touch-trade", "--online"], "do not go together"),
+    (["ds", "trade", "bw_b2w2", "--radio", "demo:white", "--touch-trade", "--offer", "a.pk5"], "leave out --offer"),
     (["ds", "trade", "bw_b2w2", "--radio", "demo:white"], "choose a .pk5"),
     (["ds", "trade", "bw_b2w2", "--radio", "demo:platinum", "--offer", "a.pk5"], "demo:black|white"),
     (["ds", "trade", "bw_b2w2", "--radio", "demo:white", "--as", "platinum", "--offer", "a.pk5"], "takes"),
