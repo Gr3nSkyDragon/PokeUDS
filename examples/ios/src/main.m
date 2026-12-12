@@ -11,6 +11,7 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
 static const int GUI_PORT = 8560;
 static const int RADIO_PORT = 47821;
@@ -308,7 +309,9 @@ static void run_python(void)
     preconfig.utf8_mode = 1;
     config.buffered_stdio = 0;
     config.write_bytecode = 0;   // the signed bundle is read-only
-    config.install_signal_handlers = 1;
+    // PKHeX (start_pkhex) has already installed NativeAOT's crash handlers. Python must not replace them:
+    // the app never sees a terminal SIGINT, and ios_gui.py already leaves signal.signal alone off this thread.
+    config.install_signal_handlers = 0;
     PyStatus status = Py_PreInitialize(&preconfig);
     if (PyStatus_Exception(status)) { NSLog(@"pokeuds: Python pre-init: %s", status.err_msg); return; }
 
@@ -333,6 +336,23 @@ static void run_python(void)
     if (PyStatus_Exception(status)) { NSLog(@"pokeuds: Python init: %s", status.err_msg); return; }
     const int code = Py_RunMain();
     NSLog(@"pokeuds: Python exited with %d", code);
+}
+
+#pragma mark - PKHeX
+
+// PKHeX is a NativeAOT library in this process (services/pkhex/Library.cs). Its first managed call installs the
+// crash handlers .NET needs. That call is on the main thread, before Python starts. A build without PKHeX
+// (--no-pkhex) has no framework; Python then says PKHeX is missing.
+static void start_pkhex(void)
+{
+    NSString *path = [[[NSBundle mainBundle] bundlePath]
+        stringByAppendingPathComponent:@"Frameworks/pokeuds_pkhex.framework/pokeuds_pkhex"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return;
+    void *lib = dlopen(path.UTF8String, RTLD_NOW | RTLD_GLOBAL);
+    if (!lib) { NSLog(@"pokeuds: PKHeX did not load: %s", dlerror()); return; }
+    void (*init)(void) = dlsym(lib, "pokeuds_pkhex_init");
+    if (!init) { NSLog(@"pokeuds: PKHeX has no initializer: %s", dlerror()); return; }
+    init();
 }
 
 #pragma mark - The app
@@ -395,6 +415,7 @@ static void run_python(void)
 {
     self.radio = [RadioBridge new];
     self.files = [FileBridge new];
+    start_pkhex();
     NSThread *python = [[NSThread alloc] initWithBlock:^{ run_python(); }];
     python.stackSize = 8 << 20;
     [python start];
