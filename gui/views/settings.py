@@ -40,9 +40,9 @@ class SettingsView(View):
         keys_problem = s.keys_problem()
         keys = t.card(
             t.heading("Console keys"),
-            t.label("aes_keys.txt with the keyslot 0x2D key (slot0x2DKeyN, or slot0x2DKeyX, slot0x2DKeyY and "
+            t.aside("aes_keys.txt with the keyslot 0x2D key (slot0x2DKeyN, or slot0x2DKeyX, slot0x2DKeyY and "
                     "generatorConstant): the same file Azahar uses. PokeUDS reads it and never stores it."),
-            t.label("Import Azahar Keys takes that key from Azahar: the installed Azahar if PokeUDS finds it, else "
+            t.aside("Import Azahar Keys takes that key from Azahar: the installed Azahar if PokeUDS finds it, else "
                     "the file you pick (azahar.exe, Azahar.app, an Azahar APK, its default_keys.h or keys.txt). "
                     "It keeps only that key, in PokeUDS's data folder."),
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if not keys_problem else ft.Icons.ERROR_OUTLINE,
@@ -57,7 +57,7 @@ class SettingsView(View):
         gen7_ok = bool(gen7_path) and not gen7_problem
         gen7 = t.card(
             t.heading("Gen 7 Mystery Gift Key"),
-            t.label("The Gen 7 distributor signs its gifts with an OPSSR key. PokeUDS can read it from your own "
+            t.aside("The Gen 7 distributor signs its gifts with an OPSSR key. PokeUDS can read it from your own "
                     "Gen 7 Local Distributor (CXI, CCI or code.bin); retail Sun/Moon/USUM only carry the public "
                     "key. You choose where to save rsa_d_key.txt, and PokeUDS remembers it."),
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if gen7_ok else ft.Icons.ERROR_OUTLINE,
@@ -98,7 +98,7 @@ class SettingsView(View):
         helper = None if pkhex_setup.ready() else t.card(t.heading("PKHeX"), pkhex_setup.card(self.app, compact=True))
         art = t.card(
             ft.Row([ft.Column([t.heading("Pokemon sprites"),
-                               t.label("Previews in the builder, the bank and Mystery Gift show each Pokemon's sprite, "
+                               t.aside("Previews in the builder, the bank and Mystery Gift show each Pokemon's sprite, "
                                        "downloaded once from PokeAPI's sprite collection and kept. Off: only the ones "
                                        "already downloaded show.")],
                               spacing=4, expand=True),
@@ -108,7 +108,7 @@ class SettingsView(View):
 
         board_screen = t.card(
             t.heading("Board screen"),
-            t.label("What an ESP32 board with a screen shows. Classic: its own scenes, a ball rolling along the cable. "
+            t.aside("What an ESP32 board with a screen shows. Classic: its own scenes, a ball rolling along the cable. "
                     "Sprites: the trade itself, each Pokemon's sprite sent and received, as pokeldn draws it. Sprites "
                     "needs the board's 2.1-uds firmware from December 2026 or later, and applies from the next "
                     "connection."),
@@ -144,7 +144,7 @@ class SettingsView(View):
             self.shortcut_status) if shortcut.available() else None
         debug = t.card(
             ft.Row([ft.Column([t.heading("Debug tools"),
-                               t.label("Adds a Debug page: the demo radio, a network scan and capture analysis.")],
+                               t.aside("Adds a Debug page: the demo radio, a network scan and capture analysis.")],
                               spacing=4, expand=True),
                     ft.Switch(value=s.debug, on_change=self._debug)]))
         return ft.Column([c for c in (t.title("Settings"), keys, gen7, output, trainer, language, helper, art, board_screen,

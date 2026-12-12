@@ -117,7 +117,7 @@ class PluginsView(View):
     def _sources(self) -> ft.Control:
         rows: list[ft.Control] = [
             t.heading("Sources"),
-            t.label("A source is a published list of plugins (a pokeuds-source.json). Follow one by its GitHub OWNER/REPO "
+            t.aside("A source is a published list of plugins (a pokeuds-source.json). Follow one by its GitHub OWNER/REPO "
                     "or an https:// address; Browse lists what it offers.", size=12),
             ft.Row([ft.TextField(label="OWNER/REPO or https://...", value=self.source_text, width=t.fit(420), dense=True,
                                  on_change=lambda e: setattr(self, "source_text", e.control.value or "")),
@@ -243,7 +243,7 @@ class PluginsView(View):
                             color=t.BAD if warn else t.TEXT)], spacing=8),
             t.label("What its code does:", color=t.TEXT),
             *[t.label(f"· {f}", size=12) for f in findings],
-            t.label(f"Its files go in {plugins.plugins_dir() / package.id}; it may change files only in its own folders, "
+            t.aside(f"Its files go in {plugins.plugins_dir() / package.id}; it may change files only in its own folders, "
                     "the received folder, the bank and temporary folders.", size=12),
             first, second,
         ], spacing=8, tight=True, scroll=ft.ScrollMode.AUTO, width=t.fit(560), height=440)

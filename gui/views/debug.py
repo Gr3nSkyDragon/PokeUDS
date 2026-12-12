@@ -27,16 +27,16 @@ class DebugView(View):
         s, busy = self.app.settings, self.app.busy()
         demo = t.card(
             t.heading("Demo radio"),
-            t.label("Trades with a simulated 3DS instead of a radio: the real UDS, Pia and Game Boy code against a "
+            t.aside("Trades with a simulated 3DS instead of a radio: the real UDS, Pia and Game Boy code against a "
                     "model console. For trying the app and for development; it says nothing about real hardware."),
-            t.label("A simulated DS stands in for the ESP32 board on the DS games' pages: PokeUDS's real Union Room "
+            t.aside("A simulated DS stands in for the ESP32 board on the DS games' pages: PokeUDS's real Union Room "
                     "host against a scripted DS that trades once and leaves. Two PokeUDS apps, each with one, trade "
                     "with each other online."),
             ft.Dropdown(label="Simulated console", value=s.port if s.radio == "demo" else "", width=t.fit(320), disabled=busy,
                         options=[ft.DropdownOption(key=k, text=v) for k, v in DEMOS], on_select=self._demo))
         scan = t.card(
             t.heading("Network scan"),
-            t.label("Lists every 3DS local wireless network in range, any game: comm id, players, application data. "
+            t.aside("Lists every 3DS local wireless network in range, any game: comm id, players, application data. "
                     "Uses the connection chosen on the Trade page."),
             ft.Row([ft.Dropdown(label="Seconds", value=str(self.seconds), width=120, disabled=busy,
                                 options=[ft.DropdownOption(key=str(n), text=str(n)) for n in (10, 20, 30, 60)],
@@ -44,7 +44,7 @@ class DebugView(View):
                     t.primary("Scan", self._scan, ft.Icons.RADAR, disabled=busy or s.radio == "demo")], spacing=12))
         analyze = t.card(
             t.heading("Analyze a capture"),
-            t.label("An Azahar log (azahar_uds) or a sniff transcript: the game messages, the passphrase and comm id, "
+            t.aside("An Azahar log (azahar_uds) or a sniff transcript: the game messages, the passphrase and comm id, "
                     "the Pokemon inside, and for VC titles both Game Boy streams."),
             t.secondary("Choose a log", self._analyze, ft.Icons.DESCRIPTION_OUTLINED, disabled=busy))
         output = []

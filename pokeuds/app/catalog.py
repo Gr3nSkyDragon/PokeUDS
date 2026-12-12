@@ -45,11 +45,11 @@ class Entry:
 # its own. The board hears a poll only once it is over and handed to its software, far later than that, so a DS host
 # would count PokeUDS missing on every poll. Hosting works: the DS answers in time, and the board sends the host's
 # acknowledgement itself (esp32-uds-bridge's NiFi host mode).
-DS_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how a real DS communicates, an ESP32 "
+DS_NO_JOIN = ("Joins is disabled because of hardware limitations. Due to how a real DS communicates, an ESP32 "
               "can't communicate fast enough to join a real DS, but it can approximate the connection well enough to "
               "complete a trade if the DS requests from PokeUDS.")
 # Gen 5's: there the DS that walks up hosts, so PokeUDS calls the DS instead (games/ds/gen5trade.py).
-DS5_NO_JOIN = ("Joins is disabled because of hardware limitations. Because of how a real DS communicates, an ESP32 "
+DS5_NO_JOIN = ("Joins is disabled because of hardware limitations. Due to how a real DS communicates, an ESP32 "
                "can't communicate fast enough to join a real DS, but it can approximate the connection well enough "
                "to complete a trade when PokeUDS calls the DS.")
 DS_KEYS = ("dppt_hgss", "bw_b2w2")

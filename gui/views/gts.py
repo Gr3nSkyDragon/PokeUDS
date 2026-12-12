@@ -114,10 +114,10 @@ class GtsView(View):
                         disabled=busy),
             t.secondary("Check now", lambda e: self._background("round", self._round_work), ft.Icons.SYNC, disabled=busy),
         ], spacing=8)
-        controls: list[ft.Control] = [header, t.notice(
+        controls: list[ft.Control] = [header, *([] if t.compact else [t.notice(     # an aside: not on a phone
             "Trade with anyone, any time: list a Pokemon against what you want, or offer on someone else's listing. "
             "A trade settles when the lister's app next opens. The other app is trusted to send the Pokemon it "
-            "listed; a changed app could keep yours. Only Pokemon PKHeX finds legal go on the GTS.", t.INFO)]
+            "listed; a changed app could keep yours. Only Pokemon PKHeX finds legal go on the GTS.", t.INFO)])]
         if self.message:
             controls.append(t.notice(self.message, self.message_color))
         if self.relay_check is not None:

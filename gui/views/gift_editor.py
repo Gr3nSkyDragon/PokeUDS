@@ -147,17 +147,17 @@ class GiftEditor(View):
                 return
             setter(number)
         shown = "" if (blank is not None and value == blank) else str(value)
-        return ft.TextField(label=label, value=shown, width=width, dense=True, on_blur=commit, hint_text=hint,
+        return ft.TextField(label=label, value=shown, width=t.fit(width), dense=True, on_blur=commit, hint_text=hint,
                             keyboard_type=ft.KeyboardType.NUMBER)
 
     def _text(self, label: str, key: str, width: int, limit: int) -> ft.TextField:
-        return ft.TextField(label=label, value=str(self.f.get(key) or ""), width=width, dense=True, max_length=limit,
+        return ft.TextField(label=label, value=str(self.f.get(key) or ""), width=t.fit(width), dense=True, max_length=limit,
                             on_blur=lambda e: self._set(key, (e.control.value or "")[:limit]))
 
     def _dd(self, label: str, value, options, setter, width: int = 220, search: bool = False) -> ft.Dropdown:
         keys = [str(k) for k, _ in options]
         shown = str(value) if str(value) in keys else (keys[0] if keys else None)
-        return ft.Dropdown(label=label, value=shown, width=width, dense=True, menu_height=360, enable_filter=search,
+        return ft.Dropdown(label=label, value=shown, width=t.fit(width), dense=True, menu_height=360, enable_filter=search,
                            editable=search, options=[ft.DropdownOption(key=str(k), text=v) for k, v in options],
                            on_select=lambda e: setter(e.control.value))
 
@@ -173,7 +173,8 @@ class GiftEditor(View):
         boxes = [ft.Container(ft.Checkbox(label=name, value=bool(int(self.f.get("versions", 0)) & bit),
                                           on_change=lambda e, b=bit: self._version(b, e.control.value)), width=150)
                  for name, bit in VERSION_BITS[gen]]
-        return [ft.Row(boxes[i:i + 3], spacing=4) for i in range(0, len(boxes), 3)]
+        per = 2 if t.compact else 3              # a phone: two to a row, the third would run off the screen
+        return [ft.Row(boxes[i:i + per], spacing=4) for i in range(0, len(boxes), per)]
 
     def _ds_card_section(self) -> ft.Control:
         f, gen = self.f, self.gen
@@ -192,7 +193,7 @@ class GiftEditor(View):
             t.label("For these games (none ticked: all of them)", size=12),
             *self._version_rows(gen),
             ft.TextField(label="Card text" if gen == 4 else "Distribution text", value=f.get("distribution_text", ""),
-                         width=480, dense=True, multiline=True, min_lines=2, max_lines=4, max_length=limit,
+                         width=t.fit(480), dense=True, multiline=True, min_lines=2, max_lines=4, max_length=limit,
                          hint_text="Empty: \"<what it gives> will be given to you as a gift!\"",
                          on_blur=lambda e: self._set("distribution_text", e.control.value or "")),
             t.label("The message written on the card itself." if gen == 4 else
@@ -217,7 +218,7 @@ class GiftEditor(View):
                    wrap=True, spacing=12, vertical_alignment=TOP),
             ft.Row([self._dd("Card text", f["text"], text_options, lambda v: self._set("text", int(v)), 560)],
                    spacing=12),
-            t.label("The title is yours to write. The card's text is one of the game's own messages, chosen by number: "
+            t.aside("The title is yours to write. The card's text is one of the game's own messages, chosen by number: "
                     "each is named by official cards that use it. Wonder Cards have no background to choose; the game "
                     "draws the card from what it gives.", size=12),
             ft.Row([self._dd("Gives", self._shown_kind(), KINDS[gen], self._kind, 200),
@@ -229,16 +230,16 @@ class GiftEditor(View):
             t.label("For these games (none ticked: all four)", size=12),
             ft.Row([ft.Checkbox(label=name, value=bool(int(f.get("versions", 0)) & bit),
                                 on_change=lambda e, b=bit: self._version(b, e.control.value))
-                    for name, bit in VERSION_BITS[gen]], spacing=16),
+                    for name, bit in VERSION_BITS[gen]], spacing=16, wrap=t.compact),
             t.heading("Local distribution (.wc%dfull)" % gen),
-            ft.Row([ft.TextField(label="Distribution text", value=f.get("distribution_text", ""), width=420, dense=True,
+            ft.Row([ft.TextField(label="Distribution text", value=f.get("distribution_text", ""), width=t.fit(420), dense=True,
                                  multiline=True, min_lines=2, max_lines=4, max_length=252,
                                  hint_text="Empty: \"<what it gives> will be given to you as a gift!\"",
                                  on_blur=lambda e: self._set("distribution_text", e.control.value or "")),
                     ft.Switch(label="Halo while receiving", value=bool(f.get("halo")),
                               on_change=lambda e: self._set("halo", bool(e.control.value)))],
                    wrap=True, spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            t.label("What the game shows while it receives the gift from a distributor. Only the full file carries it.",
+            t.aside("What the game shows while it receives the gift from a distributor. Only the full file carries it.",
                     size=12),
         ]
         return t.card(*rows, spacing=10)
@@ -281,10 +282,10 @@ class GiftEditor(View):
         rows: list[ft.Control] = [t.heading("The egg" if egg else "The Pokemon"),
                                   ft.Row(row1, wrap=True, spacing=12, vertical_alignment=TOP)]
         if egg and self.ds:
-            rows.append(t.label("It arrives as an Egg and hatches at level 1 for whoever hatches it, the receiver as its "
+            rows.append(t.aside("It arrives as an Egg and hatches at level 1 for whoever hatches it, the receiver as its "
                                 "OT, with the nature, ability, IVs, moves, ball and item set here.", size=12))
         elif egg:
-            rows.append(t.label("It arrives as an Egg (the game names it so) and hatches at level 1 for whoever hatches "
+            rows.append(t.aside("It arrives as an Egg (the game names it so) and hatches at level 1 for whoever hatches "
                                 "it, with the nature, ability, IVs, moves, ball and item set here. Official event eggs: "
                                 "from a Pokemon Center, the receiver as OT; Gen 6 never shiny in a Poke Ball, Gen 7 in "
                                 "a Cherish Ball.", size=12))
@@ -307,10 +308,10 @@ class GiftEditor(View):
                           vertical_alignment=TOP)
 
         if self.ds:
-            return t.card(t.heading("Moves"), t.label("Empty moves: what the species knows at its level.", size=12),
+            return t.card(t.heading("Moves"), t.aside("Empty moves: what the species knows at its level.", size=12),
                           row("moves", "Move"), spacing=10)
         return t.card(t.heading("Moves"),
-                      t.label("Empty moves: what the species knows at its level. Relearn moves are the ones it can "
+                      t.aside("Empty moves: what the species knows at its level. Relearn moves are the ones it can "
                               "always relearn (the event moves on official cards).", size=12),
                       row("moves", "Move"), row("relearn", "Relearn"), spacing=10)
 
@@ -323,7 +324,7 @@ class GiftEditor(View):
         if self.gen == 5:
             return t.card(
                 t.heading("Stats"),
-                t.label("A Gen 5 card holds IVs but no EVs; the game works out the stats.", size=12),
+                t.aside("A Gen 5 card holds IVs but no EVs; the game works out the stats.", size=12),
                 t.label("IVs (0 to 31; empty: random)", color=t.TEXT, size=13),
                 ft.Row([self._num(name, iv, lambda v, i=i: self._six("ivs", i, v, -1), 80, 0, 31, blank=-1, hint="random")
                         for i, (name, iv) in enumerate(zip(STATS, ivs))], wrap=True, spacing=8),
@@ -331,7 +332,7 @@ class GiftEditor(View):
         evs = (list(f.get("evs") or []) + [0] * 6)[:6]
         rows: list[ft.Control] = [
             t.heading("Stats"),
-            t.label("A card cannot hold stats: the game works them out from the species, level, nature, IVs and EVs. "
+            t.aside("A card cannot hold stats: the game works them out from the species, level, nature, IVs and EVs. "
                     "Set those here; Preview shows the stats the game will give it.", size=12),
             t.label("IVs (0 to 31; empty: random)", color=t.TEXT, size=13),
             ft.Row([self._num(name, iv, lambda v, i=i: self._six("ivs", i, v, -1), 80, 0, 31, blank=-1, hint="random")
@@ -413,7 +414,7 @@ class GiftEditor(View):
                             name_field("Egg from", f.get("egg_location", 0), lists.get("egg_locations", []),
                                        lambda v: self._set("egg_location", v), 300, empty="none")])],
                        wrap=True, spacing=12),
-                t.label("Event places: a lovely place, a Pokemon Center, a Pokemon event, the PGL, an online Present...",
+                t.aside("Event places: a lovely place, a Pokemon Center, a Pokemon event, the PGL, an online Present...",
                         size=12),
                 ft.Row([self._num("Encryption constant (0: random)", f.get("encryption_constant", 0),
                                   lambda v: self._set("encryption_constant", v), 260, 0, 0xFFFFFFFF)], spacing=12),
@@ -440,7 +441,7 @@ class GiftEditor(View):
                     self._num("How many", item.get("quantity", 1), lambda v, i=i: self._item(i, "quantity", v), 110, 1, 999)]),
                 *([ft.IconButton(ft.Icons.REMOVE_CIRCLE_OUTLINE, tooltip="Remove", on_click=lambda e, i=i: self._drop_item(i))]
                   if len(items) > 1 else []),
-            ], spacing=12))
+            ], spacing=12, wrap=t.compact))
         if len(items) < limit:
             rows.append(t.secondary("Add an item", self._add_item, ft.Icons.ADD))
         return t.card(*rows, spacing=10)

@@ -32,6 +32,12 @@ MIDDLE = ft.CrossAxisAlignment.CENTER   # a row's boxes and switches share their
 BOX_PADDING = ft.Padding(12, 12, 12, 12)  # a dense text box as tall as a dense pick box
 
 
+def phone_wrap() -> dict:
+    """A row of boxes that stays one line on a desktop wraps on a phone (t.compact): each box that does not fit goes
+    under the others, left-aligned, instead of off the right of the screen."""
+    return {"wrap": True, "run_spacing": 12} if t.compact else {}
+
+
 def _helper_ready() -> bool:
     from . import pkhex_setup
 
@@ -99,7 +105,7 @@ class BuilderPanel(View):
     def build(self) -> ft.Control:
         name = GAMES[self.wish.game][0]
         head = [t.heading(f"Build a Pokemon for {name}"),
-                t.label("No file to send? PKHeX builds a legal one from an encounter in this game and checks it. "
+                t.aside("No file to send? PKHeX builds a legal one from an encounter in this game and checks it. "
                         "It goes into the bank; Build and offer it also queues it for this trade.")]
         if not _helper_ready():
             return self._no_helper(head)
@@ -135,7 +141,7 @@ class BuilderPanel(View):
             return self._no_helper(head)
         busy = self.building or self.reading
         rows: list[ft.Control] = head + [
-            t.label("Paste a Showdown or Smogon set, or a whole team, in any language PKHeX reads. Each set it finds "
+            t.aside("Paste a Showdown or Smogon set, or a whole team, in any language PKHeX reads. Each set it finds "
                     "is listed; Use this one opens the builder filled with it, to check and build."),
             *([t.notice(self.message, self.message_color)] if self.message and self.pasted is None else []),
             ft.TextField(value=self.paste_text, multiline=True, min_lines=6, max_lines=14, dense=True, disabled=busy,
@@ -236,12 +242,12 @@ class BuilderPanel(View):
             ft.Row([self._dd("Pokemon", str(w.species), species, self._species, disabled=busy),
                     self._text("Level", str(w.level), self._level, 100, busy, number=True),
                     ft.Switch(label="Shiny", value=w.shiny, on_change=self._shiny, disabled=busy or gen == 1)],
-                   spacing=12, vertical_alignment=MIDDLE),
+                   spacing=12, vertical_alignment=MIDDLE, **phone_wrap()),
             *form,
             ft.Row([self._text("Nickname", w.nickname, self._nickname, disabled=busy, max_length=builder.NAME_LIMITS[gen][0]),
                     self._dd("Language", w.language, [(k, builder.LANGUAGES[k][0]) for k in builder.languages_for(gen)],
                              self._language, disabled=busy)],
-                   spacing=12, vertical_alignment=MIDDLE),
+                   spacing=12, vertical_alignment=MIDDLE, **phone_wrap()),
         ], spacing=12)
         self.preview = ft.Container(self._sprite())
         # Wraps, so in the Trade page's middle column the preview goes under the fields instead of off the edge (no
@@ -273,9 +279,12 @@ class BuilderPanel(View):
         boxes = [self._dd(f"Move {i + 1}", str(m), moves, lambda e, i=i: self._move(i, e), disabled=busy)
                  for i, m in enumerate(current)]
         self.move_boxes = boxes
-        rows.append(t.label("Moves: leave them empty for the moves it would know at that level."))
-        rows += [ft.Row(boxes[:2], spacing=12, vertical_alignment=MIDDLE),           # Move 1, Move 2
-                 ft.Row(boxes[2:], spacing=12, vertical_alignment=MIDDLE)]           # Move 3, Move 4
+        rows.append(t.aside("Moves: leave them empty for the moves it would know at that level."))
+        if t.compact:                        # a phone: the four boxes one under the other
+            rows += [ft.Column(boxes, spacing=12, tight=True)]
+        else:
+            rows += [ft.Row(boxes[:2], spacing=12, vertical_alignment=MIDDLE),       # Move 1, Move 2
+                     ft.Row(boxes[2:], spacing=12, vertical_alignment=MIDDLE)]       # Move 3, Move 4
         rows += self._stats(gen, busy)
         return rows
 
@@ -290,7 +299,7 @@ class BuilderPanel(View):
         toggle = t.secondary(label, self._toggle_stats, ft.Icons.TUNE, disabled=busy)
         if not self.stats_open:
             set_note = t.label("DVs and stat experience are set." if gb else "IVs and EVs are set.", size=12)
-            return [ft.Row([toggle] + ([set_note] if set_any else []), spacing=12)]
+            return [ft.Row([toggle] + ([set_note] if set_any else []), spacing=12, **phone_wrap())]
         ivs, evs = w.ivs or [-1] * 6, w.evs or [0] * 6
         # Gen 1/2 have one Special (kept in SpA and SpD alike) and work out the HP DV from the other four.
         shown = (1, 2, 3, 5) if gen <= 2 else range(6)
@@ -335,7 +344,7 @@ class BuilderPanel(View):
                                          + [(str(i), n) for i, n in enumerate(HIDDEN_POWER)], self._hidden_power,
                                          disabled=busy),
                                 self.stats_shown["hidden_power"]], spacing=12,
-                               vertical_alignment=ft.CrossAxisAlignment.CENTER))
+                               vertical_alignment=ft.CrossAxisAlignment.CENTER, **phone_wrap()))
         self._fill_stats(gen)
         return rows
 
@@ -466,9 +475,9 @@ class BuilderPanel(View):
                                            on_blur=lambda e: self._id(e, "sid")))
         if gen >= 2:
             fields.append(ft.Switch(label="Female OT", value=tr.female, on_change=self._ot_gender, disabled=busy))
-        return [t.label("Original trainer: shown on its summary. Use your own to make it yours; kept for the next build.",
+        return [t.aside("Original trainer: shown on its summary. Use your own to make it yours; kept for the next build.",
                         color=t.TEXT),
-                ft.Row(fields, spacing=12, vertical_alignment=MIDDLE)]       # name, IDs and Female OT on one row
+                ft.Row(fields, spacing=12, vertical_alignment=MIDDLE, **phone_wrap())]   # name, IDs, Female OT: one row
 
     # -- the helper -----------------------------------------------------------------------------
 

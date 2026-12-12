@@ -324,19 +324,19 @@ class TradeView(View):
         return ft.Column([
             ft.Row([ft.TextField(label="Room code", value=s.online_code, width=200, dense=True, disabled=busy,
                                  max_length=32, on_blur=self._code_changed, on_submit=self._code_changed),
-                    t.label("Your partner types the same code. Leave it empty to meet anyone trading online "
+                    t.aside("Your partner types the same code. Leave it empty to meet anyone trading online "
                             "without one.", size=12, expand=True)],
                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            t.label("In the trade room your DS is offered your partner's three Pokemon by PokeUDS, and theirs "
+            t.aside("In the trade room your DS is offered your partner's three Pokemon by PokeUDS, and theirs "
                     "yours: PokeUDS picks what your partner picks, and says yes only once both DSes have. Your "
                     "partner's Pokemon are checked with PKHeX before your DS sees them; one that fails is replaced "
                     "by a stand-in, and picking that means no. Not yet tried with two real DSes.")
             if self.entry.key == "bw_b2w2" else
-            t.label("In the trade room your DS sees your partner's party as PokeUDS's, and theirs yours: PokeUDS "
+            t.aside("In the trade room your DS sees your partner's party as PokeUDS's, and theirs yours: PokeUDS "
                     "picks what your partner picks, and says yes only once both DSes have. Your partner's Pokemon "
                     "are checked with PKHeX before your DS sees them. Not yet tried with two real DSes.")
             if self.is_ds else
-            t.label("Your 3DS is offered your partner's Pokemon, and theirs yours: each 3DS trades only once both "
+            t.aside("Your 3DS is offered your partner's Pokemon, and theirs yours: each 3DS trades only once both "
                     "have said yes, and what arrives is checked before your 3DS sees it. Not yet tried with two "
                     "real 3DSs."),
         ], spacing=6, tight=True)
@@ -549,18 +549,18 @@ class TradeView(View):
         if self.online:
             controls.append(self.online_control())
         elif self.touch and self.entry.key == "bw_b2w2":
-            controls.append(t.label(
+            controls.append(t.aside(
                 "Touch Trade: offer three Pokemon on your DS, and PokeUDS offers the same three back and picks the "
                 "one your DS picks, so your DS receives its own Pokemon and a trade evolution (Boldore, Gurdurr, or "
                 "one holding its item) happens there. Karrablast and Shelmet evolve only when traded for each other, "
                 "so not this way. PokeUDS keeps nothing. Not yet tried with a real DS."))
         elif self.touch and self.is_ds:
-            controls.append(t.label(
+            controls.append(t.aside(
                 "Touch Trade: in the trade room PokeUDS shows your DS its own party and offers whatever your DS "
                 "offers, so your DS receives its own Pokemon and a trade evolution (Kadabra, Machoke, Graveler, "
                 "Haunter, or one holding its item) happens there. PokeUDS keeps nothing. Not yet tried with a real DS."))
         elif self.touch:
-            controls.append(t.label(
+            controls.append(t.aside(
                 "Touch Trade: offer the Pokemon to evolve on your 3DS, and PokeUDS offers the same Pokemon back in "
                 "the same trade, so your 3DS receives its own Pokemon and a trade evolution happens there. PokeUDS "
                 "keeps nothing. Karrablast and Shelmet evolve only when traded for each other, so not this way."))

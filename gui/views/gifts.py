@@ -49,6 +49,7 @@ KINDS = (("all", "Everything"), ("pokemon", "Pokemon/Eggs"), ("other", "Items/Ke
 SHINIES = (("any", "Shiny or not"), ("always", "Always shiny"), ("never", "Never shiny"), ("may be", "May be shiny"))
 CATEGORIES = (("any", "Any Pokemon"), ("regular", "Non-legendary"), ("special", "Legendary/Mythical"))
 MODES = (("official", "Official events"), ("file", "Open a card"), ("custom", "Build your own"))
+PHONE_MODES = (("official", "Official"), ("file", "Open"), ("custom", "Build one"))   # MODES short enough for a phone
 SHOWN = 150
 # The filter row's boxes, all as tall as a dense dropdown (48 px; it will not go shorter): the search box padded to
 # that (its text line and 16 above and below, measured), the language box a container of that height. Each takes a share
@@ -56,7 +57,10 @@ SHOWN = 150
 FILTER_HEIGHT = 48
 REDRAW_PAUSE = 0.4       # seconds after the last language tick before the list is drawn again
 SEARCH_PADDING = ft.Padding(12, 16, 12, 16)
+PHONE_TEXT = 13          # a phone's filter and game boxes: their longest choice shows whole at this size
+PHONE_PADDING = ft.Padding(10, 14, 0, 14)   # ... and with less room left of the text and none before the arrow
 FILTER_SHARES = {"search": 4, "languages": 4, "kind": 3, "shiny": 4, "category": 4}
+PHONE_SHARES = {"search": 1, "languages": 1, "kind": 1, "shiny": 1, "category": 1}   # a phone's: even, two at most
 
 
 def _helper_ready() -> bool:
@@ -115,7 +119,7 @@ class GiftsView(View):
     def build(self) -> ft.Control:
         controls: list[ft.Control] = [
             t.title("Gifts"),
-            t.label("Mystery Gift cards for X/Y, ORAS, Sun/Moon and Ultra Sun/Ultra Moon: send a card over local wireless "
+            t.aside("Mystery Gift cards for X/Y, ORAS, Sun/Moon and Ultra Sun/Ultra Moon: send a card over local wireless "
                     "as an event distribution did, or send its Pokemon by trade. Under Nintendo DS, the Gen 4 and 5 "
                     "games' cards, sent over DS local wireless as a store distribution did."),
         ]
@@ -124,9 +128,10 @@ class GiftsView(View):
 
             controls.append(pkhex_setup.card(self.app, [t.heading("Gifts need PKHeX")]))
             return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
-        modes = MODES
+        modes = PHONE_MODES if t.compact else MODES
         controls.append(ft.Row([
             ft.Dropdown(label="Game", value=self.game, width=t.fit(280), dense=True, on_select=self._game,
+                        text_size=PHONE_TEXT if t.compact else None,
                         options=[ft.DropdownOption(key=k, text=v) for k, v in GAMES.items()]),
             *([ft.Dropdown(label="DS game", value=self.ds_game, width=t.fit(240), dense=True, on_select=self._ds_game,
                            options=[ft.DropdownOption(key=k, text=v) for k, v in ds.GAME_NAMES.items()])]
@@ -181,8 +186,8 @@ class GiftsView(View):
             str(c.get(k, "")) for k in ("title", "species_name", "ot", "card_id", "held_item", "gives")).lower()]
         self.list_count.value = (
             f"{len(shown)} of {len(cards)} cards" + (f", first {SHOWN} shown" if len(shown) > SHOWN else "")
-            + ". A card with its own OT gives a Pokemon traded from that trainer; the others make you its OT. "
-            "Languages are the ones each event went out in (Project Pokemon's event archive).")
+            + ("." if t.compact else ". A card with its own OT gives a Pokemon traded from that trainer; the others "
+               "make you its OT. Languages are the ones each event went out in (Project Pokemon's event archive)."))
         rows: list[ft.Control] = []
         for c in shown[:SHOWN]:
             chosen = c["key"] == self.selected
@@ -247,7 +252,11 @@ class GiftsView(View):
         f = self.filters
 
         def pick(name: str, options) -> ft.Dropdown:
-            return ft.Dropdown(value=str(f[name]), dense=True, expand=FILTER_SHARES[name],
+            # A phone: smaller type, so each choice shows whole.
+            return ft.Dropdown(value=str(f[name]), dense=True,
+                               expand=(PHONE_SHARES if t.compact else FILTER_SHARES)[name],
+                               text_size=PHONE_TEXT if t.compact else None,
+                               content_padding=PHONE_PADDING if t.compact else None,
                                options=[ft.DropdownOption(key=str(k), text=v) for k, v in options],
                                on_select=lambda e: self._filter(name, e.control.value))
 
@@ -260,8 +269,12 @@ class GiftsView(View):
         ]
         if f["kind"] != "other":
             controls += [pick("shiny", SHINIES), pick("category", CATEGORIES)]
-        if t.compact:                            # a phone: the search on its own line, the filters sharing the next
-            return ft.Column([ft.Row(controls[:1]), ft.Row(controls[1:], spacing=6)], spacing=8, tight=True)
+        if t.compact:
+            # A phone: four on one line left each box a few letters wide. The search and the languages each on a
+            # line, what it gives beside shiny, and legendary (whose "Legendary/Mythical" needs most of a line) last.
+            search, languages, *rest = controls
+            lines = [[search], [languages], rest[:2], rest[2:]]
+            return ft.Column([ft.Row(line, spacing=8) for line in lines if line], spacing=8, tight=True)
         return ft.Row(controls, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _languages_menu(self, cards: list[dict]) -> ft.Control:
@@ -302,7 +315,8 @@ class GiftsView(View):
                                        style=ft.MenuStyle(bgcolor=ft.Colors.TRANSPARENT, elevation=0,
                                                           padding=ft.Padding(0, 0, 0, 0))),
                             border=ft.Border.all(1, t.MUTED), border_radius=4, height=FILTER_HEIGHT,
-                            expand=FILTER_SHARES["languages"], alignment=ft.Alignment.CENTER_LEFT,
+                            expand=(PHONE_SHARES if t.compact else FILTER_SHARES)["languages"],
+                            alignment=ft.Alignment.CENTER_LEFT,
                             theme=t.app_theme(scrollbars=False), dark_theme=t.app_theme(scrollbars=False),
                             theme_mode=ft.ThemeMode.DARK)
 
@@ -389,7 +403,7 @@ class GiftsView(View):
                 spacing=12)
         return t.card(
             t.heading("Open a card"),
-            t.label(f"A .wc{self.generation} (264 bytes, as PKHeX and the event galleries keep them) or a "
+            t.aside(f"A .wc{self.generation} (264 bytes, as PKHeX and the event galleries keep them) or a "
                     f".wc{self.generation}full (784 bytes: the distribution header, then the card). The game above "
                     "decides how it is read."),
             t.primary("Choose a card file", self._open, ft.Icons.FILE_OPEN, disabled=self.working),
@@ -536,7 +550,7 @@ class GiftsView(View):
                                 "cartridge's language: the game ignores a gift for another. Any number of DS consoles "
                                 "can take it while it runs.", size=12))
             if self.generation == 4:
-                rows.append(t.label("Gen 4's French, German, Italian and Spanish game ids are not yet confirmed "
+                rows.append(t.aside("Gen 4's French, German, Italian and Spanish game ids are not yet confirmed "
                                     "(docs/mystery_gift.md).", size=12))
             if self.app.run_kind == "gift":
                 rows.append(log_box(self.app.log, height=140, app=self.app))
@@ -545,7 +559,7 @@ class GiftsView(View):
                             "Gift, Receive Gift, Get via Local Wireless. Any number of consoles can take it while it runs.",
                             size=12))
         if self.generation == 7:
-            rows.append(t.label("PokeUDS signs the compressed message with the distributor's OPSSR key, as the "
+            rows.append(t.aside("PokeUDS signs the compressed message with the distributor's OPSSR key, as the "
                                 "real distributor does, so the game recovers and accepts it "
                                 "(docs/mystery_gift.md).", size=12))
         if self.app.run_kind == "gift":

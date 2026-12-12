@@ -53,6 +53,15 @@ def label(text: str, color: str = MUTED, size: int = 13, **kw) -> ft.Text:
     return ft.Text(text, size=size, color=color, **kw)
 
 
+def aside(text: str, color: str = MUTED, size: int = 13, **kw) -> ft.Control:
+    """An explanation beside the controls (what a feature does, how it works), not a step the player has to follow:
+    a label on a desktop, left out on a phone (``compact``), where it crowded every page. Steps and warnings stay
+    t.label / t.notice."""
+    if compact:
+        return ft.Container(visible=False)
+    return label(text, color, size, **kw)
+
+
 def header(left: list[ft.Control], right: list[ft.Control], spacing: int = 8) -> ft.Control:
     """A page's top row: its title on the left, its buttons on the right; on a phone (``compact``) the buttons wrap
     onto the lines under the title instead of running off the screen."""

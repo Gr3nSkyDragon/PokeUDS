@@ -94,7 +94,7 @@ def name_field(label: str, value: int, options: list, on_pick: Callable[[int], N
         _show(e.control)
         on_pick(number)
 
-    return ft.TextField(label=label, value=shown, width=width, dense=True, disabled=disabled, on_blur=commit,
+    return ft.TextField(label=label, value=shown, width=t.fit(width), dense=True, disabled=disabled, on_blur=commit,
                         on_submit=commit, hint_text=empty or "type a name", helper=f"#{value}" if value else None,
                         helper_style=ft.TextStyle(color=t.MUTED, size=11),
                         content_padding=DROPDOWN_HEIGHT if tall else None)
