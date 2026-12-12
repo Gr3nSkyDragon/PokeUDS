@@ -36,15 +36,35 @@ def _runs_keep_the_screen_on():
     runner.after_run(lambda: android.keep_awake(False))
 
 
+def _pkhex_finds_openssl(home, native_dir):
+    # PKHeX (.NET) loads OpenSSL with dlopen("libssl.so"). Left to itself that finds Android's own libssl, BoringSSL,
+    # which lacks what .NET needs: the helper stops with SIGABRT ("Cannot get required symbol ... from libssl") at its
+    # first request. Chaquopy's Python carries a full OpenSSL 3 as libssl_python.so: a libssl.so link to it, first on
+    # the helper's LD_LIBRARY_PATH, is found instead, and its libcrypto_python.so in the app's library folder.
+    ssl = Path(native_dir) / "libssl_python.so"
+    if not ssl.exists():
+        return
+    folder = home / "openssl"
+    folder.mkdir(parents=True, exist_ok=True)
+    link = folder / "libssl.so"
+    try:
+        current = os.readlink(link)
+    except OSError:
+        current = None
+    if current != str(ssl):                # the library folder moves when the app is updated
+        if current is not None or link.exists():
+            link.unlink()
+        link.symlink_to(ssl)
+    os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(
+        part for part in (str(folder), str(native_dir), os.environ.get("LD_LIBRARY_PATH")) if part)
+
+
 def serve(port, files_dir, native_dir):
     signal.signal = _signal_on_main_thread_only
     home = Path(files_dir)
     os.environ.update(HOME=str(home), POKEUDS_DATA=str(home / "data"), POKEUDS_GUI_WEB=str(port),
                       POKEUDS_PLATFORM="android", POKEUDS_PKHEX=str(Path(native_dir) / "libpokeuds_pkhex.so"))
-    # PKHeX (.NET, compiled ahead of time) reserves address space for its heap from the size of the machine: by default
-    # far more than some phones' kernels give a process, and a failed reservation ends it at its first request. A
-    # 1 GB limit keeps the reservation small; the helper uses well under that.
-    os.environ.setdefault("DOTNET_GCHeapHardLimit", "0x40000000")
+    _pkhex_finds_openssl(home, native_dir)
     import shutil
     shutil.rmtree(home / "outbox", ignore_errors=True)   # copies already handed to Android's pickers
     import pokeuds
