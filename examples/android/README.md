@@ -33,6 +33,12 @@ The PKHeX helper's card editor reached card fields through C# `dynamic`, which c
 (every card request failed with "Value cannot be null"); `Fields` in `services/pkhex/CardEditor.cs` does the same by
 reflection, for every platform.
 
+.NET loads OpenSSL with `dlopen("libssl.so")`, which on a phone finds Android's own libssl (BoringSSL). That lacks what
+.NET needs, so the helper stopped with SIGABRT ("Cannot get required symbol a2d_ASN1_OBJECT from libssl") and the Gifts
+page and the Builder said "PKHeX stopped answering" (0.3.0 and 0.3.1). `android_gui.py` now links `libssl.so` in the
+app's files to Chaquopy's full OpenSSL 3 (`libssl_python.so`, which has every function .NET 10 requires) and puts that
+folder first on the helper's `LD_LIBRARY_PATH`.
+
 ### WebView
 
 These come from pokeldn's measurements, kept as they are:

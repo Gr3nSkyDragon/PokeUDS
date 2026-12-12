@@ -230,3 +230,42 @@ def test_every_page_lays_out_on_a_phone(compact, monkeypatch, tmp_path):
     docs = DocsView(app)
     docs.open(docs.file)
     assert docs.reading
+
+
+def _android_gui():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "examples" / "android" / "src" / "python" / "android_gui.py"
+    spec = importlib.util.spec_from_file_location("android_gui_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_pkhex_finds_the_apps_openssl_first(tmp_path, monkeypatch):
+    # Android's own libssl (BoringSSL) aborts .NET; the helper must find Chaquopy's OpenSSL 3 as libssl.so first.
+    import os
+    gui = _android_gui()
+    old, new = tmp_path / "lib-old", tmp_path / "lib-new"
+    for folder in (old, new):
+        folder.mkdir()
+        (folder / "libssl_python.so").write_bytes(b"ssl")
+    home = tmp_path / "files"
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/vendor/lib64")
+    try:
+        gui._pkhex_finds_openssl(home, str(old))
+    except OSError as error:            # Windows without the right to make links
+        pytest.skip(f"no symlinks here: {error}")
+    link = home / "openssl" / "libssl.so"
+    assert os.readlink(link) == str(old / "libssl_python.so")
+    assert os.environ["LD_LIBRARY_PATH"].split(os.pathsep) == [str(home / "openssl"), str(old), "/vendor/lib64"]
+    gui._pkhex_finds_openssl(home, str(new))            # an app update moves the library folder
+    assert os.readlink(link) == str(new / "libssl_python.so")
+
+
+def test_no_openssl_link_without_chaquopys_openssl(tmp_path, monkeypatch):
+    import os
+    gui = _android_gui()
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    gui._pkhex_finds_openssl(tmp_path / "files", str(tmp_path))
+    assert not (tmp_path / "files").exists() and "LD_LIBRARY_PATH" not in os.environ

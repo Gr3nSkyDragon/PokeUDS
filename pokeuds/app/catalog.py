@@ -205,7 +205,7 @@ def profile_gaps(entry: Entry) -> list[str]:
 
 def online_ready(entry: Entry) -> bool:
     """Whether the game trades online and by Touch Trade (docs/online.md): the Virtual Console games, X/Y, ORAS,
-    Sun/Moon, USUM and the DS games (for BW and B2W2 ``missing_for_start`` says they are not there yet)."""
+    Sun/Moon, USUM and the DS games."""
     from ..online.trade import ROOMS
 
     return entry.key in ("rby", "gsc") or entry.key in DS_KEYS or (
@@ -293,10 +293,7 @@ def missing_for_start(entry: Entry, settings: Settings, offer: Offer | list[Offe
         if not spec.startswith("esp32") and not is_ds_demo(spec, entry.key):
             problems.append("A DS trade needs the ESP32 board: turn the USB Wi-Fi adapter or plugin radio off on the "
                             "Plugins page (or choose a simulated DS of this generation on the Debug page)")
-        if entry.key == "bw_b2w2" and (online or touch):
-            problems.append("BW / B2W2 trade from PokeUDS's queue for now: online and Touch Trade come later. Turn "
-                            "the switch off")
-        elif online:
+        if online:
             from .. import pkhex
 
             if pkhex.helper_path() is None:

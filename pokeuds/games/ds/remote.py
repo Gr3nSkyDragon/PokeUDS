@@ -14,6 +14,13 @@ Virtual Console's do (``pokeuds.vc.online``): what the DS sends (its party, its 
 Blocks (each round of trades, one per completed trade): ``party`` (the trade room's 1424-byte party struct, as the DS
 sent it), ``pick`` ([n, slot]: the DS's n-th pick this round, in its own party), ``answer`` ([n, status]: 3 yes or
 4 no, to pick n) and ``quit`` ([1]).
+
+A Gen 5 trade room (BW, B2W2; ``gen5trade.Session``) does not swap parties: each side puts three Pokemon on offer and
+picks one of the other's. So there the partner's three offers are PokeUDS's, and the Pokemon PokeUDS picks is the one
+of the DS's offers that the partner's DS picked. Its blocks (``SIZES5``): ``offers`` (three 220-byte encrypted party
+records, zeros where the DS offers nothing), ``choice`` ([1] trade, [2] leave the room), ``pick`` ([n, slot]: the
+DS's n-th pick this round, one of the partner's offers, 0-2), ``answer`` ([n, phase]: 0x0D yes or 0x0E no, to pick n)
+and ``quit`` ([1]).
 """
 
 from __future__ import annotations
@@ -27,8 +34,12 @@ log = logging.getLogger(__name__)
 
 PARTY_STRUCT = 8 + 6 * 236
 SIZES = {"party": PARTY_STRUCT, "pick": 2, "answer": 2, "quit": 1}
-# The relay room per game: the DS games that trade with each other locally meet there (BW and B2W2 will get "gen5").
-ROOMS = {"dppt_hgss": "gen4"}
+GEN5_RECORD = 220
+SIZES5 = {"offers": 3 * GEN5_RECORD, "choice": 1, "pick": 2, "answer": 2, "quit": 1}
+# The relay room per game: the DS games that trade with each other locally meet there.
+ROOMS = {"dppt_hgss": "gen4", "bw_b2w2": "gen5"}
+BLOCKS = {"dppt_hgss": SIZES, "bw_b2w2": SIZES5}
+GENERATIONS = {"dppt_hgss": 4, "bw_b2w2": 5}
 
 
 class Remote(Protocol):
@@ -97,14 +108,14 @@ class PartnerRemote:
     is known before the DS comes (``partner_factory(room, sizes)`` in tests)."""
 
     def __init__(self, game: str = "dppt_hgss", code: str = "", name: str = "", say=None, partner_factory=None) -> None:
-        room = ROOMS[game]
+        room, sizes = ROOMS[game], dict(BLOCKS[game])
         if partner_factory is not None:
-            self.partner = partner_factory(room, dict(SIZES))
+            self.partner = partner_factory(room, sizes)
             return
         from ... import __version__
         from ...online.link import Partner
 
-        self.partner = Partner(room, code, name=name, app=__version__, say=say, shared_sizes=dict(SIZES))
+        self.partner = Partner(room, code, name=name, app=__version__, say=say, shared_sizes=sizes)
         self.partner.start()
 
     def ready(self) -> bool:
@@ -142,19 +153,21 @@ class PartnerRemote:
 
 def checker(game: str = "dppt_hgss"):
     """-> check(record) -> (the reason it is refused or None, what it is), for each of an online partner's Pokemon
-    (the 236-byte encrypted party record the games send). As for the 3DS games (``pokeuds.online.trade.checker``): a
-    record PKHeX cannot read is refused, as is one holding something the games never released; any other legality
-    flag reaches the player with the record."""
+    (the encrypted party record the games send: 236 bytes in Gen 4, 220 in Gen 5). As for the 3DS games
+    (``pokeuds.online.trade.checker``): a record PKHeX cannot read is refused, as is one holding something the games
+    never released; any other legality flag reaches the player with the record."""
+    gen = GENERATIONS[game]
+
     def check(record: bytes):
         try:
-            data = pk45.plain(record, 4)
+            data = pk45.plain(record, gen)
         except ValueError as exc:
-            return f"it is not a Generation 4 Pokemon ({exc})", ""
-        if len(data) != pk45.PARTY_SIZES[4]:
+            return f"it is not a Generation {gen} Pokemon ({exc})", ""
+        if len(data) != pk45.PARTY_SIZES[gen]:
             return "it is not a party Pokemon", ""
-        s = pk45.summary(data, 4)
-        if not 1 <= s.species <= pk45.MAX_SPECIES[4]:
-            return f"species {s.species} is not in the Generation 4 games", ""
+        s = pk45.summary(data, gen)
+        if not 1 <= s.species <= pk45.MAX_SPECIES[gen]:
+            return f"species {s.species} is not in the Generation {gen} games", ""
         from ... import pkhex, species
 
         try:

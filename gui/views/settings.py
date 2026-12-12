@@ -15,6 +15,7 @@ from .. import theme as t
 from .common import View
 
 _gen7 = {"message": "", "color": t.INFO}
+_keys = {"message": "", "color": t.INFO}          # Import Azahar Keys
 
 
 def name_problem(name: str) -> str:
@@ -41,11 +42,15 @@ class SettingsView(View):
             t.heading("Console keys"),
             t.label("aes_keys.txt with the keyslot 0x2D key (slot0x2DKeyN, or slot0x2DKeyX, slot0x2DKeyY and "
                     "generatorConstant): the same file Azahar uses. PokeUDS reads it and never stores it."),
+            t.label("Import Azahar Keys takes that key from Azahar's default_keys.h (in Azahar's source code) or "
+                    "its keys.txt, and keeps only that key in PokeUDS's data folder."),
             ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE if not keys_problem else ft.Icons.ERROR_OUTLINE,
                             color=t.GOOD if not keys_problem else t.WARN, size=18),
-                    ft.Text(s.keys or "No file chosen", color=t.TEXT, size=14, expand=True),
-                    t.secondary("Choose", self._pick_keys, ft.Icons.KEY)], spacing=10),
-            *([t.label(keys_problem, color=t.WARN)] if keys_problem and s.keys else []))
+                    ft.Text(s.keys or "No file chosen", color=t.TEXT, size=14, expand=True)], spacing=10),
+            ft.Row([t.secondary("Choose", self._pick_keys, ft.Icons.KEY),
+                    t.secondary("Import Azahar Keys", self._import_azahar, ft.Icons.DOWNLOAD)], spacing=8, wrap=True),
+            *([t.label(keys_problem, color=t.WARN)] if keys_problem and s.keys else []),
+            *([t.label(_keys["message"], color=_keys["color"])] if _keys["message"] else []))
         gen7_problem = s.gen7_key_problem()
         gen7_path = s.gen7_key_path()
         gen7_ok = bool(gen7_path) and not gen7_problem
@@ -153,8 +158,31 @@ class SettingsView(View):
                                                  allowed_extensions=["txt"])
         if files and files[0].path:
             self.app.settings.keys = files[0].path
+            _keys.update(message="")
             self.save()
             self.app.changed()
+
+    async def _import_azahar(self, e) -> None:
+        """Azahar's default_keys.h or keys.txt: its keyslot 0x2D key, kept as PokeUDS's own aes_keys.txt. Only the
+        Console keys field changes."""
+        files = await self.app.picker.pick_files(dialog_title="Choose Azahar's default_keys.h or keys.txt",
+                                                 file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["h", "txt"])
+        if not files or not files[0].path:
+            return
+        from pokeuds import keys
+
+        source = Path(files[0].path)
+        try:
+            target = await asyncio.to_thread(keys.import_azahar, source, data_dir() / keys.AZAHAR_FILE)
+        except KeyError:
+            _keys.update(message=f"{source.name} has no keyslot 0x2D key", color=t.BAD)
+        except (OSError, ValueError) as exc:
+            _keys.update(message=f"Could not read {source.name}: {exc}", color=t.BAD)
+        else:
+            self.app.settings.keys = str(target)
+            self.save()
+            _keys.update(message=f"Imported the keyslot 0x2D key from {source.name}.", color=t.GOOD)
+        self.app.changed()
 
     async def _pick_distributor(self, e) -> None:
         """Let the user point at their own distributor, extract the key, and choose where to save it."""

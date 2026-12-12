@@ -5,7 +5,7 @@ PokeUDS trades over the internet in two ways:
 | | what it is | state |
 |---|---|---|
 | **The GTS** | list a banked Pokemon against what you want; anyone can offer on it, at any time. Bank to bank, no console needed at either end. | working: a GTS trade run against the public relays (2026-11-14) |
-| **Online trades** (experimental) | two players trade live, each with their own console beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM, the Virtual Console games and the Gen 4 DS games ([The DS games](#the-ds-games)): in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23), and the Virtual Console's Gen 1 and Gen 2 trades the same way (2026-11-28); the Time Capsule is not confirmed. Gen 7 and the DS games have not been run on hardware, and two real consoles have never traded |
+| **Online trades** (experimental) | two players trade live, each with their own console beside their own PokeUDS. Each board hosts a local trade; the two apps carry the offers between them. | X/Y, ORAS, Sun/Moon, USUM, the Virtual Console games and the DS games, Gen 4 and Gen 5 ([The DS games](#the-ds-games)): in the command line (`--online`, `--online-code`) and on the Trade page (the Online switch); tested in simulation (two consoles, two PokeUDS, one relay); on hardware, one Gen 6 trade: a real 3DS with the demo console as its partner, over the public relays (2026-11-23), and the Virtual Console's Gen 1 and Gen 2 trades the same way (2026-11-28); the Time Capsule is not confirmed. Gen 7 and the DS games have not been run on hardware, and two real consoles have never traded |
 
 Both ride on [Nostr](https://github.com/nostr-protocol/nips) relays: public servers that keep and pass on signed
 JSON events. Nobody runs a PokeUDS server, there is no account, and no relay has to be trusted with anything but
@@ -253,12 +253,30 @@ plays the partner's DS to its own.
 | answer | status 3 yes or 4 no | sent on (`answer`: [n, status]); PokeUDS says yes once both DSes have. A no from either sends both back to choose |
 | quit | slot 12, status 1 | sent on (`quit`); the partner's PokeUDS leaves the room too |
 
-The relay room is `gen4`: Diamond, Pearl, Platinum, HeartGold and SoulSilver meet there, as they trade locally. BW and
-B2W2 would get `gen5`; their local trade exists (0.2.6), but not online yet. Nothing is written; what the DS sends is the partner's now.
+The relay room is `gen4`: Diamond, Pearl, Platinum, HeartGold and SoulSilver meet there, as they trade locally.
+Nothing is written; what the DS sends is the partner's now.
+
+A Gen 5 trade room (BW, B2W2) has another shape: no party is swapped. Each side puts three Pokemon on offer, then picks
+one of the other's, then both answer (`gen5trade.Session` with a remote). PokeUDS calls its DS only once a partner is
+paired (in Gen 5 PokeUDS does the calling), and where it has to wait for the partner it holds the sync the DS is at,
+as a slow player's DS would make it wait.
+
+| step | what the DS sends | what PokeUDS answers |
+|---|---|---|
+| offers | 0x0C07-09, one per slot (0x0C0B: one taken back) | sent on (`offers`: the three 220-byte records, zeros for an empty slot); the partner's offers, each once it passed PKHeX, as PokeUDS's own, one at a time at a player's pace. One that fails is refused (the partner is told why) and a fodder Pokemon stands in for it in that slot, since the game shows three; a slot the partner changes is taken back (0x0C0B) and offered again |
+| trade or leave | phase 0x0A or 0x04, sync 1A:08, 0x0C0F | sent on (`choice`: [1] or [2]); the menu's sync waits until the partner has chosen, then PokeUDS chooses as the partner did |
+| pick | 0x0C16, then 0x0C01: one of PokeUDS's three | sent on (`pick`: [n, slot], the DS's n-th pick this round); PokeUDS picks the DS's offer in the slot the partner's DS picked, and the pick's sync (1C:08) waits for that |
+| answer | phase 0x0D yes or 0x0E no, after 1E:08 | sent on (`answer`: [n, phase]); PokeUDS answers as the partner's DS did, and the answer's sync (1D:08) waits for it. A no from either sends both back to pick. A stand-in picked is a no, on both sides |
+| leaving | phase 0x04 | `choice` [2]: the partner's PokeUDS leaves the room with its DS at the menu |
+
+The relay room is `gen5`: Black, White, Black 2 and White 2 meet there. A partner gone mid-trade (anywhere but the
+menu) leaves PokeUDS nothing to do but let the DS go: it deauthenticates it, so the DS shows a communication error and
+keeps its Pokemon.
 
 **Touch Trade** on a DS is the same engine with the DS as its own partner (`remote.MirrorRemote`): its party comes
 back as PokeUDS's, its pick as PokeUDS's pick, its answer as PokeUDS's answer, so it receives its own Pokemon and a
-trade evolution happens there.
+trade evolution happens there. In Gen 5 its three offers come back as PokeUDS's three, and PokeUDS picks the one of
+them the DS picked from PokeUDS's.
 
 **Without a DS**: the Debug page's simulated DS (`--radio demo:platinum`, or diamond, pearl, heartgold, soulsilver;
 `pokeuds/radio/demo_ds.py`) stands in for the board. It answers PokeUDS's real Union Room host as the board would and
@@ -270,12 +288,27 @@ python -m pokeuds ds trade dppt_hgss --radio demo:platinum --online-code desk
 python -m pokeuds ds trade dppt_hgss --radio demo:soulsilver --online-code desk
 ```
 
+The simulated Gen 5 DS (`demo:white`, or black, black2, white2) offers a Boldore, a Gurdurr and a Patrat and picks
+PokeUDS's first; `bw_b2w2` runs the same way:
+
+```bash
+python -m pokeuds ds trade bw_b2w2 --radio demo:white --online-code desk
+python -m pokeuds ds trade bw_b2w2 --radio demo:black --online-code desk
+```
+
 Tested: `tests/test_ds_touch_online.py` (Touch Trade, its no and second pick; two online sessions picking, declining
 and trading; a partner's Pokemon refused; a partner leaving the room or gone; a proposal waiting for a partner; the
 demo DS through the real host from the queue, by Touch Trade and online; two `pokeuds ds trade --online-code desk`
 processes through a loopback relay). Not tried with a real DS yet, online or by Touch Trade. Unknown: how long a
 retail DS waits in the trade room for PokeUDS's party (the partner's DS has to get there too), and whether a retail DS
 takes PokeUDS's "chose" before its own pick (a real partner can pick first, so it should).
+
+Gen 5: `tests/test_ds_gen5_touch_online.py` (Touch Trade message by message; the menu, pick and answer waiting for
+the partner; a partner's no; a refused offer's stand-in; a partner leaving at the menu or gone mid-trade; the demo DS
+through the real host by Touch Trade, and two demo DSes trading online in memory; the DS called only once a partner is
+there). Not tried with a real DS yet. Unknown on a retail DS: whether it takes its own Pokemon offered back (Touch
+Trade), how long it waits at a held sync, whether it takes an offer PokeUDS takes back (0x0C0B from the host), and what
+it does when its partner chooses to leave while it chose to trade.
 
 
 ### Tested, and not

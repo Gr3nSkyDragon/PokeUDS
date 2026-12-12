@@ -327,6 +327,11 @@ class TradeView(View):
                     t.label("Your partner types the same code. Leave it empty to meet anyone trading online "
                             "without one.", size=12, expand=True)],
                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            t.label("In the trade room your DS is offered your partner's three Pokemon by PokeUDS, and theirs "
+                    "yours: PokeUDS picks what your partner picks, and says yes only once both DSes have. Your "
+                    "partner's Pokemon are checked with PKHeX before your DS sees them; one that fails is replaced "
+                    "by a stand-in, and picking that means no. Not yet tried with two real DSes.")
+            if self.entry.key == "bw_b2w2" else
             t.label("In the trade room your DS sees your partner's party as PokeUDS's, and theirs yours: PokeUDS "
                     "picks what your partner picks, and says yes only once both DSes have. Your partner's Pokemon "
                     "are checked with PKHeX before your DS sees them. Not yet tried with two real DSes.")
@@ -543,6 +548,12 @@ class TradeView(View):
                                      "captures.", t.INFO))
         if self.online:
             controls.append(self.online_control())
+        elif self.touch and self.entry.key == "bw_b2w2":
+            controls.append(t.label(
+                "Touch Trade: offer three Pokemon on your DS, and PokeUDS offers the same three back and picks the "
+                "one your DS picks, so your DS receives its own Pokemon and a trade evolution (Boldore, Gurdurr, or "
+                "one holding its item) happens there. Karrablast and Shelmet evolve only when traded for each other, "
+                "so not this way. PokeUDS keeps nothing. Not yet tried with a real DS."))
         elif self.touch and self.is_ds:
             controls.append(t.label(
                 "Touch Trade: in the trade room PokeUDS shows your DS its own party and offers whatever your DS "
