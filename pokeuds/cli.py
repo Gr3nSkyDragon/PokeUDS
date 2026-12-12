@@ -686,16 +686,38 @@ def _ds_trade_gen5(args) -> int:
     from .games.ds import gen5trade
     from .radio import open_radio
 
-    if args.online or args.online_code is not None or args.touch_trade:
-        raise SystemExit("BW / B2W2 trade from PokeUDS's queue for now: online and Touch Trade come later")
+    if args.online_code is not None:
+        args.online = True
+    if args.touch_trade and args.online:
+        raise SystemExit("--touch-trade and --online do not go together: a Touch Trade is with the DS alone")
+    if (args.online or args.touch_trade) and args.offer:
+        what = "--online offers the partner's Pokemon" if args.online else "--touch-trade offers the DS's own back"
+        raise SystemExit(f"{what} to the DS: leave out --offer")
     offers = []
     for path in args.offer or []:
         try:
             offers.append(gen5trade.offer_record(_offer_file(path)))
         except (OSError, ValueError) as exc:
             raise SystemExit(f"{path}: {exc}") from None
-    if not offers:
-        raise SystemExit("choose a .pk5 to offer (--offer); repeat it to queue more (three are offered at a time)")
+    if not offers and not args.online and not args.touch_trade:
+        raise SystemExit("choose a .pk5 to offer (--offer); repeat it to queue more (three are offered at a time), "
+                         "or trade with a player far away (--online), or --touch-trade")
+    remote = check = None
+    if args.online:
+        from . import pkhex
+        from .games.ds import remote as ds_remote
+
+        if pkhex.helper_path() is None:
+            raise SystemExit("an online trade checks the partner's Pokemon with PKHeX, which is not set up: "
+                             + pkhex.status())
+        code = (args.online_code or "").strip()
+        print(f"online: room {ds_remote.ROOMS[args.game]}, " + (f"code {code}" if code else "no code (anyone without one)"),
+              flush=True)
+    elif args.touch_trade:
+        from .games.ds.remote import MirrorRemote
+
+        remote = MirrorRemote()
+        print("touch trade: PokeUDS offers the DS's own three back and picks what it picks; nothing is kept", flush=True)
     trainer = Settings.load().trainer or {}
     tid = args.tid if args.tid is not None else int(trainer.get("tid", 12345))
     sid = args.sid if args.sid is not None else int(trainer.get("sid", 54321))
@@ -704,8 +726,13 @@ def _ds_trade_gen5(args) -> int:
     except (RuntimeError, OSError) as exc:
         raise SystemExit(f"error: {exc}") from None
     try:
+        if args.online:
+            remote = ds_remote.PartnerRemote(args.game, code, name=args.name[:gen5trade.NAME_LIMIT],
+                                             say=lambda text: print(text, flush=True))
+            check = ds_remote.checker(args.game)
         return gen5trade.run(radio, offers, output=args.output, name=args.name[:gen5trade.NAME_LIMIT], tid=tid,
-                             sid=sid, version=args.as_game, channel=args.channel or gen5trade.CHANNEL)
+                             sid=sid, version=args.as_game, channel=args.channel or gen5trade.CHANNEL,
+                             remote=remote, check=check, touch=args.touch_trade)
     except ValueError as exc:                 # a name the game cannot show
         raise SystemExit(f"error: {exc}") from None
     finally:
@@ -1581,14 +1608,16 @@ def main(argv: list[str] | None = None) -> int:
                                                     "demo:platinum (diamond, pearl, heartgold, soulsilver; for "
                                                     "bw_b2w2 black, white, black2, white2): a simulated DS")
     p.add_argument("--online", action="store_true",
-                   help="trade with a player far away: their DS's party is PokeUDS's in the trade room and yours "
-                        "theirs, each side saying yes only once both DSes have (docs/online.md)")
+                   help="trade with a player far away: their DS's party (Gen 5: its three offers) is PokeUDS's in "
+                        "the trade room and yours theirs, each side saying yes only once both DSes have "
+                        "(docs/online.md)")
     p.add_argument("--online-code", metavar="CODE",
                    help="with --online (and implies it): the room both players type; without one, PokeUDS meets "
                         "anyone else trading the same games online without a code")
     p.add_argument("--touch-trade", action="store_true",
-                   help="trade evolutions: PokeUDS shows the DS its own party and picks what it picks, so the DS "
-                        "receives its own Pokemon and evolves it if a trade evolves it; nothing is kept (no --offer)")
+                   help="trade evolutions: PokeUDS shows the DS its own party (Gen 5: offers its own three back) "
+                        "and picks what it picks, so the DS receives its own Pokemon and evolves it if a trade "
+                        "evolves it; nothing is kept (no --offer)")
     p.add_argument("--channel", type=int, choices=(1, 7, 13),
                    help="the Union Room's channel (default 7 for Gen 4, 13 for Gen 5)")
     p.add_argument("--offer", action="append", help="the .pk4 (.pk5) to offer; repeat it to queue more, one per trade "

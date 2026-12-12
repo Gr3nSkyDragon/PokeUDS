@@ -7,7 +7,7 @@ player in the room. Nothing is installed on the DS, and no console keys are need
 Status: **experimental, traded on hardware**:
 - **Gen 4:** trades with a retail DS on an ESP32-S3, with an earlier build of the firmware.
 - **Gen 5:** a trade with a retail Black on an ESP32-S3 (2026-12-02). Not yet tried with White, Black 2 or White 2.
-- **Online and Touch Trade** (Gen 4 only) pass their tests against a simulated DS but have not been tried on a real DS.
+- **Online and Touch Trade** (Gen 4 and Gen 5) pass their tests against a simulated DS but have not been tried on a real DS.
 
 A DS trade can end with a communication error: ask again.
 
@@ -72,7 +72,14 @@ python -m pokeuds ds trade bw_b2w2 --radio esp32 --offer first.pk5 --offer secon
 
 - `--as black` (white, black2, white2): the game PokeUDS's trainer plays.
 - PokeUDS hosts on channel 13 and names the first Union Room DS it hears in its beacon.
-- Online and Touch Trade are not in the Gen 5 games yet.
+- **Online** (experimental): `--online-code 1234`. Your DS is offered your partner's three, theirs yours; PokeUDS picks
+  what the partner's DS picks and answers as it does. Each Pokemon passes PKHeX first; one that fails is replaced by a
+  stand-in, and picking that means no. PokeUDS calls your DS only once a partner is there. The relay room is `gen5`
+  ([online.md](online.md#the-ds-games)).
+- **Touch Trade** (experimental): `--touch-trade`. PokeUDS offers your DS's own three back and picks the one your DS
+  picks, so it receives its own Pokemon and a trade evolution (Boldore, Gurdurr, or one holding its item) happens there.
+  Karrablast and Shelmet evolve only when traded for each other, so not this way.
+- Neither takes `--offer`, and nothing is kept from them.
 
 ## What arrives
 

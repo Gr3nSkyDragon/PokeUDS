@@ -161,8 +161,9 @@ offers the queue's first three Pokemon and takes the DS's **first** offer; the D
 offers exactly three different Pokemon, so a shorter queue is made up with fodder: an Abra named Wrapper and an Absol
 named Optimism, level 5, built legal by PKHeX with PokeUDS's trainer as OT (PKHeX has to be set up for that). If the DS picks a
 fodder, that is what it gets, and a new one takes its place. After each trade the room opens again with the queue's next. `--as black` (white, black2, white2) is
-the game PokeUDS's trainer plays; `--radio demo:white` (black, black2, white2) trades with a simulated Gen 5 DS. Online
-and Touch Trade are Gen 4 only for now. The protocol is in `pokeuds/games/ds/gen5comm.py` (from three retail
+the game PokeUDS's trainer plays; `--radio demo:white` (black, black2, white2) trades with a simulated Gen 5 DS. `--online`
+(`--online-code`) offers a far-away player's DS's three and picks what it picks; `--touch-trade` offers the DS's own
+three back, for trade evolutions (docs/ds.md). The protocol is in `pokeuds/games/ds/gen5comm.py` (from three retail
 captures) and `gen5trade.py`.
 
 ## Building Pokemon

@@ -292,9 +292,13 @@ def test_the_trade_page_runs_ds_online_and_touch_trades(monkeypatch):
     assert catalog.missing_for_start(entry, demo, [], touch=True) == []      # the simulated DS stands in for the board
     assert any("ESP32" in p for p in catalog.missing_for_start(entry, Settings(radio="demo", port="red"), [], touch=True))
     assert any("only in the DS games" in p for p in catalog.missing_for_start(catalog.BY_KEY["xy"], demo, None))
-    gen5 = catalog.BY_KEY["bw_b2w2"]
-    assert any("come later" in p for p in catalog.missing_for_start(gen5, s, [], online=True))
-    assert any("come later" in p for p in catalog.missing_for_start(gen5, s, [], touch=True))
+    gen5 = catalog.BY_KEY["bw_b2w2"]                                         # BW / B2W2 the same way
+    assert catalog.online_ready(gen5)
+    assert catalog.command(gen5, s, offer=["a.pk5"], role="host", touch=True)[-1] == "--touch-trade"
+    assert catalog.missing_for_start(gen5, s, [], touch=True) == []
+    assert ["PKHeX" in p for p in catalog.missing_for_start(gen5, s, [], online=True)] == [True]
+    monkeypatch.setattr(pkhex, "helper_path", lambda: "pkhex.exe")
+    assert catalog.missing_for_start(gen5, s, [], online=True) == []
 
 
 @pytest.mark.parametrize("argv,why", [
