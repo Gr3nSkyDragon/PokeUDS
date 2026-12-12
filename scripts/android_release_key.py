@@ -2,9 +2,10 @@
 
     python scripts/android_release_key.py
 
-Writes %APPDATA%\\PokeUDS-release (~/.config/PokeUDS-release elsewhere): android-release.jks, its password, and
-android-release.jks.base64. On GitHub, Settings, Secrets and variables, Actions: ANDROID_RELEASE_KEYSTORE is the
-.base64 file's text and ANDROID_RELEASE_PASSWORD the password file's (or with gh: --gh sets both). Keep the key and
+Writes PokeUDS-release in the main checkout (beside .git, kept out of git; POKEUDS_RELEASE_HOME to put it elsewhere):
+android-release.jks, its password, and android-release.jks.base64. A key already there is kept, never made again.
+On GitHub, Settings, Secrets and variables, Actions: ANDROID_RELEASE_KEYSTORE is the .base64 file's text and
+ANDROID_RELEASE_PASSWORD the password file's (or with gh: --gh sets both). Keep the key and
 back it up: an APK signed with another key does not install over one signed with this one, so a lost key means every
 player uninstalls (and loses the app's data) to update. Needs keytool (any JDK). After pokeldn's script.
 """
@@ -20,8 +21,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-HOME = (Path(os.environ.get("APPDATA", Path.home())) if sys.platform == "win32" else Path.home() / ".config") \
-    / "PokeUDS-release"
+
+def checkout() -> Path:
+    """The main checkout, also when run from a worktree: the folder holding the shared .git."""
+    here = Path(__file__).resolve().parent.parent
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=here,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return Path(common).parent
+    except (OSError, subprocess.CalledProcessError):
+        return here
+
+
+HOME = Path(os.environ["POKEUDS_RELEASE_HOME"]) if os.environ.get("POKEUDS_RELEASE_HOME") \
+    else checkout() / "PokeUDS-release"
 KEY = HOME / "android-release.jks"
 PASSWORD = HOME / "android-release.password"
 ENCODED = HOME / "android-release.jks.base64"

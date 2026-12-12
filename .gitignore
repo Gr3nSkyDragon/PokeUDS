@@ -51,3 +51,6 @@ gen7_delivery_key.txt
 # ldnd.exe and linux-firmware for the USB Wi-Fi adapter, beside a checkout as beside the app (pokeuds/radio/ldnd_daemon.py).
 /plugins/
 /.plugins-kept/
+
+# The Android release signing key (scripts/android_release_key.py): never commit
+/PokeUDS-release/
