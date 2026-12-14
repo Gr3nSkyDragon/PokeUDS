@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 from . import pkx, status
+from .radio.base import BoardError
 from .util import mac_str, parse_hex, parse_mac, random_mac
 
 log = logging.getLogger(__name__)
@@ -1928,6 +1929,10 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         status.emit("stopped", reason="user")
         return 130
+    except BoardError as exc:                  # the board stopped answering or its link went: a reason, not a traceback
+        print(f"error: {exc}", file=sys.stderr)
+        status.emit("error", message=str(exc))
+        return 1
     except Exception as exc:
         status.emit("error", message=f"{type(exc).__name__}: {exc}")
         raise

@@ -18,7 +18,7 @@ import time
 
 from . import ble
 from . import esp32_wire as wire
-from .base import Radio, RxFrame, data_rate, is_group_addressed
+from .base import BoardLinkLost, BoardTimeout, Radio, RxFrame, data_rate, is_group_addressed
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,7 @@ class Esp32Radio(Radio):
         self._last_pong = time.monotonic()
         self._stop = threading.Event()
         self._reader: threading.Thread | None = None
+        self._link_lost: str | None = None    # why the reader stopped, when it was not told to: commands fail on it at once
         self._beacon: bytes | None = None
 
     # -- link ---------------------------------------------------------------------------------
@@ -281,6 +282,8 @@ class Esp32Radio(Radio):
 
     def _attach(self, port) -> None:
         self.serial = port
+        self._link_lost = None
+        self._last_pong = time.monotonic()    # pings start with this connection
         self._stop.clear()
         self._decoder = wire.Decoder()
         self._hello_event.clear()
@@ -328,14 +331,23 @@ class Esp32Radio(Radio):
         return seq
 
     def _command(self, type_: int, payload: bytes = b"") -> int:
-        seq = self._send(type_, payload, await_status=True)
+        name = wire.Type(type_).name
+        if self._link_lost is not None:
+            raise BoardLinkLost(self._lost_message(name))
+        try:
+            seq = self._send(type_, payload, await_status=True)
+        except (OSError, RuntimeError) as exc:     # the write itself failed: the link is gone (pyserial's errors are OSErrors)
+            raise BoardLinkLost(self._lost_message(name, str(exc))) from exc
         deadline = time.monotonic() + COMMAND_TIMEOUT
         with self._status:
             try:
                 while seq not in self._status_results:
+                    # The reader stopped (the link went): no answer can come, so say why now, not after the timeout.
+                    if self._link_lost is not None:
+                        raise BoardLinkLost(self._lost_message(name))
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise TimeoutError(f"ESP32 did not answer {wire.Type(type_).name}")
+                        raise BoardTimeout(self._timeout_message(name))
                     self._status.wait(remaining)
                 result = self._status_results.pop(seq)
             finally:
@@ -344,15 +356,44 @@ class Esp32Radio(Radio):
             log.warning("ESP32 %s returned %d", wire.Type(type_).name, result)
         return result
 
+    def _wireless(self) -> bool:
+        name = self.port_name or ""
+        return ble.is_ble(name) or "://" in name
+
+    def _lost_message(self, command: str, why: str | None = None) -> str:
+        why = why or self._link_lost or "the connection closed"
+        if self._wireless():
+            hint = ("The board dropped the Bluetooth connection or restarted. A board on the Bluetooth firmware may do "
+                    "this as its Wi-Fi radio starts (the two share one antenna); keep the phone close and try again, "
+                    "and if it keeps happening, watch the board's serial output (115200 baud) over USB during a run.")
+        else:
+            hint = "The board was unplugged or restarted. Check the cable and try again."
+        return f"Lost the connection to the ESP32 board while waiting for {command} ({why}). {hint}"
+
+    def _timeout_message(self, command: str) -> str:
+        silent = time.monotonic() - self._last_pong
+        state = (f"it has not answered pings for {silent:.0f} s either, so it may have hung or restarted"
+                 if silent > PONG_TIMEOUT else "it still answers pings")
+        return f"The ESP32 board did not answer {command} within {COMMAND_TIMEOUT:.0f} s; {state}."
+
+    def _lose_link(self, why: str) -> None:
+        """The reader is stopping on its own: remember why, and wake every command waiting for an answer."""
+        log.error("ESP32 link lost: %s", why)
+        with self._status:
+            self._link_lost = why
+            self._status.notify_all()
+
     def _read_loop(self) -> None:
         next_ping = time.monotonic()
+        warned = False
         while not self._stop.is_set():
             try:
                 # What has come, or the first byte that does: read(16384) came back only once its 20 ms had passed, so every
                 # answer from the board reached PokeUDS up to 20 ms late.
                 data = self.serial.read(max(1, getattr(self.serial, "in_waiting", 0)))
-            except Exception as exc:  # Unplugged.
-                log.error("ESP32 link lost: %s", exc)
+            except Exception as exc:  # Unplugged, or the Bluetooth link (or the iOS app's socket for it) closed.
+                if not self._stop.is_set():
+                    self._lose_link(str(exc) or type(exc).__name__)
                 break
             if data:
                 for frame in self._decoder.feed(data):
@@ -362,10 +403,14 @@ class Esp32Radio(Radio):
                 next_ping = now + PING_INTERVAL
                 try:
                     self._send(wire.Type.PING, b"\x01\x02\x03\x04")
-                except Exception:
+                except Exception as exc:
+                    if not self._stop.is_set():
+                        self._lose_link(f"could not write to it: {exc}")
                     break
-                if now - self._last_pong > PONG_TIMEOUT:
+                silent = now - self._last_pong > PONG_TIMEOUT
+                if silent and not warned:           # once, not every ping from then on
                     log.error("ESP32 stopped answering pings")
+                warned = silent
 
     def _dispatch(self, frame: wire.Frame) -> None:
         t = frame.type

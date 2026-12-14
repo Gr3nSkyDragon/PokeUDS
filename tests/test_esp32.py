@@ -211,3 +211,86 @@ def test_find_again(monkeypatch):
     assert find_again("COM4", "BB") == "COM6"            # back under another name
     assert find_again("COM4", "") is None                # nothing to match it by: never another board
     assert find_again("COM4", "CC") is None              # not back yet
+
+
+class DropsOnStartBoard(FakeBoard):
+    """A board whose link goes as START turns its Wi-Fi on (the iOS report: Bluetooth dropped, or the board restarted)."""
+
+    def __init__(self):
+        super().__init__()
+        self.gone = False
+
+    def write(self, data):
+        if self.gone:
+            raise OSError("socket disconnected")
+        for frame in self.decoder.feed(data):
+            if frame.type == wire.Type.START:
+                self.gone = True
+                return
+        super().write(data)
+
+    def read(self, count):
+        if self.gone:
+            raise OSError("socket disconnected")
+        return super().read(count)
+
+
+class SilentOnStartBoard(FakeBoard):
+    """Still connected and answering pings, but START never gets its STATUS."""
+
+    def write(self, data):
+        for frame in wire.Decoder().feed(data):
+            if frame.type == wire.Type.START:
+                return
+        super().write(data)
+
+
+def test_a_link_lost_during_a_command_fails_at_once_and_says_so(monkeypatch):
+    import serial
+
+    from pokeuds.radio.base import BoardLinkLost
+
+    fake = DropsOnStartBoard()
+    monkeypatch.setattr(serial, "serial_for_url", lambda *a, **k: fake)   # the iOS app's Bluetooth socket
+    radio = Esp32Radio("socket://127.0.0.1:47821")
+    radio.open()
+    began = time.monotonic()
+    with pytest.raises(BoardLinkLost) as caught:
+        radio.start(6, bytes.fromhex("020000000001"))
+    assert time.monotonic() - began < 1.5          # not COMMAND_TIMEOUT's 3 s
+    message = str(caught.value)
+    assert "START" in message and "socket disconnected" in message and "Bluetooth" in message
+    with pytest.raises(BoardLinkLost):              # and so does the next command, without writing
+        radio.set_channel(11)
+    radio.close()
+
+
+def test_a_command_the_board_never_answers_says_it_still_answers_pings(monkeypatch):
+    import serial
+
+    from pokeuds.radio import esp32
+    from pokeuds.radio.base import BoardTimeout
+
+    fake = SilentOnStartBoard()
+    monkeypatch.setattr(serial, "Serial", lambda *a, **k: fake)
+    monkeypatch.setattr(esp32, "COMMAND_TIMEOUT", 0.3)
+    radio = Esp32Radio("FAKE")
+    radio.open()
+    with pytest.raises(BoardTimeout) as caught:
+        radio.start(6, bytes.fromhex("020000000001"))
+    assert isinstance(caught.value, TimeoutError)   # the trade commands' "stopped:" handling still catches it
+    assert "START" in str(caught.value) and "still answers pings" in str(caught.value)
+    radio.close()
+
+
+def test_the_cli_reports_a_board_error_as_a_line_not_a_traceback(monkeypatch, capsys):
+    from pokeuds import cli
+    from pokeuds.radio.base import BoardLinkLost
+
+    def probe(args):
+        raise BoardLinkLost("Lost the connection to the ESP32 board while waiting for START (socket disconnected).")
+
+    monkeypatch.setattr(cli, "cmd_probe", probe)
+    assert cli.main(["probe"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: Lost the connection") and "Traceback" not in err

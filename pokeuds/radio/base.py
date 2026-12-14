@@ -55,6 +55,19 @@ def channel_to_frequency(channel: int) -> int:
     raise ValueError(f"unsupported 2.4 GHz channel {channel}")
 
 
+class BoardError(OSError):
+    """The radio board (the ESP32) failed PokeUDS mid-run: it stopped answering, or the link to it went. The CLI
+    reports one as a plain ``error:`` line rather than a traceback (cli.main)."""
+
+
+class BoardTimeout(BoardError, TimeoutError):
+    """The board is still connected but did not answer a command in time."""
+
+
+class BoardLinkLost(BoardError, ConnectionError):
+    """The connection to the board went (unplugged; over Bluetooth, dropped or out of range; or the board restarted)."""
+
+
 class Radio(ABC):
     """One 802.11 radio. Methods may be called from one thread at a time."""
 
