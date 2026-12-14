@@ -27,7 +27,7 @@ On macOS the app is a one-folder ``.app`` (flet pack refuses ``--onedir`` there,
 and keeps Flet's own handling of its window, which unpacks into ``~/.flet`` on first start. The bank lives in
 ``~/Library/Application Support/PokeUDS/bank``: an app bundle is replaced whole by an update and is often read-only.
 The zip is made with ``ditto``, which keeps the bundle's links, permissions and signatures. PyInstaller signs the
-app ad hoc; it is not notarized, so the first start needs Open Anyway (README).
+app ad hoc; it is not notarized, so the first start needs Open Anyway (docs/guide.md).
 
 The bundle's own process never opens a window (Flet's client draws it, with its own Dock icon), so the bundle is marked
 ``LSUIElement``: a background app with no Dock icon or menu bar of its own. Without it the Dock showed two PokeUDS
@@ -292,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="do not publish and bundle the PKHeX helper (the app will fall back to a download)")
     a = parser.parse_args(argv)
     if sys.platform not in ("win32", "darwin"):
-        sys.exit("build_exe.py builds the Windows and macOS apps; on Linux, run PokeUDS from source (README)")
+        sys.exit("build_exe.py builds the Windows and macOS apps; on Linux, run PokeUDS from source (docs/guide.md)")
     if a.zip_only:
         missing = [p for p in (a.dist / NAME / f"{NAME}.exe", a.dist / NAME / "_internal" / f"{APP_NAME}.exe")
                    if not p.is_file()]
