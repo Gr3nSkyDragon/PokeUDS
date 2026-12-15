@@ -37,6 +37,12 @@ from pokeuds.app import android, ios  # noqa: E402
 PHONE = android.active() or ios.active()   # the phone apps (examples/android, examples/ios): no Download Play, no self-update
 PAGES = (TradeView, GiftsView, *(() if PHONE else (DownloadPlayView,)), GtsView, BankView)   # the rail's top
 BOTTOM = (PluginsView, BoardView, DocsView, SettingsView)   # the rail's foot, Settings last; Debug before it when on
+# The desktop rails' sizes (_fit_rails): an entry with its label, the logo above the top one with its padding, some room
+# to spare in each rail, and the padding under the foot. Measured at about 62 a destination in Flet 1.1.
+RAIL_ENTRY = 66
+RAIL_LEAD = 76
+RAIL_SLACK = 8
+RAIL_PADDING = 12
 TABS = ("trade", "gifts", "gts", "bank")                    # a phone's tab bar; the rest are under More
 
 
@@ -86,13 +92,15 @@ class Shell:
         self.updates = Updates(app)
         self.updates.on_available = self._update_rail      # a newer release: the green Update entry appears
         app.updates = self.updates
-        self.rail = ft.NavigationRail(on_change=self._rail, bgcolor=t.PANEL, min_width=84, expand=True,
+        # Two rails, the pages at the top and the rest at the foot, each given its height (_fit_rails): a rail
+        # does not scroll, so one squeezed by a short window cut its entries off (the top's went first).
+        self.rail = ft.NavigationRail(on_change=self._rail, bgcolor=t.PANEL, min_width=84,
                                       label_type=ft.NavigationRailLabelType.ALL,
                                       leading=ft.Container(t.mark(), padding=ft.Padding(0, 18, 0, 18)))
-        # The foot's height is a generous 85 per entry (an entry is shorter than that), so its entries are pushed to
-        # its bottom: Settings sits at the foot of the window and any spare room goes above Update / Plugins.
+        # Its entries pushed to its bottom: Settings sits at the foot of the window, spare room above Update / Plugins.
         self.foot = ft.NavigationRail(on_change=self._foot, bgcolor=t.PANEL, min_width=84, group_alignment=1.0,
                                       label_type=ft.NavigationRailLabelType.ALL)
+        self.rails = ft.Column([self.rail, self.foot], spacing=0, scroll=ft.ScrollMode.AUTO)
         # A phone's tab bar (t.compact): the TABS, then More.
         self.bar = ft.NavigationBar(on_change=self._bar, bgcolor=t.PANEL,
                                     destinations=[ft.NavigationBarDestination(icon=self.views[k].icon,
@@ -118,9 +126,20 @@ class Shell:
                                                 label=ft.Text(i18n.tr("Update"), color=t.GOOD))
         return ft.NavigationRailDestination(icon=self.views[key].icon, label=i18n.tr(self.views[key].label))
 
+    def _fit_rails(self, height: float | None = None) -> None:
+        """Each rail as tall as its entries need; in a window taller than both, the top rail takes the spare room, so
+        the foot's entries sit at the bottom. In a shorter one the two together scroll (self.rails) rather than cut
+        entries off."""
+        height = height or self.page.height or 0
+        top = RAIL_LEAD + RAIL_ENTRY * len(self.keys()) + RAIL_SLACK
+        foot = RAIL_ENTRY * len(self.foot_keys()) + RAIL_SLACK
+        room = height - RAIL_PADDING
+        self.rail.height = max(top, room - foot)
+        self.foot.height = foot
+
     def _update_rail(self) -> None:
         self.foot.destinations = [self._destination(k) for k in self.foot_keys()]
-        self.foot.height = 85 * len(self.foot_keys())
+        self._fit_rails()
         self._select()
         try:
             self.page.update()
@@ -137,7 +156,7 @@ class Shell:
     def build(self) -> ft.Control:
         self.rail.destinations = [self._destination(k) for k in self.keys()]
         self.foot.destinations = [self._destination(k) for k in self.foot_keys()]
-        self.foot.height = 85 * len(self.foot_keys())
+        self._fit_rails()
         if self.current not in self.keys() + self.foot_keys() + (["more"] if t.compact else []):
             self.current = "trade"
         self._select()
@@ -147,8 +166,7 @@ class Shell:
             return ft.Column([ft.Container(self.updates.banner, padding=ft.Padding(10, 0, 10, 0)), self.content,
                               self.bar], spacing=0, expand=True)
         self.content.padding = ft.Padding(0, t.GAP, t.GAP, t.GAP)
-        rails = ft.Container(ft.Column([self.rail, self.foot], spacing=0), bgcolor=t.PANEL,
-                             padding=ft.Padding(0, 0, 0, 12))
+        rails = ft.Container(self.rails, bgcolor=t.PANEL, padding=ft.Padding(0, 0, 0, RAIL_PADDING))
         # The PokeLDN banner (gui/promo.py) and the desktop-shortcut offer (gui/shortcut.py), each until closed, then
         # the update bar (gui/updates.py), hidden until there is something to say, sit above every page.
         body = ft.Column([promo.banner(self.app), shortcut.banner(self.app),
@@ -180,10 +198,17 @@ class Shell:
             return
         self.navigate(key)
 
-    def resized(self, width: float | None) -> None:
-        """The window crossed the phone width: the tab bar takes over from the rail, or the rail from the bar."""
+    def resized(self, width: float | None, height: float | None = None) -> None:
+        """The window crossed the phone width: the tab bar takes over from the rail, or the rail from the bar. On a
+        desktop, the rails fit the new height (_fit_rails)."""
         narrow = bool(width) and width < t.COMPACT_WIDTH
         if narrow == t.compact:
+            if not narrow and height:
+                self._fit_rails(height)
+                try:
+                    self.page.update()
+                except (RuntimeError, AssertionError):
+                    pass
             return
         t.compact = narrow
         if self.current == "more" and not narrow:
@@ -219,7 +244,7 @@ def main(page: ft.Page) -> None:
         page.theme.font_family = page.dark_theme.font_family = i18n.current().font_family
     shell = Shell(page, app)
     t.compact = bool(page.width) and page.width < t.COMPACT_WIDTH
-    page.on_resize = lambda e: shell.resized(e.width)
+    page.on_resize = lambda e: shell.resized(e.width, e.height)
     page.add(shell.build())
     if PHONE:
         _watch_usb(app)
