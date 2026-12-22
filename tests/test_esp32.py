@@ -274,6 +274,7 @@ def test_a_command_the_board_never_answers_says_it_still_answers_pings(monkeypat
     fake = SilentOnStartBoard()
     monkeypatch.setattr(serial, "Serial", lambda *a, **k: fake)
     monkeypatch.setattr(esp32, "COMMAND_TIMEOUT", 0.3)
+    monkeypatch.setattr(esp32, "PING_INTERVAL", 0.05)
     radio = Esp32Radio("FAKE")
     radio.open()
     with pytest.raises(BoardTimeout) as caught:
@@ -281,6 +282,39 @@ def test_a_command_the_board_never_answers_says_it_still_answers_pings(monkeypat
     assert isinstance(caught.value, TimeoutError)   # the trade commands' "stopped:" handling still catches it
     assert "START" in str(caught.value) and "still answers pings" in str(caught.value)
     radio.close()
+
+
+class HangsOnStartBoard(FakeBoard):
+    """Logs how far it got with START, then answers nothing more, pings included."""
+
+    hung = False
+
+    def write(self, data):
+        for frame in wire.Decoder().feed(data):
+            if frame.type == wire.Type.START:
+                self._reply(wire.Type.LOG, 0, b"\x1b[0;33mW (900) diag: before esp_wifi_init: last reset PANIC\x1b[0m")
+                self.hung = True
+        if not self.hung:
+            super().write(data)
+
+
+def test_a_board_silent_since_the_command_is_not_said_to_answer_pings(monkeypatch):
+    import serial
+
+    from pokeuds.radio import esp32
+    from pokeuds.radio.base import BoardTimeout
+
+    monkeypatch.setattr(serial, "serial_for_url", lambda *a, **k: HangsOnStartBoard())
+    monkeypatch.setattr(esp32, "WIRELESS_COMMAND_TIMEOUT", 0.3)
+    monkeypatch.setattr(esp32, "PING_INTERVAL", 0.05)
+    radio = Esp32Radio("socket://127.0.0.1:47821")
+    radio.open()
+    with pytest.raises(BoardTimeout) as caught:
+        radio.start(6, bytes.fromhex("020000000001"))
+    message = str(caught.value)
+    assert "still answers pings" not in message and "has not answered a ping" in message
+    assert message.endswith("W (900) diag: before esp_wifi_init: last reset PANIC")
+    radio._detach()                                # close() would wait for STOP's answer too
 
 
 def test_the_cli_reports_a_board_error_as_a_line_not_a_traceback(monkeypatch, capsys):

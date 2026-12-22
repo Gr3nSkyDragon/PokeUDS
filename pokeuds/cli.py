@@ -902,6 +902,8 @@ def cmd_board(args) -> int:
         advice = board.advice(found, screen.style())
         build = board.describe(found)
         print(f"esp32-uds-bridge {found.firmware} ({build}) on {found.port}, MAC {found.mac}")
+        if found.report:
+            print(f"The board reports: {found.report}")
         if advice:
             print(f"{advice} Install it with `pokeuds board flash`.")
         status.emit("board", port=found.port, firmware=found.firmware, build=found.build, mac=found.mac,

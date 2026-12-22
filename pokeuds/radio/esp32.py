@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import struct
 import threading
 import time
+from collections import deque
 
 from . import ble
 from . import esp32_wire as wire
@@ -39,6 +41,8 @@ BRIDGE_BAUD = 921_600     # the classic ESP32's UART, from boot (2.0 on)
 PING_INTERVAL = 2.0
 PONG_TIMEOUT = 8.0
 COMMAND_TIMEOUT = 3.0
+WIRELESS_COMMAND_TIMEOUT = 10.0   # past the Bluetooth link's 4 s supervision timeout: a board that restarted shows as a lost link
+BOARD_LOG_LINES = 6     # the board's last log lines, kept for an error message
 OPEN_TIMEOUT = 25.0     # covers firmware 1.8's restart from Switch mode into 3DS mode
 UNOPENED_TIMEOUT = 5.0  # a port that never opens (not plugged in, another board's old port, in use): give up sooner
 HELLO_WINDOW = 4.0      # HELLOs on one connection before it is reopened
@@ -183,6 +187,9 @@ class Esp32Radio(Radio):
         self._hello_event = threading.Event()
         self._seq = 1
         self._last_pong = time.monotonic()
+        self._pings: dict[int, float] = {}     # seq: when that ping was sent
+        self._answered_ping = 0.0              # when the newest ping with an answer was sent
+        self.board_log: deque[str] = deque(maxlen=BOARD_LOG_LINES)
         self._stop = threading.Event()
         self._reader: threading.Thread | None = None
         self._link_lost: str | None = None    # why the reader stopped, when it was not told to: commands fail on it at once
@@ -330,7 +337,7 @@ class Esp32Radio(Radio):
             self.serial.write(wire.encode(type_, seq, flags, payload))
         return seq
 
-    def _command(self, type_: int, payload: bytes = b"") -> int:
+    def _command(self, type_: int, payload: bytes = b"", timeout: float | None = None) -> int:
         name = wire.Type(type_).name
         if self._link_lost is not None:
             raise BoardLinkLost(self._lost_message(name))
@@ -338,7 +345,10 @@ class Esp32Radio(Radio):
             seq = self._send(type_, payload, await_status=True)
         except (OSError, RuntimeError) as exc:     # the write itself failed: the link is gone (pyserial's errors are OSErrors)
             raise BoardLinkLost(self._lost_message(name, str(exc))) from exc
-        deadline = time.monotonic() + COMMAND_TIMEOUT
+        sent = time.monotonic()
+        if timeout is None:
+            timeout = WIRELESS_COMMAND_TIMEOUT if self._wireless() else COMMAND_TIMEOUT
+        deadline = sent + timeout
         with self._status:
             try:
                 while seq not in self._status_results:
@@ -347,7 +357,7 @@ class Esp32Radio(Radio):
                         raise BoardLinkLost(self._lost_message(name))
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise BoardTimeout(self._timeout_message(name))
+                        raise BoardTimeout(self._timeout_message(name, sent, timeout))
                     self._status.wait(remaining)
                 result = self._status_results.pop(seq)
             finally:
@@ -368,13 +378,29 @@ class Esp32Radio(Radio):
                     "and if it keeps happening, watch the board's serial output (115200 baud) over USB during a run.")
         else:
             hint = "The board was unplugged or restarted. Check the cable and try again."
-        return f"Lost the connection to the ESP32 board while waiting for {command} ({why}). {hint}"
+        return f"Lost the connection to the ESP32 board while waiting for {command} ({why}). {hint}{self._log_message()}"
 
-    def _timeout_message(self, command: str) -> str:
-        silent = time.monotonic() - self._last_pong
-        state = (f"it has not answered pings for {silent:.0f} s either, so it may have hung or restarted"
-                 if silent > PONG_TIMEOUT else "it still answers pings")
-        return f"The ESP32 board did not answer {command} within {COMMAND_TIMEOUT:.0f} s; {state}."
+    def _timeout_message(self, command: str, sent: float, timeout: float) -> str:
+        # Only a ping sent after the command says anything about the board now: an older one's answer may still arrive.
+        state = ("it still answers pings" if self._answered_ping > sent
+                 else "it has not answered a ping since either, so it may have hung or restarted")
+        return f"The ESP32 board did not answer {command} within {timeout:.0f} s; {state}.{self._log_message()}"
+
+    def _log_message(self) -> str:
+        """The board's last log lines (its reset reason, free memory, how far Wi-Fi's start got), for a report."""
+        lines = list(self.board_log)
+        return "\nThe board's last log lines:\n  " + "\n  ".join(lines) if lines else ""
+
+    def wait_for_log(self, text: str, timeout: float) -> str:
+        """The board's newest log line with ``text`` in it, waited for up to ``timeout``; "" when none came."""
+        deadline = time.monotonic() + timeout
+        while True:
+            for line in reversed(list(self.board_log)):
+                if text in line:
+                    return line
+            if time.monotonic() >= deadline:
+                return ""
+            time.sleep(0.02)
 
     def _lose_link(self, why: str) -> None:
         """The reader is stopping on its own: remember why, and wake every command waiting for an answer."""
@@ -402,7 +428,7 @@ class Esp32Radio(Radio):
             if self._hello_event.is_set() and now >= next_ping:
                 next_ping = now + PING_INTERVAL
                 try:
-                    self._send(wire.Type.PING, b"\x01\x02\x03\x04")
+                    self._pings[self._send(wire.Type.PING, b"\x01\x02\x03\x04")] = now
                 except Exception as exc:
                     if not self._stop.is_set():
                         self._lose_link(f"could not write to it: {exc}")
@@ -436,8 +462,12 @@ class Esp32Radio(Radio):
                 log.warning("dropping a captured frame: receive queue full")
         elif t == wire.Type.PONG:
             self._last_pong = time.monotonic()
+            self._answered_ping = max(self._answered_ping, self._pings.pop(frame.seq, 0.0))
         elif t == wire.Type.LOG:
-            log.debug("ESP32: %s", frame.payload.decode("utf-8", "replace").rstrip())
+            line = re.sub(r"\x1b\[[0-9;]*m", "", frame.payload.decode("utf-8", "replace")).strip()
+            if line:
+                self.board_log.append(line)
+                log.debug("ESP32: %s", line)
         elif t == wire.Type.STATS:
             stats = wire.DeviceStats.parse(frame.payload)
             if stats:
@@ -564,7 +594,7 @@ class Esp32Radio(Radio):
         screen.detach(self)        # what is queued for the screen goes first (the received Pokemon, say)
         try:
             if self._hello_event.is_set():
-                self._command(wire.Type.STOP)
+                self._command(wire.Type.STOP, timeout=COMMAND_TIMEOUT)
         except Exception:
             pass
         self._detach()

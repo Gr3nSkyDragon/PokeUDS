@@ -143,6 +143,7 @@ class Identity:
     mac: str
     build: str             # "uds", "ldn", "aio" (2.0 on; 2.0's uds is "ldn"); "gblink", "vcadapter" (1.8, 1.9); ""
     features: int = -1     # HELLO_ACK's features byte; -1 when not known
+    report: str = ""       # the board's own log line at HELLO (2.1-ble): its last reset's reason, free memory
 
 
 STANDALONE = ("aio", "vcadapter")   # the standalone VC-Adapter board's lines (2.0 on, 1.9)
@@ -185,7 +186,9 @@ def identify(port: str) -> Identity:
         elif radio.version >= (1, 8):
             build = "vcadapter" if board_line else "gblink"
         return Identity(radio.port_name, radio.version, f"{radio.version[0]}.{radio.version[1]}",
-                        ":".join(f"{b:02X}" for b in radio.factory_mac), build, radio.features)
+                        ":".join(f"{b:02X}" for b in radio.factory_mac), build, radio.features,
+                        # Its reset reason and free memory: over Bluetooth there is no serial output to read them from.
+                        radio.wait_for_log("last reset", 1.0) if build == "ble" else "")
     finally:
         radio.close()
 
