@@ -10,10 +10,10 @@ from pathlib import Path
 import flet as ft
 
 from pokeuds import plugins
-from pokeuds.games import vc as vc_titles
-from pokeuds.app import board, catalog, i18n
+from pokeuds.app import bank, board, catalog, i18n
 from pokeuds.app.builder import Trainer
 from pokeuds.app.progress import STEPS
+from pokeuds.games import vc as vc_titles
 from pokeuds.radio import ldnd_daemon
 from pokeuds.radio.esp32 import board_ports as esp32_ports
 
@@ -21,6 +21,7 @@ from .. import theme as t
 from .builder import BuilderPanel
 from .common import View, awaiting, open_folder
 from .log import LogBox, copy_log, open_logs
+from .rows import LongRows
 from .sprite import sprite
 
 # Check stops by then: an ESP32 that opens but never answers takes esp32.OPEN_TIMEOUT (25 s), START a few more.
@@ -28,6 +29,7 @@ PROBE_TIMEOUT = 45.0
 GAMES_WIDTH, SESSION_WIDTH = 250, 360       # the side columns, with room for the options between them
 NARROW = 1000                                 # below this page width (the window near its 900 minimum) they narrow
 NARROW_GAMES, NARROW_SESSION = 190, 290
+BANK_ROW_HEIGHT = 52                          # pixels: no Pokemon of the bank dialog takes less
 
 
 class TradeView(View):
@@ -83,10 +85,8 @@ class TradeView(View):
         return self.queue[0] if self.queue else None
 
     def _load_offer(self) -> None:
-        from pokeuds.app.bank import current_path
-
         # A queue saved before the bank was sorted into generation folders finds its Pokemon in them.
-        paths = [current_path(p) for p in self.app.settings.offer_queue(self.entry.key)]
+        paths = [bank.current_path(p) for p in self.app.settings.offer_queue(self.entry.key)]
         self.queue = [catalog.describe_offer(self.entry, p) for p in paths if Path(p).exists()]
 
     def _keep_queue(self) -> None:
@@ -141,74 +141,66 @@ class TradeView(View):
 
     def pick_from_bank(self, e=None) -> None:
         """A list of the bank's Pokemon this game takes: a click queues one, and the list stays open for more."""
-        from pokeuds.app import bank as banking
-
         page, game = self.app.page, self.entry.key
-        entries = banking.Bank(self.app.settings.bank or None).entries()
-        takes = [x for x in entries if game in banking.games_for(x)]
-        migrates = [x for x in entries if game in banking.migrates_to(x)]
-        state = {"query": ""}
-        listing = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, height=420)
+        entries = bank.Bank(self.app.settings.bank or None).entries()
+        takes = [x for x in entries if game in bank.games_for(x)]
+        migrates = [x for x in entries if game in bank.migrates_to(x)]
 
-        def queued(x) -> bool:
-            return any(Path(o.path) == x.path for o in self.queue)
-
-        def row(x, migrate: bool) -> ft.Control:
-            done = queued(x)
-            tag = (t.pill("in the queue", t.GOOD) if done else
-                   t.pill(f"migrates to .pk{banking.migration_for(x, game)}", t.WARN) if migrate else ft.Container())
+        def row(x: bank.Entry | None, queued: bool, migrate: bool) -> ft.Control:
+            if x is None:
+                return t.label("Migrated to a later generation first:", size=12)
+            tag = (t.pill("in the queue", t.GOOD) if queued else
+                   t.pill(f"migrates to .pk{bank.migration_for(x, game)}", t.WARN) if migrate else ft.Container())
             return ft.Container(ft.Row([
-                sprite(self.app, x.dex, form=x.form, shiny=x.shiny, size=40, on_ready=lambda: fill()),
+                sprite(self.app, x.dex, form=x.form, shiny=x.shiny, size=40),
                 t.pill(x.extension.upper(), t.ACCENT),
                 ft.Column([ft.Text(x.describe(), size=14, color=t.TEXT),
-                           t.label(" · ".join(v for v in (banking.SOURCES.get(x.source, x.source), x.note) if v), size=12)],
+                           t.label(" · ".join(v for v in (bank.SOURCES.get(x.source, x.source), x.note) if v), size=12)],
                           spacing=1, expand=True),
                 *([ft.Icon(ft.Icons.AUTO_AWESOME, color=t.WARN, size=16)] if x.shiny else []),
                 tag,
-            ], spacing=10), padding=ft.Padding(8, 6, 8, 6), border_radius=8, ink=not done,
-                on_click=None if done else (lambda _, y=x, m=migrate: choose(y, m)))
+            ], spacing=10), padding=ft.Padding(8, 6, 8, 6), border_radius=8, ink=not queued,
+                on_click=None if queued else lambda _: choose(x, migrate))
 
         def fill() -> None:
-            q = state["query"].lower()
-            hit = lambda x: not q or q in x.describe().lower()
+            query = (search.value or "").strip().lower()
+            queue = {Path(o.path) for o in self.queue}
             shown = takes
             if game in ("rby", "gsc") and self.queue:   # a VC queue is all .pk1 or all .pk2 (different rooms)
                 suffix = Path(self.queue[0].path).suffix.lower()
                 shown = [x for x in takes if x.path.suffix.lower() == suffix]
-            rows = [row(x, False) for x in shown if hit(x)]
-            if migrates and any(hit(x) for x in migrates):
-                rows.append(t.label("Migrated to a later generation first:", size=12))
-                rows += [row(x, True) for x in migrates if hit(x)]
-            listing.controls = rows or [t.label("Nothing in the bank that this game takes." if not q else
-                                                "Nothing matches.", size=13)]
-            try:
-                listing.update()
-            except RuntimeError:
-                pass                             # not on the page (yet, or any more)
 
-        def choose(x, migrate: bool) -> None:
+            def matching(of: list[bank.Entry], migrate: bool) -> list[tuple]:
+                return [((x.path, migrate), (x, x.path in queue, migrate)) for x in of if query in x.describe().lower()]
+
+            later = matching(migrates, True)
+            rows.show(matching(shown, False) + ([("later", (None, False, True)), *later] if later else []),
+                      "Nothing matches." if query else "Nothing in the bank that this game takes.")
+
+        def filled(_=None) -> None:
+            fill()
+            rows.column.update()
+
+        def choose(x: bank.Entry, migrate: bool) -> None:
             if migrate:                          # asks first, migrates, and queues the copy (the Bank page's flow)
                 page.pop_dialog()
                 self.app.views["bank"]._offer_migrated(x, game)
                 return
             self._add_and_say([str(x.path)])
             self.save()
-            fill()
-
-        def search(ev) -> None:
-            state["query"] = (ev.control.value or "").strip()
-            fill()
+            filled()
 
         def browse(_) -> None:
             page.pop_dialog()
             self.from_bank()
 
+        search = ft.TextField(hint_text="Search the bank", dense=True, prefix_icon=ft.Icons.SEARCH, on_change=filled,
+                              autofocus=True)
+        rows = LongRows(self.app, row, spacing=2, lowest=BANK_ROW_HEIGHT)
         fill()
         page.show_dialog(ft.AlertDialog(
             title=ft.Text(f"Add to the {self.entry.name} queue"),
-            content=ft.Column([ft.TextField(hint_text="Search the bank", dense=True, prefix_icon=ft.Icons.SEARCH,
-                                            on_change=search, autofocus=True), listing],
-                              tight=True, spacing=8, width=t.fit(560)),
+            content=ft.Column([search, rows.scrolling(rows.column, height=420)], tight=True, spacing=8, width=t.fit(560)),
             actions=[ft.TextButton("Open the Bank page", icon=ft.Icons.INVENTORY_2_OUTLINED, on_click=browse),
                      ft.FilledButton("Done", on_click=lambda _: page.pop_dialog())]))
 
@@ -813,7 +805,7 @@ class TradeView(View):
         for i, o in enumerate(self.queue):
             rows.append(ft.Row([
                 ft.Container(ft.Text(str(i + 1), size=13, color=t.MUTED), width=18),
-                sprite(self.app, o.dex, form=o.form, shiny=o.shiny, size=48, on_ready=self.refresh),
+                sprite(self.app, o.dex, form=o.form, shiny=o.shiny, size=48),
                 ft.Column([ft.Text(o.summary or Path(o.path).name, size=14, color=t.TEXT),
                            t.label(Path(o.path).name, size=12),
                            *([t.label(o.problem, size=12, color=t.WARN)] if o.problem else [])], spacing=2, expand=True),

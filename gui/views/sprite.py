@@ -7,15 +7,14 @@ cards neither flickers nor jumps back to the top while their sprites come in. ``
 fetches under way are done, for a page that shows it (the Gifts page, the first time its sprites download).
 
 A shiny sprite is always the shiny one: the normal sprite stands in only when PokeAPI has no shiny picture for it.
-A fetch that fails is tried again (RETRY_AFTER) while its placeholder is still waiting, so a slow network leaves no
-box empty for good.
+A fetch that fails is tried again (RETRY_AFTER) while its placeholder is still waiting. One that gave up is tried again
+when it is clicked, and when another sprite comes after all: the network is back.
 """
 
 from __future__ import annotations
 
 import threading
 import time
-from typing import Callable
 
 import flet as ft
 
@@ -25,6 +24,7 @@ from .. import theme as t
 
 _lock = threading.Lock()
 _waiting: dict[tuple[int | str, bool], list[tuple[ft.Container, int]]] = {}   # placeholders per sprite fetched
+_failed: dict[tuple[int | str, bool], list[tuple[ft.Container, int]]] = {}    # those whose fetch gave up (UI thread)
 _counts = {"done": 0, "total": 0}          # fetches since the last time none was under way
 RETRY_AFTER = (2.0, 6.0, 16.0)             # seconds before each new try of a fetch that got nothing
 
@@ -34,10 +34,9 @@ def _image(data: bytes, size: int) -> ft.Image:
                     gapless_playback=True)
 
 
-def sprite(app, species: int, *, form: int = 0, shiny: bool = False, size: int = 96,
-           on_ready: Callable[[], None] | None = None) -> ft.Control:
+def sprite(app, species: int, *, form: int = 0, shiny: bool = False, size: int = 96) -> ft.Control:
     """The sprite of ``species`` (``form``, ``shiny``) in a ``size`` square. A missing one is fetched and drawn into
-    its placeholder when it comes (``on_ready``, kept for older callers, is no longer needed)."""
+    its placeholder when it comes."""
     key = sprites.sprite_key(species, form)
     data = sprites.CACHE.cached(key, shiny)
     if data is None and shiny and key is not None and sprites.CACHE.missing(key, True):
@@ -80,62 +79,57 @@ def _fetch(app, key: int | str, shiny: bool, holder: ft.Container, size: int) ->
 
 
 def _still_waiting(key: int | str, shiny: bool) -> bool:
-    """Some placeholder for this sprite may still be on a page (one that never was, or was taken off, is not)."""
+    """Whether a placeholder for this sprite is on a page, or on none yet (one still being built)."""
     with _lock:
         holders = [h for h, _ in _waiting.get((key, shiny), [])]
-    for holder in holders:
-        try:
-            if holder.page is not None:
-                return True
-        except (RuntimeError, AttributeError):
-            continue
-    return any(_never_shown(h) for h in holders)
+    return any(h.parent is None or _on_page(h) for h in holders)
 
 
-def _never_shown(holder: ft.Container) -> bool:
-    """A placeholder not yet put on any page (tests, a page still being built): keep trying for it."""
+def _on_page(holder: ft.Container) -> bool:
     try:
-        return holder.parent is None
-    except (RuntimeError, AttributeError):
-        return True
+        return holder.page is not None
+    except RuntimeError:
+        return False
 
 
-def _arrived(key: int | str, shiny: bool, data: bytes | None, app=None) -> None:
-    """On the UI thread: draw the sprite into every placeholder waiting for it that is still on a page. When none
-    came after every try, a click on the placeholder tries again."""
+def _arrived(key: int | str, shiny: bool, data: bytes | None, app) -> None:
+    """On the UI thread: draw the sprite into every placeholder waiting for it."""
     with _lock:
         holders = _waiting.pop((key, shiny), [])
         _counts["done"] += 1
         if not _waiting:
             _counts["done"] = _counts["total"] = 0
-    if data is None:
-        if app is None or not sprites.CACHE.online or sprites.CACHE.missing(key, shiny):
-            return
-        for holder, size in holders:
+    if data is not None:
+        for holder, size in holders + _failed.pop((key, shiny), []):
+            holder.on_click, holder.content, holder.tooltip = None, _image(data, size), "Sprite: PokeAPI"
+            _draw(holder)
+        _try_failed_again(app)
+    elif sprites.CACHE.online and not sprites.CACHE.missing(key, shiny):
+        _failed.setdefault((key, shiny), []).extend(holders)
+        for holder, _ in holders:
+            holder.on_click = lambda e: _fetch_failed(app, key, shiny)
             holder.tooltip = "The sprite did not load: click to try again"
-            holder.on_click = lambda e, h=holder, n=size: _retry(app, key, shiny, h, n)
-            try:
-                holder.update()
-            except (RuntimeError, AssertionError):
-                pass
-        return
-    for holder, size in holders:
-        holder.on_click = None
-        holder.content = _image(data, size)
-        holder.tooltip = "Sprite: PokeAPI"
-        try:
-            holder.update()
-        except (RuntimeError, AssertionError):   # its page was rebuilt or left meanwhile: the new one has it cached
-            pass
+            _draw(holder)
 
 
-def _retry(app, key: int | str, shiny: bool, holder: ft.Container, size: int) -> None:
-    holder.on_click, holder.tooltip = None, None
+def _draw(holder: ft.Container) -> None:
     try:
         holder.update()
-    except (RuntimeError, AssertionError):
+    except (RuntimeError, AssertionError):      # its page was rebuilt or left meanwhile: the new one has it cached
         pass
-    _fetch(app, key, shiny, holder, size)
+
+
+def _fetch_failed(app, key: int | str, shiny: bool) -> None:
+    for holder, size in _failed.pop((key, shiny), []):
+        holder.on_click = holder.tooltip = None
+        _draw(holder)
+        _fetch(app, key, shiny, holder, size)
+
+
+def _try_failed_again(app) -> None:
+    for key, shiny in list(_failed):
+        _failed[key, shiny] = [(h, size) for h, size in _failed[key, shiny] if _on_page(h)]
+        _fetch_failed(app, key, shiny)
 
 
 _prefetching: set[tuple[int | str, bool]] = set()

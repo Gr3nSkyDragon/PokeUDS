@@ -21,23 +21,21 @@ official cards, card files and custom cards (a Pokemon or an item), sent over DS
 
 from __future__ import annotations
 
-import time
-
-import threading
 from pathlib import Path
 
 import flet as ft
 
 from pokeuds import pkx
-from pokeuds.app import i18n, bank, catalog, giftfile, giftlang
-from pokeuds.app.settings import data_dir
+from pokeuds.app import bank, catalog, giftfile, giftlang, i18n
 from pokeuds.app.builder import Trainer
+from pokeuds.app.settings import data_dir
 from pokeuds.games.ds import delivery as ds
 
 from .. import theme as t
 from .common import View, awaiting
-from .log import LogBox, log_panel
 from .gift_editor import GiftEditor
+from .log import LogBox, log_panel
+from .rows import Kept, LongRows
 from .sprite import progress as sprite_progress
 from .sprite import sprite
 
@@ -51,12 +49,12 @@ SHINIES = (("any", "Shiny or not"), ("always", "Always shiny"), ("never", "Never
 CATEGORIES = (("any", "Any Pokemon"), ("regular", "Non-legendary"), ("special", "Legendary/Mythical"))
 MODES = (("official", "Official events"), ("file", "Open a card"), ("custom", "Build your own"))
 PHONE_MODES = (("official", "Official"), ("file", "Open"), ("custom", "Build one"))   # MODES short enough for a phone
-SHOWN = 150
+CARD_HEIGHT = 56         # pixels: no card of the list takes less
 # The filter row's boxes, all as tall as a dense dropdown (48 px; it will not go shorter): the search box padded to
 # that (its text line and 16 above and below, measured), the language box a container of that height. Each takes a share
 # of the row (expand), so the row stays one row and the boxes narrow together in a narrow window.
 FILTER_HEIGHT = 48
-REDRAW_PAUSE = 0.4       # seconds after the last language tick before the list is drawn again
+WATCH_EVERY = 0.25       # seconds between two looks at the sprites' download
 SEARCH_PADDING = ft.Padding(12, 16, 12, 16)
 PHONE_TEXT = 13          # a phone's filter and game boxes: their longest choice shows whole at this size
 PHONE_PADDING = ft.Padding(10, 14, 0, 14)   # ... and with less room left of the text and none before the arrow
@@ -93,7 +91,6 @@ class GiftsView(View):
         self.editor = GiftEditor(app, self.game, self.trainer, self._editor_result)
         self.sprite_status = ft.Container(visible=False)   # the cards' sprites downloading (the first time)
         self._watching = False
-        self.list_box = ft.Column(spacing=4)          # the official cards shown, redrawn in place as languages are ticked
         self.list_count = t.label("", size=12)
         self.log = LogBox(app, height=140)
 
@@ -119,46 +116,58 @@ class GiftsView(View):
     # -- layout ---------------------------------------------------------------------------------
 
     def build(self) -> ft.Control:
-        controls: list[ft.Control] = [
-            t.title("Gifts"),
-            t.aside("Mystery Gift cards for X/Y, ORAS, Sun/Moon and Ultra Sun/Ultra Moon: send a card over local wireless "
-                    "as an event distribution did, or send its Pokemon by trade. Under Nintendo DS, the Gen 4 and 5 "
-                    "games' cards, sent over DS local wireless as a store distribution did."),
-        ]
+        intro = [t.title("Gifts"),
+                 t.aside("Mystery Gift cards for X/Y, ORAS, Sun/Moon and Ultra Sun/Ultra Moon: send a card over local wireless "
+                         "as an event distribution did, or send its Pokemon by trade. Under Nintendo DS, the Gen 4 and 5 "
+                         "games' cards, sent over DS local wireless as a store distribution did.")]
         if not _helper_ready():
             from . import pkhex_setup
 
-            controls.append(pkhex_setup.card(self.app, [t.heading("Gifts need PKHeX")]))
-            return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
-        modes = PHONE_MODES if t.compact else MODES
-        controls.append(ft.Row([
-            ft.Dropdown(label="Game", value=self.game, width=t.fit(280), dense=True, on_select=self._game,
-                        text_size=PHONE_TEXT if t.compact else None,
-                        options=[ft.DropdownOption(key=k, text=v) for k, v in GAMES.items()]),
-            *([ft.Dropdown(label="DS game", value=self.ds_game, width=t.fit(240), dense=True, on_select=self._ds_game,
-                           options=[ft.DropdownOption(key=k, text=v) for k, v in ds.GAME_NAMES.items()])]
-              if self.is_ds else []),
-            ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in modes], selected=[self.mode],
-                               on_change=self._mode),
-        ], spacing=12, wrap=True))
-        if self.message:
-            controls.append(t.notice(self.message, self.message_color))
-        left = {"official": self._official, "file": self._file, "custom": self._custom}[self.mode]()
-        # The page itself does not scroll: the list (or the editor) does, and the gift panel beside it, Start sending
-        # and all, stays where it is; it scrolls only when it is taller than the window.
-        if t.compact:                            # a phone: the list or the gift, one at a time
-            chosen = left if self.pane == "pick" else self._result()
-            controls.append(ft.SegmentedButton(segments=[
+            return ft.Column([*intro, pkhex_setup.card(self.app, [t.heading("Gifts need PKHeX")])], spacing=t.GAP,
+                             scroll=ft.ScrollMode.AUTO)
+        if self.reshaped(t.compact, self.helper_game, self.mode, self.pane):
+            self._lay_out()
+        self.head.controls = [
+            *intro,
+            ft.Row([
+                ft.Dropdown(label="Game", value=self.game, width=t.fit(280), dense=True, on_select=self._game,
+                            text_size=PHONE_TEXT if t.compact else None,
+                            options=[ft.DropdownOption(key=k, text=v) for k, v in GAMES.items()]),
+                *([ft.Dropdown(label="DS game", value=self.ds_game, width=t.fit(240), dense=True, on_select=self._ds_game,
+                               options=[ft.DropdownOption(key=k, text=v) for k, v in ds.GAME_NAMES.items()])]
+                  if self.is_ds else []),
+                ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in (PHONE_MODES if t.compact else MODES)],
+                                   selected=[self.mode], on_change=self._mode),
+            ], spacing=12, wrap=True),
+            *([t.notice(self.message, self.message_color)] if self.message else [])]
+        if t.compact:
+            self.head.controls.append(ft.SegmentedButton(segments=[
                 ft.Segment("pick", label=ft.Text("Choose"), icon=ft.Icons.LIST),
                 ft.Segment("gift", label=ft.Text("Gift"), icon=ft.Icons.CARD_GIFTCARD)],
                 selected=[self.pane], show_selected_icon=False, on_change=self._pane_chosen))
-            controls.append(ft.Column([chosen], scroll=ft.ScrollMode.AUTO, expand=True))
-            return ft.Column(controls, spacing=12, expand=True)
-        controls.append(ft.Row([
-            ft.Column([left], scroll=ft.ScrollMode.AUTO, expand=True),
-            ft.Column([self._result()], scroll=ft.ScrollMode.AUTO, width=t.fit(400)),
-        ], vertical_alignment=ft.CrossAxisAlignment.START, spacing=t.GAP, expand=True))
-        return ft.Column(controls, spacing=t.GAP, expand=True)
+        if self.left in self.panes:
+            self.left.controls = [{"official": self._official, "file": self._file, "custom": self._custom}[self.mode]()]
+        if self.right in self.panes:
+            self.right.controls = [self._result()]
+        return self.page
+
+    def _lay_out(self) -> None:
+        """The page's lasting parts. The page itself does not scroll: the list (or the editor) does, and the gift panel
+        beside it, Start sending and all, stays where it is; it scrolls only when it is taller than the window."""
+        self.head = ft.Column(spacing=12 if t.compact else t.GAP)
+        self.cards_shown = LongRows(self.app, self._card_row, spacing=4, lowest=CARD_HEIGHT)
+        # The search and filters again only when they change: with a card chosen, its row and the gift alone are drawn.
+        self.filter_bar = Kept(lambda cards, *_: self._filter_row(cards))
+        self.listing = t.card(spacing=4, padding=12)
+        self.left = self.cards_shown.scrolling(expand=True)
+        self.right = ft.Column(scroll=ft.ScrollMode.AUTO, width=None if t.compact else t.fit(400), expand=t.compact)
+        if t.compact:                            # a phone: the list or the gift, one at a time
+            self.panes = [self.left if self.pane == "pick" else self.right]
+            self.page = ft.Column([self.head, *self.panes], spacing=12, expand=True)
+            return
+        self.panes = [self.left, self.right]
+        self.page = ft.Column([self.head, ft.Row(self.panes, vertical_alignment=ft.CrossAxisAlignment.START,
+                                                 spacing=t.GAP, expand=True)], spacing=t.GAP, expand=True)
 
     def _pane_chosen(self, e) -> None:
         self.pane = next(iter(e.control.selected or ["pick"]))
@@ -170,75 +179,67 @@ class GiftsView(View):
             self.pane = "gift"
 
     def _official(self) -> ft.Control:
-        cards = self.cards.get(self.helper_game)
+        cards, f = self.cards.get(self.helper_game), self.filters
         if cards is None:
             self._load(self.helper_game)
             return t.card(ft.Row([ft.ProgressRing(width=18, height=18),
                                   t.label("Reading PKHeX's event cards...")], spacing=12))
-        self.list_count = t.label("", size=12)
-        self.list_box = ft.Column(spacing=4)
         self._fill_list(cards)
-        rows: list[ft.Control] = [self._filter_row(cards), self.list_count, self._sprite_progress(), self.list_box]
-        return t.card(*rows, spacing=4, padding=12)
+        self.listing.content.controls = [
+            self.filter_bar(cards, self.search, f["kind"], f["shiny"], f["category"], frozenset(f["languages"])),
+            self.list_count, self._sprite_progress(), self.cards_shown.column]
+        return self.listing
 
     def _fill_list(self, cards: list[dict]) -> None:
-        """The cards the search and filters leave, into the list box (and how many, above it)."""
+        """The cards the search and filters leave, into the list (and how many, above it)."""
         needle = self.search.lower()
         shown = [c for c in self._filtered(cards) if not needle or needle in " ".join(
             str(c.get(k, "")) for k in ("title", "species_name", "ot", "card_id", "held_item", "gives")).lower()]
         self.list_count.value = (
-            f"{len(shown)} of {len(cards)} cards" + (f", first {SHOWN} shown" if len(shown) > SHOWN else "")
+            f"{len(shown)} of {len(cards)} cards"
             + ("." if t.compact else ". A card with its own OT gives a Pokemon traded from that trainer; the others "
                "make you its OT. Languages are the ones each event went out in (Project Pokemon's event archive)."))
-        rows: list[ft.Control] = []
-        for c in shown[:SHOWN]:
-            chosen = c["key"] == self.selected
-            pokemon = c["kind"] in ("pokemon", "egg")
-            if pokemon:
-                look = sprite(self.app, c.get("species", 0), form=c.get("form", 0), shiny=c.get("shiny") == "always",
-                              size=44)
-                what = (f"{c['species_name']} Lv {c['level']}" + (" egg" if c["kind"] == "egg" else ""),
-                        {"always": "shiny", "may be": "may be shiny"}.get(c.get("shiny", ""), ""),
-                        f"OT {c['ot']}" if c.get("ot") else "your OT")
-            else:
-                look = ft.Container(ft.Icon(ft.Icons.REDEEM if c["kind"] == "other" else ft.Icons.SHOPPING_BAG_OUTLINED,
-                                            color=t.MUTED, size=26), width=44, height=44, alignment=ft.Alignment.CENTER)
-                quantity = int(c.get("quantity") or 1)
-                what = (f"{c.get('gives') or c['kind']}" + (f" x{quantity}" if quantity > 1 else ""),)
-            language = giftlang.describe(giftlang.of_card(c, self.generation), self.generation)
-            rows.append(ft.Container(ft.Row([
-                look,
-                t.pill(f"{c['card_id']:04d}", t.ACCENT),
-                ft.Column([ft.Text(c["title"] or "(untitled)", size=14, color=t.TEXT),
-                           t.label(" · ".join(x for x in (*what, language, c.get("date", "")) if x), size=12)],
-                          spacing=1, expand=True),
-            ], spacing=12), padding=8, border_radius=8, bgcolor=t.RAISED if chosen else None, ink=True,
-                on_click=lambda e, k=c["key"]: self._pick(k)))
-        self.list_box.controls = rows
+        self.cards_shown.show([(c["key"], (c, c["key"] == self.selected)) for c in shown])
+
+    def _card_row(self, c: dict, chosen: bool) -> ft.Control:
+        if c["kind"] in ("pokemon", "egg"):
+            look = sprite(self.app, c.get("species", 0), form=c.get("form", 0), shiny=c.get("shiny") == "always", size=44)
+            what = (f"{c['species_name']} Lv {c['level']}" + (" egg" if c["kind"] == "egg" else ""),
+                    {"always": "shiny", "may be": "may be shiny"}.get(c.get("shiny", ""), ""),
+                    f"OT {c['ot']}" if c.get("ot") else "your OT")
+        else:
+            look = ft.Container(ft.Icon(ft.Icons.REDEEM if c["kind"] == "other" else ft.Icons.SHOPPING_BAG_OUTLINED,
+                                        color=t.MUTED, size=26), width=44, height=44, alignment=ft.Alignment.CENTER)
+            quantity = int(c.get("quantity") or 1)
+            what = (f"{c.get('gives') or c['kind']}" + (f" x{quantity}" if quantity > 1 else ""),)
+        language = giftlang.describe(giftlang.of_card(c, self.generation), self.generation)
+        return ft.Container(ft.Row([
+            look,
+            t.pill(f"{c['card_id']:04d}", t.ACCENT),
+            ft.Column([ft.Text(c["title"] or "(untitled)", size=14, color=t.TEXT),
+                       t.label(" · ".join(x for x in (*what, language, c.get("date", "")) if x), size=12)],
+                      spacing=1, expand=True),
+        ], spacing=12), padding=8, border_radius=8, bgcolor=t.RAISED if chosen else None, ink=True,
+            on_click=lambda e: self._pick(c["key"]))
 
     def _redraw_list(self) -> None:
-        """The list again for the filters as they are now, without rebuilding the page (an open menu stays open)."""
-        cards = self.cards.get(self.helper_game)
-        if cards is None:
-            return
-        self._fill_list(cards)
-        for control in (self.list_count, self.list_box):
-            try:
-                control.update()
-            except (RuntimeError, AssertionError):    # not on a page (a test) or the page was left
-                pass
+        """The list again for the filters as they are now, without the rest of the page (an open menu stays open)."""
+        self._fill_list(self.cards[self.helper_game])
+        if self.on_show():
+            self.list_count.update()
+            self.cards_shown.column.update()
 
     # -- filters --------------------------------------------------------------------------------
 
     def _filtered(self, cards: list[dict]) -> list[dict]:
-        f, gen = self.filters, self.generation
+        f, gen, languages = self.filters, self.generation, self.filters["languages"]
         pokemon_only = f["kind"] != "other"          # shiny and legendary say nothing about an item
         out = []
         for c in cards:
             pokemon = c["kind"] in ("pokemon", "egg")
             if f["kind"] == "pokemon" and not pokemon or f["kind"] == "other" and pokemon:
                 continue
-            if not giftlang.matches(giftlang.of_card(c, gen), gen, f["languages"]):
+            if languages and not giftlang.matches(giftlang.of_card(c, gen), gen, languages):
                 continue
             if pokemon_only and f["shiny"] != "any" and (not pokemon or c.get("shiny") != f["shiny"]):
                 continue
@@ -296,13 +297,9 @@ class GiftsView(View):
             chosen.symmetric_difference_update({n})
             e.control.leading = tick(n)
             caption.value = self._languages_caption(options)
-            try:
-                for control in (e.control, caption):
-                    control.update()
-            except (RuntimeError, AssertionError):    # not on a page (a test): the list at once
-                self._redraw_list()
-                return
-            self._redraw_soon()
+            e.control.update()
+            caption.update()
+            self._redraw_list()
 
         items = [ft.MenuItemButton(content=ft.Text(name), close_on_click=False, leading=tick(n),
                                    on_click=lambda e, n=n: toggle(e, n))
@@ -322,20 +319,6 @@ class GiftsView(View):
                             theme=t.app_theme(scrollbars=False), dark_theme=t.app_theme(scrollbars=False),
                             theme_mode=ft.ThemeMode.DARK)
 
-    def _redraw_soon(self) -> None:
-        """The list again once the ticks pause: each tick shows at once, and a run of quick ticks costs one redraw
-        (up to 150 rows with sprites, slow enough that a tick made during it waited)."""
-        self._redraws = getattr(self, "_redraws", 0) + 1
-        mine = self._redraws
-
-        def due() -> None:
-            if mine == self._redraws:
-                self._redraw_list()
-
-        timer = threading.Timer(REDRAW_PAUSE, due)
-        timer.daemon = True
-        timer.start()
-
     def _languages_caption(self, options) -> str:
         names = [name for n, name in options if n in self.filters["languages"]]
         return "Every language" if not names else names[0] if len(names) == 1 else f"{len(names)} languages"
@@ -352,43 +335,26 @@ class GiftsView(View):
     # -- the sprites' first download ------------------------------------------------------------
 
     def _sprite_progress(self) -> ft.Control:
-        """A bar while the cards' sprites download, drawn again in place as they come (the page is not rebuilt, so
-        the list keeps its place)."""
-        self.sprite_status = ft.Container(visible=False)
-        self._draw_progress()
-        if not self._watching and sprite_progress()[1]:
-            self._watching = True
-            threading.Thread(target=self._watch_sprites, daemon=True, name="gift-sprites").start()
+        """A bar while the cards' sprites download, drawn again as they come."""
+        if not sprite_progress()[1]:
+            self.sprite_status.visible, self.sprite_status.content = False, None
+        elif not self._watching and self.app.page is not None:
+            self._watch_sprites()
         return self.sprite_status
 
-    def _draw_progress(self) -> None:
+    def _watch_sprites(self) -> None:
         done, total = sprite_progress()
-        if total:
+        self._watching = total > 0
+        if self._watching:
             self.sprite_status.visible = True
             self.sprite_status.content = ft.Row([
                 ft.ProgressBar(value=done / total, width=220, color=t.ACCENT, bgcolor=t.LINE),
                 t.label(i18n.tr(f"Downloading sprites: {done} of {total}"), size=12)], spacing=12)
-        elif self.sprite_status.content is not None:
-            # Done: the bar's place stays empty until the page is next drawn, so the list does not move under you.
+            self.app.ui(self._watch_sprites, after=WATCH_EVERY)
+        else:                   # the bar's place stays, empty, until the page is next drawn: the list does not move
             self.sprite_status.content = ft.Container(height=16)
-
-    def _watch_sprites(self) -> None:
-        try:
-            while True:
-                time.sleep(0.25)
-                running = sprite_progress()[1] > 0
-                self.app.ui(self._redraw_progress)
-                if not running:
-                    return
-        finally:
-            self._watching = False
-
-    def _redraw_progress(self) -> None:
-        self._draw_progress()
-        try:
+        if self.on_show():
             self.sprite_status.update()
-        except (RuntimeError, AssertionError):  # the page was left or rebuilt meanwhile
-            pass
 
     def _file(self) -> ft.Control:
         if self.is_ds:
@@ -460,20 +426,18 @@ class GiftsView(View):
         shown = p.summary if p is not None else {}
         rows: list[ft.Control] = [
             ft.Row([*([sprite(self.app, shown["species"], form=shown.get("form", 0), shiny=bool(shown.get("shiny")),
-                              size=96, on_ready=self.refresh)] if shown.get("species") else []),
+                              size=96)] if shown.get("species") else []),
                     t.heading(c["title"] or "(untitled)"), ft.Container(expand=True),
                     *([t.pill("Custom", t.WARN)] if g.custom else [])]),
             t.label(f"Card {c['card_id']:04d} · for {', '.join(c['games']) or 'no game here'}"
                     + (f" · {c['date']}" if c.get("date") else ""), size=12),
         ]
-        p = g.pokemon
         if p is None:
             what = c.get("gives") or c.get("item") or c["kind"]
             quantity = int(c.get("quantity") or 1)
             rows.append(t.label(f"Gives {what}" + (f" x{quantity}" if quantity > 1 else "")
                                 + ". Only a Mystery Gift can deliver this, not a trade.", color=t.TEXT))
-            rows.append(ft.Divider(color=t.LINE))
-            rows += self._wireless()
+            rows += [ft.Divider(color=t.LINE), *self._wireless()]
         else:
             s = p.summary
             facts = [("Pokemon", f"{s['species_name']} Lv {s['level']}" + (" (shiny)" if s["shiny"] else "")
@@ -493,9 +457,7 @@ class GiftsView(View):
             rows.append(t.pill("Legal" if p.legal else "Not legal", t.GOOD if p.legal else t.BAD))
             if not p.legal:
                 rows.append(ft.Text(p.report, size=12, color=t.MUTED, selectable=True))
-            rows.append(ft.Divider(color=t.LINE))
-            rows += self._wireless()
-            rows.append(ft.Divider(color=t.LINE))
+            rows += [ft.Divider(color=t.LINE), *self._wireless(), ft.Divider(color=t.LINE)]
             if self.is_ds:
                 rows.append(t.label("Its Pokemon cannot go by trade: PokeUDS trades with the 3DS games only.", size=12))
             elif self.saved:
@@ -505,15 +467,14 @@ class GiftsView(View):
             else:
                 rows.append(t.primary("Keep its Pokemon in the bank", self._keep, ft.Icons.INVENTORY_2_OUTLINED))
         rows.append(ft.Divider(color=t.LINE))
-        if self.is_ds:
-            saves = [t.secondary(f"Save .{g.extension}", awaiting(self._save, "card"), ft.Icons.SAVE_ALT),
-                     *([t.secondary(f"Save .{DS_EXTENSIONS[self.generation][1]}", awaiting(self._save, "wifi"),
-                                    ft.Icons.SAVE_ALT)] if g.wifi_data else []),
-                     *([t.secondary("Customize", self._customize, ft.Icons.EDIT)] if self.mode != "custom" else [])]
-        else:
-            saves = [t.secondary(f"Save .{g.extension}", awaiting(self._save, "card"), ft.Icons.SAVE_ALT),
-                     t.secondary(f"Save .{g.extension}full", awaiting(self._save, "full"), ft.Icons.SAVE_ALT),
-                     *([t.secondary("Customize", self._customize, ft.Icons.EDIT)] if self.mode != "custom" else [])]
+        saves = [t.secondary(f"Save .{g.extension}", awaiting(self._save, "card"), ft.Icons.SAVE_ALT)]
+        if not self.is_ds:
+            saves.append(t.secondary(f"Save .{g.extension}full", awaiting(self._save, "full"), ft.Icons.SAVE_ALT))
+        elif g.wifi_data:
+            saves.append(t.secondary(f"Save .{DS_EXTENSIONS[self.generation][1]}", awaiting(self._save, "wifi"),
+                                     ft.Icons.SAVE_ALT))
+        if self.mode != "custom":
+            saves.append(t.secondary("Customize", self._customize, ft.Icons.EDIT))
         rows.append(ft.Row(saves, wrap=True, spacing=8))
         return t.card(*rows, spacing=8)
 
@@ -575,22 +536,16 @@ class GiftsView(View):
         folder = data_dir() / "gifts"
         folder.mkdir(parents=True, exist_ok=True)
         if self.is_ds:
-            path = folder / f"sending.{DS_EXTENSIONS[self.generation][1]}"
-            path.write_bytes(g.wifi_data)
-            args = ["gift", "distribute", self.ds_game, str(path), "--radio", s.radio_spec(), "--seconds", "3600"]
-            if self.ds_language:
-                args += ["--language", self.ds_language]
-            self.app.start("gift", args, on_exit=lambda code: self.app.ui(self.refresh))
-            self.refresh()
-            return
-        path = folder / f"sending.wc{self.generation}full"
-        path.write_bytes(g.full_data)
-        args = ["gift", "distribute", self.game, str(path), "--radio", s.radio_spec(), "--seconds", "3600"]
-        if s.keys:
-            args += ["--keys", s.keys]
-        if self.generation == 7 and (gen7_key := s.gen7_key_path()) and not gen7_key.endswith(".py"):
-            args += ["--gen7-key", gen7_key]
-        self.app.start("gift", args, on_exit=lambda code: self.app.ui(self.refresh))
+            path, data = folder / f"sending.{DS_EXTENSIONS[self.generation][1]}", g.wifi_data
+            options = ["--language", self.ds_language] if self.ds_language else []
+        else:
+            path, data = folder / f"sending.wc{self.generation}full", g.full_data
+            options = ["--keys", s.keys] if s.keys else []
+            if self.generation == 7 and (gen7_key := s.gen7_key_path()) and not gen7_key.endswith(".py"):
+                options += ["--gen7-key", gen7_key]
+        path.write_bytes(data)
+        self.app.start("gift", ["gift", "distribute", self.helper_game, str(path), "--radio", s.radio_spec(),
+                                "--seconds", "3600", *options], on_exit=lambda code: self.app.ui(self.refresh))
         self.refresh()
 
     # -- work on the helper ---------------------------------------------------------------------
@@ -607,9 +562,8 @@ class GiftsView(View):
             except Exception as exc:
                 self._say(f"PKHeX failed: {exc}", t.BAD)
             self.working = self.loading = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=run, daemon=True, name=name).start()
+        self.background(name, run)
 
     def _load(self, game: str) -> None:
         if self.loading:
@@ -669,12 +623,13 @@ class GiftsView(View):
 
     def _game(self, e) -> None:
         self.game = e.control.value
-        self.filters["languages"] = set()
-        self.selected, self.gift, self.saved, self.message = "", None, None, ""
-        self.refresh()
+        self._new_game()
 
     def _ds_game(self, e) -> None:
         self.ds_game = e.control.value
+        self._new_game()
+
+    def _new_game(self) -> None:
         self.filters["languages"] = set()
         self.selected, self.gift, self.saved, self.message = "", None, None, ""
         self.refresh()
