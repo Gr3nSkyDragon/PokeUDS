@@ -14,26 +14,28 @@ from typing import Callable
 import flet as ft
 
 from .. import theme as t
+from .common import update
 
 _FOLD = re.compile(r"[\s\-'’.:]+")
-_index_cache: dict[int, tuple[dict[str, int], list[tuple[str, int, str]], dict[int, str]]] = {}
+Index = tuple[dict[str, int], list[tuple[str, int, str]], dict[int, str]]
+_indexes: dict[int, tuple[list, Index]] = {}    # by the list's id; each holds its list, so that no other gets the same id
 
 
 def _fold(text: str) -> str:
     return _FOLD.sub("", text).casefold().replace("é", "e")
 
 
-def _index(options: list) -> tuple[dict[str, int], list[tuple[str, int, str]], dict[int, str]]:
-    key = id(options)
-    if key not in _index_cache:
+def _index(options: list) -> Index:
+    """A list's names: the id of each, all of them sorted, and the name of each id. Made once per list."""
+    if id(options) not in _indexes:
         exact, names, by_id = {}, [], {}
         for value, name in options:
             folded = _fold(str(name))
             exact.setdefault(folded, int(value))
             names.append((folded, int(value), str(name)))
             by_id.setdefault(int(value), str(name))
-        _index_cache[key] = (exact, sorted(names), by_id)
-    return _index_cache[key]
+        _indexes[id(options)] = options, (exact, sorted(names), by_id)
+    return _indexes[id(options)][1]
 
 
 def resolve(text: str, options: list) -> tuple[int | None, str]:
@@ -59,15 +61,6 @@ def resolve(text: str, options: list) -> tuple[int | None, str]:
     return None, "nothing matches"
 
 
-def _show(field: ft.TextField) -> None:
-    # Redraw the field if it is still on the page; a field the page has already replaced (it rebuilt while the
-    # field had focus, and the blur came after) has nothing to redraw.
-    try:
-        field.update()
-    except RuntimeError:
-        pass
-
-
 # A dense text field is shorter than a dense dropdown; this padding makes one as tall, for a row that has both (the
 # builder's BOX_PADDING, measured there).
 DROPDOWN_HEIGHT = ft.Padding(12, 12, 12, 12)
@@ -84,14 +77,14 @@ def name_field(label: str, value: int, options: list, on_pick: Callable[[int], N
         number, text = resolve(e.control.value, options)
         if number is None:
             e.control.error, e.control.helper = text, None
-            _show(e.control)
+            update(e.control)
             return
         e.control.error = None
         e.control.value = text if number else ""
         e.control.helper = f"#{number}" if number else (empty or None)
         # Show the match before handing it on: a pick may rebuild the page (the builder does for a new species),
         # and then this field is no longer on it.
-        _show(e.control)
+        update(e.control)
         on_pick(number)
 
     return ft.TextField(label=label, value=shown, width=t.fit(width), dense=True, disabled=disabled, on_blur=commit,

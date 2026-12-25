@@ -13,7 +13,7 @@ from pokeuds.app.i18n import tr
 
 from .. import theme as t
 from ..app import App, logs_folder
-from .common import open_folder
+from .common import open_folder, update
 
 SHOWN = 300             # the log's last lines on a page (Copy takes the whole log)
 BLOCK = 25              # lines in one text; App's LINES_CUT is whole blocks, so a cut leaves the others as they are
@@ -61,7 +61,7 @@ def log_panel(box: LogBox) -> ft.Control:
     async def clicked(_) -> None:
         await copy_log(app)
         button.content = tr("Copied")
-        button.update()
+        update(button)
 
     button = ft.TextButton("Copy log", icon=ft.Icons.CONTENT_COPY, disabled=not app.log, on_click=clicked)
     tools = ft.Row([where, button, ft.TextButton("Open logs folder", icon=ft.Icons.FOLDER_OPEN_OUTLINED, on_click=open_logs)],

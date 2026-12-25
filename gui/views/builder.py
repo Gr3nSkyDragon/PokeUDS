@@ -21,7 +21,7 @@ from pokeuds.app.builder import ABILITIES, GAMES, GENDERS, HIDDEN_POWER, STATS, 
 
 from .. import theme as t
 from ..translate import translate
-from .common import View
+from .common import View, redraw, update
 from .pickbox import pick, pick_box, quiet, set_value  # noqa: F401  (pick: the builder's typed-text rule)
 from .sprite import prefetch, sprite
 
@@ -120,12 +120,7 @@ class BuilderPanel(View):
 
     def refresh(self) -> None:
         super().refresh()
-        self.paste_root.content = translate(self._paste_card())
-        try:
-            self.paste_root.page                 # raises when the paste is not on the page (Flet 1.0)
-        except RuntimeError:
-            return
-        self.paste_root.update()
+        redraw(self.app, self.paste_root, self._paste_card)
 
     # -- import paste ---------------------------------------------------------------------------
 
@@ -194,9 +189,8 @@ class BuilderPanel(View):
                 self.pasted = None
                 self.message, self.message_color = f"PKHeX could not read the paste: {exc}", t.BAD
             self.reading = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-paste").start()
+        self.background("pkhex-paste", work)
 
     def _use_paste(self, index: int) -> None:
         if not self.pasted or not 0 <= index < len(self.pasted) or not self.pasted[index].usable:
@@ -368,11 +362,7 @@ class BuilderPanel(View):
         """A box's value changed: what shows it, without redrawing the builder (and the boxes with it)."""
         self._fill_stats(builder.generation(self.wish.game), in_place=True)
         self.clear_stats_button.disabled = self.building or (self.wish.ivs is None and self.wish.evs is None)
-        for control in (*self.stats_shown.values(), self.clear_stats_button):
-            try:
-                control.update()
-            except RuntimeError:                 # not on the page (the section is closed, or another game's)
-                pass
+        update(*self.stats_shown.values(), self.clear_stats_button)
 
     def _toggle_stats(self, e) -> None:
         self.stats_open = not self.stats_open
@@ -389,10 +379,7 @@ class BuilderPanel(View):
         shown = "" if value is None else str(value)
         if (e.control.value or "").strip() != shown:
             e.control.value = shown
-            try:
-                e.control.update()
-            except RuntimeError:
-                pass
+            update(e.control)
 
     def _set_iv(self, index: int, e) -> None:
         gen = builder.generation(self.wish.game)
@@ -492,12 +479,11 @@ class BuilderPanel(View):
             try:
                 self.lists[game] = pkhex.shared().lists(game)
             except Exception as exc:               # the helper failed to start or answer
-                self.lists[game] = {"species": [], "moves": [], "items": [], "balls": [], "natures": []}
+                self.lists[game] = pkhex.NO_LISTS
                 self.message, self.message_color = f"PKHeX did not answer: {exc}", t.BAD
             self.loading = ""
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-lists").start()
+        self.background("pkhex-lists", work)
 
     def _build(self, e, offer: bool = True) -> None:
         """Build and keep it in the bank; ``offer`` also hands it to the Trade page's queue."""
@@ -597,11 +583,7 @@ class BuilderPanel(View):
         self.preview.content = translate(self._sprite())
         for box in self.move_boxes:
             set_value(box, NONE)
-        for control in (self.preview, *self.move_boxes):
-            try:
-                control.update()
-            except RuntimeError:                 # not on the page (the builder is closed)
-                pass
+        update(self.preview, *self.move_boxes)
 
     def _apply_game(self, game: str) -> None:
         self.wish.game = game
@@ -667,10 +649,7 @@ class BuilderPanel(View):
         quiet()
         self.wish.shiny = bool(e.control.value)
         self.preview.content = translate(self._sprite())     # the preview turns shiny
-        try:
-            self.preview.update()
-        except RuntimeError:
-            pass
+        update(self.preview)
 
     def _gender(self, e) -> None:
         quiet()

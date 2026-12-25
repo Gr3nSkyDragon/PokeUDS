@@ -19,7 +19,7 @@ from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
 from .builder import BuilderPanel
-from .common import View, awaiting, open_folder
+from .common import View, awaiting, open_folder, update
 from .log import LogBox, copy_log, open_logs
 from .rows import LongRows
 from .sprite import sprite
@@ -387,10 +387,7 @@ class TradeView(View):
         games, session = (NARROW_GAMES, NARROW_SESSION) if e.width < NARROW else (GAMES_WIDTH, SESSION_WIDTH)
         if (games, session) != (self.games_box.width, self.panel.width):
             self.games_box.width, self.panel.width = games, session
-            try:
-                self.layout.update()
-            except RuntimeError:
-                pass                             # not on the page any more
+            update(self.layout)
 
     def games(self) -> list[ft.Control]:
         """The games list's rows, grouped, each game's plugin tools under it."""

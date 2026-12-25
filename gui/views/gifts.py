@@ -32,7 +32,7 @@ from pokeuds.app.settings import data_dir
 from pokeuds.games.ds import delivery as ds
 
 from .. import theme as t
-from .common import View, awaiting
+from .common import View, awaiting, update
 from .gift_editor import GiftEditor
 from .log import LogBox, log_panel
 from .rows import Kept, LongRows
@@ -225,9 +225,7 @@ class GiftsView(View):
     def _redraw_list(self) -> None:
         """The list again for the filters as they are now, without the rest of the page (an open menu stays open)."""
         self._fill_list(self.cards[self.helper_game])
-        if self.on_show():
-            self.list_count.update()
-            self.cards_shown.column.update()
+        update(self.list_count, self.cards_shown.column)
 
     # -- filters --------------------------------------------------------------------------------
 
@@ -353,8 +351,7 @@ class GiftsView(View):
             self.app.ui(self._watch_sprites, after=WATCH_EVERY)
         else:                   # the bar's place stays, empty, until the page is next drawn: the list does not move
             self.sprite_status.content = ft.Container(height=16)
-        if self.on_show():
-            self.sprite_status.update()
+        update(self.sprite_status)
 
     def _file(self) -> ft.Control:
         if self.is_ds:

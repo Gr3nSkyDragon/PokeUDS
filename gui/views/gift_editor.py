@@ -8,13 +8,14 @@ is the same thing. Preview asks PKHeX for the card and the Pokemon it gives, sta
 
 from __future__ import annotations
 
+import asyncio
 import copy
-import threading
 from pathlib import Path
 from typing import Callable
 
 import flet as ft
 
+from pokeuds import pkhex
 from pokeuds.app import giftfile
 from pokeuds.app.giftfile import CONTEST, RIBBONS, STATS
 
@@ -584,24 +585,19 @@ class GiftEditor(View):
         game = self.game
 
         def work() -> None:
-            from pokeuds import pkhex
-
             try:
                 helper = pkhex.shared()
                 self.lists[game] = helper.lists(game)
                 self.texts[game] = giftfile.card_texts(helper.gifts(game, all=True))
             except Exception as exc:
-                self.lists[game], self.texts[game] = {"species": [], "moves": [], "items": [], "balls": [], "natures": []}, []
+                self.lists[game], self.texts[game] = pkhex.NO_LISTS, []
                 self.message, self.message_color = f"PKHeX did not answer: {exc}", t.BAD
             self.loading = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-editor-lists").start()
+        self.background("pkhex-editor-lists", work)
 
     def make(self):
         """The card for the current fields (blocking; the helper is one request)."""
-        from pokeuds import pkhex
-
         fields = {k: v for k, v in self.f.items() if v is not None}
         return pkhex.shared().card(self.game, trainer=self.trainer(), **fields)
 
@@ -619,19 +615,21 @@ class GiftEditor(View):
             except Exception as exc:
                 self.message, self.message_color = f"PKHeX failed: {exc}", t.BAD
             self.working = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-card").start()
+        self.background("pkhex-card", work)
+
+    def _file_name(self) -> str:
+        """The gift's title, as far as a file's name can hold it."""
+        return "".join(ch for ch in (self.f.get("title") or "") if ch.isalnum() or ch in " -_").strip()[:40] or "gift"
 
     async def _save(self, e) -> None:
-        name = "".join(ch for ch in (self.f.get("title") or "gift") if ch.isalnum() or ch in " -_").strip()[:40] or "gift"
-        path = await self.app.picker.save_file(dialog_title="Save the gift", file_name=f"{name}{giftfile.EXTENSION}",
+        path = await self.app.picker.save_file(dialog_title="Save the gift", file_name=f"{self._file_name()}{giftfile.EXTENSION}",
                                                file_type=ft.FilePickerFileType.CUSTOM,
                                                allowed_extensions=[giftfile.EXTENSION.lstrip(".")])
         if not path:
             return
         try:
-            card = self.make().card_data
+            card = (await asyncio.to_thread(self.make)).card_data
         except Exception as exc:              # still saved: the fields are what counts
             card = b""
             self.message = f"Saved, but the card cannot be made yet: {exc}"
@@ -659,9 +657,7 @@ class GiftEditor(View):
                     self.message, self.message_color = "; ".join(project.problems), t.WARN
                 self.app.views["gifts"].follow_editor(project.game)
             else:
-                from pokeuds import pkhex
-
-                fields = pkhex.shared().card_fields(self.game, data=path.read_bytes())
+                fields = await asyncio.to_thread(lambda: pkhex.shared().card_fields(self.game, data=path.read_bytes()))
                 self.load_fields(self.game, giftfile.unreceived(fields))
                 self.message, self.message_color = f"Opened {path.name}: change anything, then Preview.", t.GOOD
         except (OSError, ValueError) as exc:
@@ -670,7 +666,7 @@ class GiftEditor(View):
 
     async def _export(self, full: bool) -> None:
         try:
-            gift = self.make()
+            gift = await asyncio.to_thread(self.make)
         except Exception as exc:
             self._say(f"The card cannot be made: {exc}", t.BAD)
             return
@@ -679,8 +675,8 @@ class GiftEditor(View):
         else:
             ext = gift.extension + ("full" if full else "")
             data = gift.full_data if full else gift.card_data
-        name = "".join(ch for ch in (self.f.get("title") or "gift") if ch.isalnum() or ch in " -_").strip()[:40] or "gift"
-        path = await self.app.picker.save_file(dialog_title="Export the card", file_name=f"{self.f['card_id']:04d} {name}.{ext}",
+        path = await self.app.picker.save_file(dialog_title="Export the card",
+                                               file_name=f"{self.f['card_id']:04d} {self._file_name()}.{ext}",
                                                file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=[ext], src_bytes=data)
         if path:
             target = Path(path if path.lower().endswith("." + ext) else f"{path}.{ext}")

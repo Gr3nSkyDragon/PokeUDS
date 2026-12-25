@@ -1,5 +1,7 @@
 """The Builder's wishes and trainer, and the page built headless (PKHeX itself: tests/test_pkhex.py)."""
 
+import threading
+
 import pytest
 
 from pokeuds import pkhex
@@ -226,7 +228,7 @@ def test_import_paste_beside_build_one_headless(tmp_path, monkeypatch):
     app = App(None, Settings(output=str(tmp_path / "received"), last_game="sm"))
     app.ui = lambda fn: fn()                                # the read's thread hands back at once
     monkeypatch.setattr(panel, "_helper_ready", lambda: True)
-    monkeypatch.setattr(panel.threading, "Thread", lambda target, **k: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(threading.Thread, "start", threading.Thread.run)
     monkeypatch.setattr(panel.builder, "paste", lambda game, text: [builder.Pasted.from_reply(SET)])
     trade = TradeView(app)
     b = trade.builder
@@ -265,7 +267,7 @@ def test_build_and_save_in_bank_does_not_queue(tmp_path, monkeypatch):
     app = App(None, Settings(output=str(tmp_path / "received"), last_game="rby"))
     app.ui = lambda fn: fn()
     monkeypatch.setattr(panel, "_helper_ready", lambda: True)
-    monkeypatch.setattr(panel.threading, "Thread", lambda target, **k: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(threading.Thread, "start", threading.Thread.run)
     record = sample_mon(1, 25, 12, "PIKA").to_file()
     monkeypatch.setattr(panel.builder, "build", lambda wish, trainer, **kw: pkhex.Built(True, "Legal", "Static", "pk1", record, {}))
     trade = TradeView(app)
@@ -380,7 +382,7 @@ def test_a_closest_build_waits_for_the_player(tmp_path, monkeypatch):
     app = App(None, Settings(output=str(tmp_path / "received"), last_game="rby"))
     app.ui = lambda fn: fn()
     monkeypatch.setattr(panel, "_helper_ready", lambda: True)
-    monkeypatch.setattr(panel.threading, "Thread", lambda target, **k: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(threading.Thread, "start", threading.Thread.run)
     record = sample_mon(1, 25, 36, "PIKA").to_file()
     asked = []
     summary = {"level": 36, "move_ids": [85, 0, 0, 0], "shiny": False}

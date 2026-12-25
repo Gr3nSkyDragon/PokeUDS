@@ -23,12 +23,13 @@ lag (2026-11-23; pokeldn met the same, its docs/gui.md, Performance):
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Callable
 
 import flet as ft
 
 from pokeuds.app.i18n import tr
+
+from .common import on_show, update
 
 WIDTH = 220
 LAZY_FROM = 100     # a list this long is in the window once its box is first used (pokeldn's t.LAZY_FROM)
@@ -57,19 +58,6 @@ def pick(text: str, choices: list[tuple[str, str]]) -> str | None:
     return None
 
 
-def _attached(control: ft.Control) -> bool:
-    """Whether every parent up to the page still holds its child. Flet 1.0 keeps the parent link of a control replaced
-    in a one-control property (a container's content, as a redraw replaces a page), and an update() of it patches a
-    control the window has dropped (pokeldn's PixelActivity._attached)."""
-    child, parent = control, control.parent
-    while parent is not None:
-        if not any(value is child or isinstance(value, list) and any(x is child for x in value)
-                   for value in (getattr(parent, f.name, None) for f in dataclasses.fields(parent))):
-            return False
-        child, parent = parent, parent.parent
-    return isinstance(child, ft.Page)
-
-
 def _entries(choices: list[tuple[str, str]]) -> list[ft.DropdownOption]:
     return [ft.DropdownOption(key=k, text=v) for k, v in choices]
 
@@ -86,13 +74,9 @@ def _unused(box: ft.Dropdown) -> bool:
 
 def fill(box: ft.Dropdown) -> None:
     """Give a long box its whole list, when it is on the page."""
-    if not _unused(box) or not _attached(box):
-        return
-    box.options = _entries(box.every)
-    try:
+    if _unused(box) and on_show(box):
+        box.options = _entries(box.every)
         box.update()
-    except RuntimeError:            # it left the page meanwhile
-        pass
 
 
 def dropdown(control: ft.Control) -> ft.Dropdown:
@@ -152,10 +136,7 @@ def pick_box(label: str, value, options: list[tuple], on_select: Callable, *, wi
         if key is not None and key != e.control.value:
             e.control.value = key
             on_select(e)
-            try:
-                e.control.update()      # the box shows the entry's name in place of what was typed
-            except RuntimeError:
-                pass
+            update(e.control)           # the box shows the entry's name in place of what was typed
         elif redraw is not None:
             redraw()                    # typed text that picks nothing new: show the entry it keeps
 

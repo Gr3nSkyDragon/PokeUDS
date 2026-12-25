@@ -17,7 +17,7 @@ from pokeuds.radio import ldnd_daemon as ld
 
 from .. import theme as t
 from ..translate import translate
-from .common import open_folder
+from .common import open_folder, redraw
 
 LDND_URL = "https://github.com/unlimitedcoder2/ldnd/releases"
 ZADIG_URL = "https://zadig.akeo.ie/"
@@ -55,12 +55,7 @@ class LdndRadio:
         return self.box
 
     def redraw(self) -> None:
-        self.box.content = translate(self._build())
-        try:
-            self.box.page                   # raises when the section is not on the page (Flet 1.0)
-        except RuntimeError:
-            return
-        self.box.update()
+        redraw(self.app, self.box, self._build)
 
     def _output(self) -> None:
         """ldnd printed a line: redraw soon, once for a burst (its start prints dozens)."""

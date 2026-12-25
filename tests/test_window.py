@@ -1,0 +1,171 @@
+"""The app in its window: that every page draws there, and that a click, a run's line or a worker's answer sends the
+window only what it changes (docs/gui.md, Performance)."""
+
+import ast
+import json
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("flet")
+
+import flet as ft  # noqa: E402
+
+from gui.views.common import on_show  # noqa: E402
+from pokeuds import pkhex  # noqa: E402
+from pokeuds.app import bank  # noqa: E402
+from pokeuds.app import update as updating  # noqa: E402
+from pokeuds.app.settings import Settings  # noqa: E402
+from tests.flet_window import Window, in_window  # noqa: E402
+from tests.test_bank import pk6  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+BANKED = 60
+
+
+class Helper:
+    """PKHeX, as far as the pages ask it something here."""
+
+    def lists(self, game: str) -> dict:
+        return {**pkhex.NO_LISTS, "species": [[25, "Pikachu"]], "balls": [[4, "Poke Ball"]], "natures": [[0, "Hardy"]],
+                "languages": [[2, "English"]]}
+
+    def gifts(self, game: str, all: bool = False) -> list[dict]:
+        return []
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """An app with Pokemon in its bank, PKHeX beside it, and no network."""
+    monkeypatch.setenv("POKEUDS_DATA", str(tmp_path / "data"))
+    for relays in ("POKEUDS_RELAYS", "POKEUDS_GTS_RELAYS"):
+        monkeypatch.setenv(relays, "ws://127.0.0.1:9")
+    monkeypatch.setattr(pkhex, "helper_path", lambda: tmp_path)
+    monkeypatch.setattr(pkhex, "shared", Helper)
+    Settings(sprites=False, updates=False, output=str(tmp_path / "received")).save()
+    banked: dict = {}
+    for n in range(BANKED):
+        bank.Bank().deposit(pk6(species=1 + n, nickname=f"Mon {n}", ec=1 + n), "pk6", source="imported", digests=banked)
+
+
+def test_every_page_opens_and_draws_again(home):
+    async def use(window: Window) -> None:
+        for key, view in window.shell.views.items():
+            assert await window.open(key) > 0
+            await window.do(view.refresh)
+            assert [k for k, v in window.shell.views.items() if on_show(v.root)] == [key]
+
+    in_window(use)
+    in_window(use, width=420, height=860)           # a phone's
+
+
+def test_a_page_the_player_left_is_not_drawn(home, monkeypatch):
+    async def use(window: Window) -> None:
+        await window.open("bank")
+        await window.open("docs")
+        left = window.shell.views["bank"]
+        monkeypatch.setattr(left, "build", lambda: pytest.fail("it was drawn"))
+        assert await window.do(left.refresh) == 0
+
+    in_window(use)
+
+
+def test_a_panel_inside_a_page_draws_what_pkhex_answers(home):
+    """The builder and the gift editor ask PKHeX on a thread and draw themselves when it answers, inside their pages."""
+    async def use(window: Window) -> None:
+        trade, gifts = window.shell.views["trade"], window.shell.views["gifts"]
+        await window.click(window.button("Build one"))
+        await window.until(lambda: "OT name" in window.texts(trade.builder.root))
+        gifts.mode = "custom"
+        await window.open("gifts")
+        await window.until(lambda: "Species" in window.texts(gifts.editor.root))
+        for page, panel in (("gifts", gifts.editor), ("trade", trade.builder)):
+            await window.open(page)
+            panel.message = "Something new"
+            assert await window.do(panel.refresh) > 0 and "Something new" in window.texts()
+
+    in_window(use)
+
+
+def test_a_click_in_the_bank_sends_its_row_and_the_details(home):
+    async def use(window: Window) -> None:
+        opened = await window.open("bank")
+        rows = window.shell.views["bank"].rows.column
+        await window.click(rows.controls[3])
+        before = list(rows.controls)
+        sent = await window.click(rows.controls[5])
+        assert [n for n, row in enumerate(rows.controls) if row is not before[n]] == [3, 5]
+        assert "Mon 54" in window.texts(window.shell.views["bank"].side) and sent < opened / 5
+
+    in_window(use)
+
+
+def test_a_long_list_adds_its_rows_as_it_is_scrolled(home):
+    async def use(window: Window) -> None:
+        await window.open("bank")
+        rows = window.shell.views["bank"].rows
+        first = list(rows.column.controls)
+        assert 0 < len(first) < BANKED
+        far, near = (SimpleNamespace(extent_after=left, viewport_dimension=700) for left in (5000, 100))
+        assert await window.do(lambda: rows._scrolled(far)) == 0 and rows.column.controls == first
+        assert await window.do(lambda: rows._scrolled(near)) > 0
+        assert len(rows.column.controls) == BANKED and all(a is b for a, b in zip(first, rows.column.controls))
+
+    in_window(use)
+
+
+def test_a_runs_lines_are_drawn_in_the_log_alone(home, monkeypatch):
+    async def use(window: Window) -> None:
+        app, file = window.shell.app, SimpleNamespace(write=lambda text: None)
+        await window.open("trade")
+        monkeypatch.setattr(window.shell.views["trade"], "build", lambda: pytest.fail("the page was drawn"))
+        before = window.wire.sent
+        for n in range(200):
+            app._add_line(file, f"line {n}")
+        await window.until(lambda: "line 199" in window.texts())
+        assert 0 < window.wire.sent - before < 10_000
+        await window.open("docs")                   # no log here
+        before = window.wire.sent
+        app._add_line(file, "one more")
+        await window.until(lambda: not app._due)
+        assert window.wire.sent == before
+
+    in_window(use)
+
+
+def test_a_check_for_updates_that_fails_says_why(home, monkeypatch):
+    def check():
+        raise OSError("no network")
+
+    monkeypatch.setattr(updating, "check", check)
+
+    async def use(window: Window) -> None:
+        window.shell.updates.check()
+        for thread in threading.enumerate():        # the window is busy until the check has ended
+            if thread.name == "update-check":
+                thread.join()
+        await window.until(lambda: "GitHub did not answer: no network" in window.texts())
+
+    in_window(use)
+
+
+def test_the_start_loads_flet_alone_and_then_all_the_pages_use():
+    """gui/main.py opens the window before it loads the app, and then loads it whole: a Flet module missing from its list
+    would be loaded while the player waits for the page that uses it."""
+    loaded = subprocess.run([sys.executable, "-c", """if True:
+        import importlib, json, sys
+        import gui.main
+        start = [name for name in sys.modules if name.startswith(("gui.", "pokeuds"))]
+        for name in (*gui.main.MODULES, "flet.messaging.session"):      # the last: Flet's own, before a window connects
+            importlib.import_module(name)
+        print(json.dumps([start, list(sys.modules)]))"""], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    start, everything = json.loads(loaded)
+    assert start == ["gui.main"]
+    used = {node.attr for path in (ROOT / "gui").rglob("*.py") for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ft"}
+    homes = {getattr(getattr(ft, name), "__module__", None) or "" for name in used - {"run_async"}}
+    assert {module for module in homes if module.startswith("flet.")} <= set(everything)

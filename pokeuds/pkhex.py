@@ -37,6 +37,8 @@ GAMES = ("rby", "gsc", "xy", "oras", "sm", "usum")
 EXE = "pokeuds-pkhex.exe" if sys.platform == "win32" else "pokeuds-pkhex"
 PKHEX_VERSION = "26.10.18"
 BUILD_COMMAND = "dotnet build -c Release services/pkhex"
+# ``Helper.lists`` when the helper failed: nothing to pick from.
+NO_LISTS: dict[str, list] = {name: [] for name in ("species", "moves", "items", "balls", "natures", "locations", "egg_locations")}
 
 
 class HelperMissing(RuntimeError):
@@ -254,23 +256,21 @@ class Helper:
         path = path or helper_path()
         if path is None:
             raise HelperMissing(status())
+        self._lock = threading.Lock()
+        self._next = 0
+        self._errors = None
         if is_library(path):
             self.proc = _Library(path)
-            self._lock = threading.Lock()
-            self._next = 0
             return
         # What the helper prints on stderr (.NET's report of a crash) is kept, to say why it stopped (_stopped).
         self._errors = tempfile.TemporaryFile()
         self.proc = subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors,
-                                     **NO_WINDOW,
-                                     text=True, encoding="utf-8", bufsize=1)
-        self._lock = threading.Lock()
-        self._next = 0
+                                     text=True, encoding="utf-8", bufsize=1, **NO_WINDOW)
 
     def request(self, cmd: str, **fields) -> dict:
         with self._lock:
             if self.proc.poll() is not None:
-                raise RuntimeError("PKHeX has stopped")
+                raise RuntimeError("PKHeX has stopped" + self._stopped())
             self._next += 1
             try:
                 self.proc.stdin.write(json.dumps({"cmd": cmd, "id": self._next, **fields}) + "\n")
@@ -302,11 +302,10 @@ class Helper:
                 how = f"stopped by signal {-code}"
         else:
             how = f"exit code {code}"
-        errors = getattr(self, "_errors", None)
         last = ""
-        if errors is not None:
-            errors.seek(0)
-            lines = [line.strip() for line in errors.read().decode("utf-8", "replace").splitlines() if line.strip()]
+        if self._errors is not None:
+            self._errors.seek(0)
+            lines = [line.strip() for line in self._errors.read().decode("utf-8", "replace").splitlines() if line.strip()]
             last = " ".join(lines[-3:])[-300:]
         return f" ({how}{': ' + last if last else ''})"
 

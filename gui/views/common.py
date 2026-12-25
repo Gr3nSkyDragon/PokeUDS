@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -47,8 +48,38 @@ def confirm(page: ft.Page, title: str, content: ft.Control, go: str, action: Cal
         ft.FilledButton(go, on_click=chosen, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF") if danger else None)]))
 
 
+def on_show(control: ft.Control) -> bool:
+    """Whether the window shows the control: every parent up to the page still holds its child. Flet keeps the parent
+    link of a control replaced in a one-control property (a container's content, as a redraw replaces a page), and an
+    update() of it patches a control the window has dropped (pokeldn's PixelActivity._attached)."""
+    child, parent = control, control.parent
+    while parent is not None:
+        if not any(value is child or isinstance(value, list) and any(x is child for x in value)
+                   for value in (getattr(parent, f.name, None) for f in dataclasses.fields(parent))):
+            return False
+        child, parent = parent, parent.parent
+    return isinstance(child, ft.Page)
+
+
+def update(*controls: ft.Control) -> None:
+    """Send the window what changed in these controls, the ones it still shows: a page may have been left, or drawn anew,
+    before an event of its old controls or a worker's answer came."""
+    for control in controls:
+        if on_show(control):
+            control.update()
+
+
+def redraw(app, place: ft.Container, build: Callable[[], ft.Control]) -> None:
+    """Draw what ``place`` holds again. One the window does not show is left as it is: it is built anew when it opens."""
+    if app.page is None:                        # the tests' app has no window
+        place.content = translate(build())
+    elif on_show(place):
+        place.content = translate(build())
+        place.update()
+
+
 class View:
-    """A page: ``build`` returns its controls; ``refresh`` draws them again in place. Drawing again is quick when what
+    """A page, or a panel inside one: ``build`` returns its controls; ``refresh`` draws them again in place. Drawing again is quick when what
     did not change stays the same controls (gui/views/rows.py says why): a page with a long list keeps its scrolling
     parts and its rows, and makes only the rest anew."""
 
@@ -85,18 +116,8 @@ class View:
 
         threading.Thread(target=run, daemon=True, name=name).start()
 
-    def on_show(self) -> bool:
-        """Whether this is the page in the window. Flet leaves a control it replaced its parent, so the parent is asked."""
-        parent = self.root.parent
-        return parent is not None and parent.content is self.root
-
     def refresh(self) -> None:
-        """Draw the page again. One the player has left is not drawn: it is built anew when it opens."""
-        if self.app.page is None:               # the tests' app has no window
-            self.root.content = translate(self.build())
-        elif self.on_show():
-            self.root.content = translate(self.build())
-            self.root.update()
+        redraw(self.app, self.root, self.build)
 
     def save(self) -> None:
         self.app.save()

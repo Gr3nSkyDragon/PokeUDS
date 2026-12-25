@@ -614,7 +614,7 @@ def test_the_bank_checks_received_pokemon_by_itself(tmp_path, monkeypatch):
         return banking.Checked()
 
     monkeypatch.setattr(banking, "check_all", check_all)
-    monkeypatch.setattr(threading, "Thread", lambda target, **kw: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(threading.Thread, "start", threading.Thread.run)
     app = App(None, Settings(bank=str(tmp_path / "bank"), output=str(tmp_path / "received")))
     view = BankView(app)
     from pokeuds.radio.demo import sample_mon

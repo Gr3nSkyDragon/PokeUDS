@@ -21,6 +21,7 @@ import flet as ft
 from pokeuds.app import sprites
 
 from .. import theme as t
+from .common import on_show, update
 
 _lock = threading.Lock()
 _waiting: dict[tuple[int | str, bool], list[tuple[ft.Container, int]]] = {}   # placeholders per sprite fetched
@@ -82,14 +83,7 @@ def _still_waiting(key: int | str, shiny: bool) -> bool:
     """Whether a placeholder for this sprite is on a page, or on none yet (one still being built)."""
     with _lock:
         holders = [h for h, _ in _waiting.get((key, shiny), [])]
-    return any(h.parent is None or _on_page(h) for h in holders)
-
-
-def _on_page(holder: ft.Container) -> bool:
-    try:
-        return holder.page is not None
-    except RuntimeError:
-        return False
+    return any(h.parent is None or on_show(h) for h in holders)
 
 
 def _arrived(key: int | str, shiny: bool, data: bytes | None, app) -> None:
@@ -102,33 +96,26 @@ def _arrived(key: int | str, shiny: bool, data: bytes | None, app) -> None:
     if data is not None:
         for holder, size in holders + _failed.pop((key, shiny), []):
             holder.on_click, holder.content, holder.tooltip = None, _image(data, size), "Sprite: PokeAPI"
-            _draw(holder)
+            update(holder)
         _try_failed_again(app)
     elif sprites.CACHE.online and not sprites.CACHE.missing(key, shiny):
         _failed.setdefault((key, shiny), []).extend(holders)
         for holder, _ in holders:
             holder.on_click = lambda e: _fetch_failed(app, key, shiny)
             holder.tooltip = "The sprite did not load: click to try again"
-            _draw(holder)
-
-
-def _draw(holder: ft.Container) -> None:
-    try:
-        holder.update()
-    except (RuntimeError, AssertionError):      # its page was rebuilt or left meanwhile: the new one has it cached
-        pass
+            update(holder)
 
 
 def _fetch_failed(app, key: int | str, shiny: bool) -> None:
     for holder, size in _failed.pop((key, shiny), []):
         holder.on_click = holder.tooltip = None
-        _draw(holder)
+        update(holder)
         _fetch(app, key, shiny, holder, size)
 
 
 def _try_failed_again(app) -> None:
     for key, shiny in list(_failed):
-        _failed[key, shiny] = [(h, size) for h, size in _failed[key, shiny] if _on_page(h)]
+        _failed[key, shiny] = [(h, size) for h, size in _failed[key, shiny] if on_show(h)]
         _fetch_failed(app, key, shiny)
 
 
