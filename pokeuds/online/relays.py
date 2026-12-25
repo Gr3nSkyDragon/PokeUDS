@@ -82,6 +82,12 @@ def valid(event) -> bool:
         return False
 
 
+def claimed_id(event) -> str:
+    """The id something a relay sent says it has, before it is checked; "" when it says none."""
+    ident = event.get("id") if isinstance(event, dict) else None
+    return ident if isinstance(ident, str) else ""
+
+
 def tag(event: dict, name: str) -> str | None:
     """The first value of the event's tag ``name``."""
     return next((t[1] for t in event.get("tags") or [] if len(t) >= 2 and t[0] == name), None)
@@ -368,8 +374,8 @@ class Pool:
         seen: dict[str, dict] = {}
         for events in self._each(lambda relay: relay.fetch(flt, timeout)):
             for event in events:
-                if valid(event) and matches(event, flt):
-                    seen.setdefault(event["id"], event)
+                if claimed_id(event) not in seen and valid(event) and matches(event, flt):
+                    seen[event["id"]] = event
         return sorted(seen.values(), key=lambda e: (e["created_at"], e["id"]))
 
     def reached(self) -> int:
@@ -536,8 +542,8 @@ class LivePool:
         return sum(relay.send(["EVENT", event]) for relay in self.relays)
 
     def received(self, event: dict) -> None:
-        ident = event.get("id")
-        if not isinstance(ident, str):
+        ident = claimed_id(event)
+        if not ident:
             return
         now = time.time()
         with self.lock:
