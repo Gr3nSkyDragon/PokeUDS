@@ -10,7 +10,7 @@ def _imports():
     import importlib
 
     for name in ("pokeuds.cli", "pokeuds.radio.esp32", "pokeuds.games.gen6.trade", "pokeuds.games.gen7.trade",
-                 "pokeuds.vc", "pokeuds.online.relays", "pokeuds.app.board", "gui.main", "serial", "esptool",
+                 "pokeuds.vc", "pokeuds.online.relays", "pokeuds.app.board", "gui.shell", "serial", "esptool",
                  "Crypto.Cipher.AES", "certifi"):
         try:
             importlib.import_module(name)

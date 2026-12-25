@@ -89,7 +89,7 @@ def test_the_docs_page_opens_pages_and_follows_links(tmp_path):
 
 def test_docs_sit_between_board_and_settings_and_ship_in_the_app():
     pytest.importorskip("flet")
-    from gui.main import BOTTOM, Shell
+    from gui.shell import BOTTOM, Shell
 
     assert [cls.key for cls in BOTTOM] == ["plugins", "board", "docs", "settings"]
     shell = Shell.__new__(Shell)
