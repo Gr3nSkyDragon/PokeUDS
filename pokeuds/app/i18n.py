@@ -19,6 +19,7 @@ stays English; so do logs, file names and what the command line prints.
 
 from __future__ import annotations
 
+import functools
 import re
 import string
 import tomllib
@@ -32,27 +33,60 @@ OFFERED_SHARE = 0.9                  # a built-in language is offered once it co
                                      # translated (scripts/translate_strings.py saves as it goes) stays out of Settings
 MAX_STRINGS_BYTES = 4 << 20
 FIELD = re.compile(r"\{(\w+)\}")
+_QUOTED = r'"([^"\\\x00-\x1f\x7f]*(?:\\["\\n][^"\\\x00-\x1f\x7f]*)*)"'      # a TOML string whose only escapes are \" \\ \n
+_LINE = re.compile(f"{_QUOTED} = {_QUOTED}")
 
 
 def fields(text: str) -> list[str]:
     """The named fields of a template; ValueError on bad format syntax."""
+    if "{" not in text and "}" not in text:
+        return []
     names = []
     for literal, name, spec, conversion in string.Formatter().parse(text):
         if name is not None:
-            if not re.fullmatch(r"\w+", name) or spec or conversion:
+            if not name.isidentifier() or spec or conversion:
                 raise ValueError(f"{text!r}: a field is a plain {{name}}")
             names.append(name)
     return names
+
+
+class Template:
+    """A string with fields, and its translation: it matches text whose literal parts are the same. Most text is for
+    other templates, so the longest literal part is looked for first, and the pattern made when a text has it."""
+
+    def __init__(self, key: str, translation: str) -> None:
+        self.key, self.translation = key, translation
+        literals = FIELD.split(key)[::2]
+        self.literal = "".join(literals)
+        self._needle = max(literals, key=len)
+
+    @functools.cached_property
+    def _pattern(self) -> re.Pattern:
+        first, *rest = FIELD.split(self.key)           # literal, field, literal, field, literal...
+        pattern, seen = re.escape(first), set()
+        for name, literal in zip(rest[::2], rest[1::2]):
+            pattern += (f"(?P={name})" if name in seen else f"(?P<{name}>.+?)") + re.escape(literal)
+            seen.add(name)
+        return re.compile(pattern, re.DOTALL)
+
+    def match(self, text: str) -> dict[str, str] | None:
+        """What the fields stand for in ``text``; None when it is not this template's."""
+        if self._needle not in text or (m := self._pattern.fullmatch(text)) is None:
+            return None
+        return m.groupdict()
 
 
 @dataclass
 class Catalog:
     locale: str = ""
     name: str = "English"
-    exact: dict = field(default_factory=dict)
-    templates: list = field(default_factory=list)      # (regex, translation), longest literal text first
+    exact: dict[str, str] = field(default_factory=dict)
+    templates: list[Template] = field(default_factory=list)      # longest literal text first
     font_family: str = ""
     machine: str = ""                  # a built-in machine translation: its tag, in the language (Settings shows it)
+
+    def __post_init__(self) -> None:
+        self._from_template = functools.lru_cache(maxsize=4096)(self._from_template)    # pages show the same text again
 
     def __bool__(self) -> bool:
         return bool(self.exact or self.templates)
@@ -64,10 +98,30 @@ class Catalog:
             return hit
         if "{" in text or len(text) > 4096:
             return text
-        for pattern, translation in self.templates:
-            if (m := pattern.fullmatch(text)) is not None:
-                return translation.format(**{k: self.tr(v) for k, v in m.groupdict().items()})
+        return self._from_template(text)
+
+    def _from_template(self, text: str) -> str:
+        for template in self.templates:
+            if (values := template.match(text)) is not None:
+                return template.translation.format(**{name: self.tr(value) for name, value in values.items()})
         return text
+
+
+def _table(text: str) -> dict:
+    """What ``tomllib.loads`` gives, several times sooner for a file of one ``"text" = "translation"`` a line, as
+    every strings file the scripts write is. Anything else in it, and tomllib reads the whole file."""
+    out = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        if (m := _LINE.fullmatch(line)) is None or (key := _unescaped(m[1])) in out:
+            return tomllib.loads(text)
+        out[key] = _unescaped(m[2])
+    return out
+
+
+def _unescaped(quoted: str) -> str:
+    return re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], quoted) if "\\" in quoted else quoted
 
 
 def parse(raw: bytes, where: str = "strings.toml") -> dict[str, str]:
@@ -75,7 +129,7 @@ def parse(raw: bytes, where: str = "strings.toml") -> dict[str, str]:
     if len(raw) > MAX_STRINGS_BYTES:
         raise ValueError(f"{where} is larger than {MAX_STRINGS_BYTES >> 20} MB")
     try:
-        table = tomllib.loads(raw.decode("utf-8"))
+        table = _table(raw.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ValueError(f"{where}: {exc}") from None
     out = {}
@@ -95,22 +149,13 @@ def parse(raw: bytes, where: str = "strings.toml") -> dict[str, str]:
 def build(strings: dict[str, str], locale: str = "", name: str = "", font_family: str = "", machine: str = "") -> Catalog:
     exact, templates = {}, []
     for key, value in strings.items():
-        if not fields(key):
+        if fields(key):
+            templates.append(Template(key, value))
+        else:
             exact[key] = value
-            continue
-        literal = FIELD.sub("", key)
-        if sum(c.isalpha() for c in literal) < 3:
-            continue                                   # all fields: it would match anything
-        parts, last = [], 0
-        for m in FIELD.finditer(key):
-            parts.append(re.escape(key[last:m.start()]))
-            group = m.group(1)
-            parts.append(f"(?P<{group}>.+?)" if f"(?P<{group}>" not in "".join(parts) else f"(?P={group})")
-            last = m.end()
-        parts.append(re.escape(key[last:]))
-        templates.append((len(literal), re.compile("".join(parts), re.DOTALL), value))
-    templates.sort(key=lambda t: -t[0])
-    return Catalog(locale, name or locale, exact, [(p, v) for _, p, v in templates], font_family, machine)
+    templates = [t for t in templates if sum(c.isalpha() for c in t.literal) >= 3]      # else it would match anything
+    templates.sort(key=lambda t: len(t.literal), reverse=True)
+    return Catalog(locale, name or locale, exact, templates, font_family, machine)
 
 
 # -- the built-in languages -------------------------------------------------------------------------
@@ -121,13 +166,16 @@ class BuiltIn:
     name: str                          # in its own language: 日本語, Français...
     path: Path
     tag: str = ""                      # "machine translation" in the language itself: 機械翻訳, Traduction automatique
+    _strings: dict[str, str] | None = field(default=None, repr=False, compare=False)
 
     @property
     def id(self) -> str:
         return BUILTIN + self.locale
 
     def strings(self) -> dict[str, str]:
-        return parse(self.path.read_bytes(), str(self.path))
+        if self._strings is None:
+            self._strings = parse(self.path.read_bytes(), str(self.path))
+        return self._strings
 
     def label(self) -> str:
         """The name and the machine-translation tag, both in the language itself: "Français · Traduction automatique"."""
@@ -142,13 +190,14 @@ def languages() -> dict[str, dict]:
         return {}
 
 
-def built_in() -> list[BuiltIn]:
+def built_in(only: list[str] | None = None) -> list[BuiltIn]:
     """The built-in languages this copy of the app carries: those in ``languages.toml`` whose strings cover at least
-    ``OFFERED_SHARE`` of the app (a file that is missing, broken or still being made is not offered)."""
+    ``OFFERED_SHARE`` of the app (a file that is missing, broken or still being made is not offered). With ``only``,
+    just those locales are read."""
     wanted = template()
     out = []
     for locale, meta in languages().items():
-        if not isinstance(meta, dict):
+        if not isinstance(meta, dict) or (only is not None and locale not in only):
             continue
         language = BuiltIn(locale, str(meta.get("name", locale)), LANG / f"{locale}.toml", str(meta.get("tag", "")))
         try:
@@ -163,8 +212,9 @@ def built_in() -> list[BuiltIn]:
 
 def built_in_for(locale: str) -> BuiltIn | None:
     """The built-in language a pack for ``locale`` is laid over: the same locale, else its primary language."""
-    found = {b.locale.lower(): b for b in built_in()}
-    return found.get(locale.lower()) or found.get(locale.split("-")[0].lower())
+    same, primary = locale.lower(), locale.split("-")[0].lower()
+    found = {b.locale.lower(): b for b in built_in([x for x in languages() if x.lower() in (same, primary)])}
+    return found.get(same) or found.get(primary)
 
 
 # -- the packs and the choice -----------------------------------------------------------------------
@@ -210,15 +260,8 @@ def select(choice: str) -> Catalog:
     global _current
     _current = Catalog()
     if choice.startswith(BUILTIN):
-        locale = choice[len(BUILTIN):]
-        for language in built_in():
-            if language.locale == locale:
-                try:
-                    _current = build(language.strings(), language.locale, language.name,
-                                     machine=language.tag or language.name)
-                except (OSError, ValueError):
-                    pass
-                break
+        for language in built_in([choice[len(BUILTIN):]]):
+            _current = build(language.strings(), language.locale, language.name, machine=language.tag or language.name)
     elif choice:
         for pack in packs():
             if pack.id == choice:
@@ -226,12 +269,8 @@ def select(choice: str) -> Catalog:
                     strings = parse((pack.folder / pack.strings).read_bytes(), f"{pack.id}: {pack.strings}")
                 except (OSError, ValueError):
                     break
-                under = built_in_for(pack.locale)
-                if under is not None:
-                    try:
-                        strings = {**under.strings(), **strings}
-                    except (OSError, ValueError):
-                        pass
+                if (under := built_in_for(pack.locale)) is not None:
+                    strings = {**under.strings(), **strings}
                 _current = build(strings, pack.locale, pack.name, pack.font_family)
                 break
     return _current

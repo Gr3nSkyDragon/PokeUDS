@@ -4,6 +4,9 @@ pack (pokeuds.app.i18n). English needs nothing, so with no pack this returns at 
 The text lives in ``value`` (Text), ``content`` (a button's label), ``text`` (a dropdown option), ``label``,
 ``hint_text``, ``helper``, ``error`` and ``tooltip``; children in any field holding controls. A TextField's or
 Dropdown's ``value`` is the player's input and is never touched.
+
+A control handed to ``translate`` on its own (a pick box, a list's row) is done: the page it is part of, translated
+later or again, leaves it as it is.
 """
 
 from __future__ import annotations
@@ -19,31 +22,26 @@ TEXT_FIELDS = ("content", "text", "label", "hint_text", "helper", "error", "tool
 
 def translate(control):
     catalog = i18n.current()
-    if not catalog:
-        return control
-    _walk(control, catalog, set())
+    if catalog:
+        _walk(control, catalog, set())
+        control.translated = True
     return control
 
 
-def _walk(obj, catalog, seen: set) -> None:
-    if id(obj) in seen or not dataclasses.is_dataclass(obj) or isinstance(obj, type):
+def _walk(obj, catalog: i18n.Catalog, seen: set[int]) -> None:
+    if id(obj) in seen or not dataclasses.is_dataclass(obj):
         return
     seen.add(id(obj))
-    for f in dataclasses.fields(obj):
-        try:
-            value = getattr(obj, f.name)
-        except Exception:
+    # What was set on it and nothing else: Flet keeps a control's fields that differ from their defaults in _values.
+    for name, value in (vars(obj) | getattr(obj, "_values", {})).items():
+        if name.startswith("_") or name in ("parent", "page", "data"):
             continue
         if isinstance(value, str):
-            if f.name in TEXT_FIELDS or (f.name == "value" and isinstance(obj, ft.Text)):
+            if name in TEXT_FIELDS or (name == "value" and isinstance(obj, ft.Text)):
                 translated = catalog.tr(value)
                 if translated != value:
-                    try:
-                        setattr(obj, f.name, translated)
-                    except Exception:
-                        pass
-        elif isinstance(value, (list, tuple)):
-            for item in value:
+                    setattr(obj, name, translated)
+            continue
+        for item in value if isinstance(value, (list, tuple)) else (value,):
+            if not getattr(item, "translated", False):
                 _walk(item, catalog, seen)
-        elif f.name not in ("parent", "page", "data") and dataclasses.is_dataclass(value):
-            _walk(value, catalog, seen)

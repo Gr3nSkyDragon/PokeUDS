@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -35,14 +36,32 @@ def test_exact_strings_and_templates():
     assert catalog.tr("Anything") == "Anything"                    # an all-field template matches nothing
     nested = i18n.build({"Bank": "Banco", "Open {value0}": "Abrir {value0}"})
     assert nested.tr("Open Bank") == "Abrir Banco"                  # a field that is itself a string is translated
+    twice = i18n.build({"{a} for {b}, then {a}": "{b}: {a}", "{a} for {b}": "{b}/{a}"})
+    assert twice.tr("Abra for Onix, then Abra") == "Onix: Abra"     # a field used twice is the same both times
+    assert twice.tr("Abra for Onix, then Mew") == "Onix, then Mew/Abra"
 
 
 def test_strings_are_checked():
     assert i18n.parse('"Bank" = "Banco"\n'.encode()) == {"Bank": "Banco"}
     for bad, why in (('"Bank" = 3\n', "not text"), ('"Card {value0}" = "Tarjeta"\n', "fields"),
-                     ('"Bank" = "Banco {value0}"\n', "fields"), ('"Bank" = \n', "strings.toml")):
+                     ('"Bank" = "Banco {value0}"\n', "fields"), ('"Bank" = \n', "strings.toml"),
+                     ('"Card {0}" = "Tarjeta {0}"\n', "plain"), ('"Bank" = "Banco"\n"Bank" = "B"\n', "overwrite")):
         with pytest.raises(ValueError, match=why):
             i18n.parse(bad.encode())
+
+
+@pytest.mark.parametrize("path", [i18n.TEMPLATE, PSEUDO / "strings.toml", *sorted(i18n.LANG.glob("*.toml"))],
+                         ids=lambda path: path.name)
+def test_the_quick_reader_reads_as_tomllib_does(path):
+    text = path.read_text(encoding="utf-8")
+    assert list(i18n._table(text).items()) == list(tomllib.loads(text).items())
+
+
+@pytest.mark.parametrize("text", [
+    "", "# only a comment\n", '"a" = "b"\r\n\r\n"c" = "d"\r\n', '"a" = "b"', 'a = "b"\n', '"a"="b" # why\n', "'a' = 'b'\n",
+    '"a" = "tab\\t, \\u00e9"\n', '"a \\"b\\"" = "c:\\\\d\\ne"\n', '"a" = """b\nc"""\n', '[t]\n"a" = "b"\n', '"a".b = "c"\n', '"a" = 3\n'])
+def test_the_quick_reader_leaves_the_rest_to_tomllib(text):
+    assert i18n._table(text) == tomllib.loads(text)
 
 
 def test_packs_are_data_only_plugins(tmp_path):
