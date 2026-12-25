@@ -146,6 +146,17 @@ def parse(raw: bytes, where: str = "strings.toml") -> dict[str, str]:
     return out
 
 
+def _strings(path: Path) -> dict[str, str]:
+    """A shipped strings file, read again only when it has changed."""
+    about = path.stat()
+    return _read(path, about.st_mtime_ns, about.st_size)
+
+
+@functools.lru_cache(maxsize=32)
+def _read(path: Path, *_as_it_was: int) -> dict[str, str]:
+    return parse(path.read_bytes(), str(path))
+
+
 def build(strings: dict[str, str], locale: str = "", name: str = "", font_family: str = "", machine: str = "") -> Catalog:
     exact, templates = {}, []
     for key, value in strings.items():
@@ -166,16 +177,13 @@ class BuiltIn:
     name: str                          # in its own language: 日本語, Français...
     path: Path
     tag: str = ""                      # "machine translation" in the language itself: 機械翻訳, Traduction automatique
-    _strings: dict[str, str] | None = field(default=None, repr=False, compare=False)
 
     @property
     def id(self) -> str:
         return BUILTIN + self.locale
 
     def strings(self) -> dict[str, str]:
-        if self._strings is None:
-            self._strings = parse(self.path.read_bytes(), str(self.path))
-        return self._strings
+        return _strings(self.path)
 
     def label(self) -> str:
         """The name and the machine-translation tag, both in the language itself: "Français · Traduction automatique"."""
@@ -283,6 +291,6 @@ def tr(text: str) -> str:
 def template() -> dict[str, str]:
     """Every string the app shows, English to English (the pack template)."""
     try:
-        return parse(TEMPLATE.read_bytes(), str(TEMPLATE))
+        return _strings(TEMPLATE)
     except OSError:
         return {}
