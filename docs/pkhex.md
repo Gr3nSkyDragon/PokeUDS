@@ -23,11 +23,14 @@ found is used. `POKEUDS_PKHEX` points at one elsewhere and wins over everything.
 says which one, or what is missing: no .NET SDK, or one older than .NET 10 (an older SDK fails with
 `NETSDK1045: The current .NET SDK does not support targeting .NET 10.0`; the app says so before trying).
 
-The self-contained program is one file of 16 to 19 MB with the .NET runtime inside, as pokeldn ships its own:
-published single-file, compressed and trimmed. PKHeX.Core, the C# runtime binder and the program itself are kept
-whole, since the card editor reaches card fields through `dynamic` and reflection that full trimming would cut
-(`services/pkhex/pokeuds-pkhex.csproj`). The published file passes the whole test suite and every official card
-(`scripts/check_gifts.py`) with no .NET installed.
+The self-contained program is one file of 54 to 60 MB with the .NET runtime inside: published single-file, trimmed and
+compiled beforehand (ReadyToRun). PKHeX.Core and the program itself are kept whole, since the card editor reaches card
+fields by reflection, which full trimming would cut (`services/pkhex/pokeuds-pkhex.csproj`). The published file passes
+the whole test suite and every official card (`scripts/check_gifts.py`) with no .NET installed.
+
+It used to be compressed and compiled as it ran: 18 MB, but it unpacked itself at every start and then compiled each
+thing the first time it was asked. Measured on Linux, the program's start and its first legality check together take
+0.14 s in place of 0.74 s, and the next ones a third of the time. The app's download grows by about 9 MB.
 
 Why a child process and not PKHeX.Core inside Python: a native library compiled ahead of time cannot run the card
 editor's `dynamic` code, and loading .NET into Python needs the .NET runtime installed (or 70 MB more in the app);
@@ -94,8 +97,8 @@ nature, IVs, ball, language, fateful encounter flag and the game it came from. G
 | 5 -> 6 | Poke Transporter and Bank | unchanged | left behind | kept |
 
 The real games refuse a Pokemon that knows an HM move. PokeUDS lets the copy forget it, as if the player had visited
-the Move Deleter first, and `notes` says so. A Pokemon that knows only HM moves gets a default moveset, the moves it
-would know at its level; the Bank warns before migrating it. Held items stay behind on every step, Gen 6 -> 7 and
+the Move Deleter first, and `notes` says so. A Pokemon that knows only HM moves gets a default moveset, the last four
+moves it learns up to its level; the Bank warns before migrating it. Held items stay behind on every step, Gen 6 -> 7 and
 Sword/Shield included (Pal Park itself would take the item along). A form that needs the item or
 the party (Giratina's Origin Forme, Arceus's plates, Genesect's drives, Shaymin's Sky Forme) goes back to normal. From
 Gen 5 to 6 `trainer` becomes the handling trainer. Refused: an Egg, a Spiky-eared

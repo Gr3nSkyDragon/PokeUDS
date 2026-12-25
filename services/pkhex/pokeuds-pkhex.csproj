@@ -16,8 +16,11 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Compiled beforehand, and not compressed: the first legality check answers in a fifth of the time, where a file
+         that unpacks itself and then compiles as it runs kept the player waiting (docs/pkhex.md). The phones' builds
+         are compiled ahead of time in full (PublishAot). -->
+    <PublishReadyToRun Condition="'$(PublishAot)' != 'true'">true</PublishReadyToRun>
     <!-- Trimming drops framework code the helper never reaches. PKHeX.Core and the helper itself stay whole: the
          card editor (CardEditor.cs) reaches card fields and its own methods by reflection, which full trimming would
          cut out from under it. No `dynamic`: the Android build (examples/android/build_native.py) compiles this ahead
