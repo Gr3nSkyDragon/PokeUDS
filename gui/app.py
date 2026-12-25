@@ -111,6 +111,7 @@ class App:
         self.listeners: list[Callable[[], None]] = []
         self._due: set[Callable[[], None]] = set()
         self.navigate: Callable[[str], None] = lambda key: None
+        self.rebuild_shell: Callable[[], None] = self.changed     # every page and the rail anew (the shell's, once there)
         self.views: dict = {}                    # key -> view, set by the shell
         self.bank_for = ""                       # a game key while the Bank page picks an offer for it
         from pokeuds.radio.ldnd_daemon import Daemon

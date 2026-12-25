@@ -13,6 +13,7 @@ import collections
 import threading
 import time
 import webbrowser
+from functools import partial
 
 import flet as ft
 
@@ -20,6 +21,7 @@ from pokeuds.app import i18n
 from pokeuds.app import update as updating
 
 from . import theme as t
+from .views.common import confirm
 
 SPEED_WINDOW = 3.0       # seconds the download speed is averaged over
 
@@ -64,7 +66,7 @@ class Updates:
                 release = updating.check()
             except OSError as exc:
                 if not quiet:
-                    self.app.ui(lambda: self._show("error", f"GitHub did not answer: {exc}"))
+                    self.app.ui(partial(self._show, "error", f"GitHub did not answer: {exc}"))
                 return
             if release is None:
                 if not quiet:
@@ -130,24 +132,14 @@ class Updates:
     # -- updating -------------------------------------------------------------------------------
 
     def _confirm(self) -> None:
-        page = self.app.page
         if self.app.busy():
             self._show("error", i18n.tr("Finish or stop the run under way first, then update."))
             return
-
-        def close(_=None) -> None:
-            page.pop_dialog()
-
-        def go(_) -> None:
-            page.pop_dialog()
-            self._install()
-
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Update to PokeUDS {self.release.version}?"),
-            content=ft.Text("PokeUDS downloads the new version, checks it, closes, replaces its own program files "
-                            "(PokeUDS.exe and _internal) and opens again. Your Bank (and your GTS listings in it), "
-                            "your settings in Data and the received folder are not touched.", width=460),
-            actions=[ft.TextButton("Not now", on_click=close), ft.FilledButton("Update now", on_click=go)]))
+        confirm(self.app.page, f"Update to PokeUDS {self.release.version}?",
+                ft.Text("PokeUDS downloads the new version, checks it, closes, replaces its own program files "
+                        "(PokeUDS.exe and _internal) and opens again. Your Bank (and your GTS listings in it), "
+                        "your settings in Data and the received folder are not touched.", width=460),
+                "Update now", self._install, cancel="Not now")
 
     def _cancel(self) -> None:
         self.cancel = True
@@ -181,7 +173,7 @@ class Updates:
                 self.app.ui(lambda: self._show(""))
                 return
             except OSError as exc:
-                self.app.ui(lambda: self._show("error", i18n.tr(f"The update failed: {exc}")))
+                self.app.ui(partial(self._show, "error", i18n.tr(f"The update failed: {exc}")))
                 return
             self.app.ui(self._restart)
 

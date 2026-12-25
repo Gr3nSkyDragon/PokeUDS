@@ -8,7 +8,6 @@ section sets up the USB Wi-Fi adapter and the ldnd.exe PokeUDS starts for it (gu
 from __future__ import annotations
 
 import threading
-from pathlib import Path
 
 import flet as ft
 
@@ -17,7 +16,7 @@ from pokeuds.app import android, ios
 from pokeuds.app import plugin_store as store
 
 from .. import theme as t
-from .common import View, open_folder
+from .common import View, confirm, open_folder
 from .ldnd_radio import LdndRadio
 
 WARN_TRUST = ("changed", "unsigned-after-signed")
@@ -159,11 +158,7 @@ class PluginsView(View):
     def _changed(self) -> None:
         """Plugins changed: every page that lists their tools, radios or games is rebuilt."""
         plugins.reload()
-        rebuild = getattr(self.app, "rebuild_shell", None)
-        if rebuild:
-            rebuild()
-        else:
-            self.refresh()
+        self.app.rebuild_shell()
 
     async def _add(self, e) -> None:
         files = await self.app.picker.pick_files(dialog_title="Add a plugin", file_type=ft.FilePickerFileType.CUSTOM,
@@ -251,21 +246,17 @@ class PluginsView(View):
                                         actions=[ft.TextButton("Cancel", on_click=close), go]))
 
     def _confirm_remove(self, p: plugins.Plugin) -> None:
-        page = self.app.page
         size = store.kept_data(p.id)
         data = ft.Checkbox(label=f"Also delete its saved data ({store.size_text(size)})", value=False, visible=size > 0)
 
-        def remove(e) -> None:
-            page.pop_dialog()
+        def remove() -> None:
             store.remove(p.id, data=bool(data.value))
             self._say(f"Removed {p.name}.", t.WARN)
             self._changed()
 
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Remove {p.name}?"),
-            content=ft.Column([t.label("Its tools, radios and offer edits go with it."), data], tight=True),
-            actions=[ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog()),
-                     ft.FilledButton("Remove", on_click=remove, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF"))]))
+        confirm(self.app.page, f"Remove {p.name}?",
+                ft.Column([t.label("Its tools, radios and offer edits go with it."), data], tight=True),
+                "Remove", remove, danger=True)
 
     def _follow(self, e) -> None:
         try:
@@ -289,9 +280,8 @@ class PluginsView(View):
         def work() -> None:
             self.listings = store.browse()
             self.browsing = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="plugin-sources").start()
+        self.background("plugin-sources", work)
 
     def _install_listed(self, entry: store.Listed) -> None:
         self._say(f"Downloading {entry.name} {entry.version}...", t.INFO)

@@ -54,7 +54,6 @@ def _build(app) -> None:
         except Exception as exc:                  # no SDK, an old SDK, no source
             _state.update(message=str(exc), color=t.BAD)
         _state["working"] = False
-        rebuild = getattr(app, "rebuild_shell", None)
-        app.ui(rebuild if rebuild else app.changed)
+        app.ui(app.rebuild_shell)
 
     threading.Thread(target=work, daemon=True, name="pkhex-build").start()

@@ -40,7 +40,6 @@ class BoardView(View):
             ports = []
         images = board.bundled()
         image = next((v for v in images.values() if not isinstance(v, str)), None)     # any chip's to install
-        problem = "; ".join(v for v in images.values() if isinstance(v, str))
         controls: list[ft.Control] = [
             ft.Row([t.title("Board"), ft.Container(expand=True),
                     t.secondary("Look again", lambda e: self.refresh(), ft.Icons.REFRESH)]),
