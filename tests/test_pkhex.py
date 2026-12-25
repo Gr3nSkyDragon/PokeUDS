@@ -440,6 +440,18 @@ def test_what_stays_behind(helper):
     assert swsh.legal and swsh.notes == ["it left its Leftovers behind"] and swsh.summary["held_item_id"] == 0
 
 
+def test_the_first_move_up_of_a_session_is_like_the_others():
+    """The default moveset came from PKHeX's own suggestion, which is wrong the first time it is asked: a Lucario with
+    Frenzy Plant."""
+    fresh = pkhex.Helper()
+    lucario = fresh.build("dppt_hgss", 448, level=60)
+    surfer = patched(lucario.data, 4, item=0, moves=(57, 249, 70, 431))
+    first, second = (fresh.migrate("bw_b2w2", surfer, "dppt_hgss") for _ in range(2))
+    fresh.close()
+    assert first.legal and first.summary["moves"] == ["Dragon Pulse", "Close Combat", "Aura Sphere", "Calm Mind"]
+    assert second.summary["moves"] == first.summary["moves"]
+
+
 @pytest.mark.parametrize("species,moves", [(130, (57, 70, 127, 291)), (18, (19, 0, 0, 0)), (235, (57, 19, 15, 70)), (20, (15, 70, 249, 0))])
 def test_a_gen3_pokemon_with_only_hm_moves_gets_a_default_moveset(helper, species, moves):
     from pokeuds import pk3

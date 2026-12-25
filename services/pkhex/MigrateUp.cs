@@ -84,15 +84,14 @@ static partial class Program
 
     // A Pokemon left with no moves gets what it would know at its level: the last four moves it has learned, without any
     // HM move (the next generation up would take that away again). -> their names
+    // Read from the learnset: PKHeX's own suggestion (MoveListSuggest) picks four at random, and the first one it makes
+    // is not even from the Pokemon's moves (it fills a used array from the pool without clearing it).
     static List<string> DefaultMoves(PKM pk)
     {
-        pk.RefreshChecksum();
-        var level = new ushort[4];
-        MoveListSuggest.GetSuggestedCurrentMoves(new LegalityAnalysis(pk), level, MoveSourceType.LevelUp);
         var learnset = GameData.GetLearnSource(pk.Context == EntityContext.Gen4 ? GameVersion.Pt : GameVersion.B2)
             .GetLearnset(pk.Species, pk.Form);
-        var known = learnset.GetMoveRange(pk.CurrentLevel).ToArray().Reverse().Distinct();      // the latest first
-        var moves = level.Concat(known).Where(m => m != 0 && !HmMoves.Contains(m)).Distinct().Take(4).ToArray();
+        var latest = learnset.GetMoveRange(pk.CurrentLevel).ToArray().Reverse().Distinct();
+        var moves = latest.Where(m => !HmMoves.Contains(m)).Take(4).ToArray();
         if (moves.Length == 0)
             throw new ArgumentException("it knows only HM moves and learns no others by its level: teach it another move first");
         var set = new ushort[4];
