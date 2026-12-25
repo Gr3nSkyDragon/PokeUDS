@@ -159,6 +159,7 @@ class Entry:
     meta: dict = field(default_factory=dict, compare=False, repr=False)
     form: int = 0            # Gen 3-8: the form (Alolan, Unown's letter...), for its sprite
     language: str = ""       # the game language's tag (LANGUAGE_TAGS: "JPN", "ENG"...); "" when not known
+    identity: str = field(default="", compare=False, repr=False)    # the same Pokemon after a trade (``identity``)
 
     @property
     def when(self) -> str:
@@ -306,26 +307,48 @@ def _gen2_shiny(dvs: bytes) -> bool:
 
 def _g7_tid(plain: bytes) -> int:
     """Gen 7 shows a six-digit trainer ID: (SID << 16 | TID) mod 1,000,000."""
-    import struct
-
     tid, sid = struct.unpack_from("<HH", plain, 0x0C)
     return ((sid << 16) | tid) % 1_000_000
 
 
 # -- the folder -----------------------------------------------------------------------------------
 
+# Bank folder -> record path -> (the stamps of its files, the entry read from them). The pages list the bank at every
+# redraw, so ``Bank.entries`` reads again only what changed.
+_held: dict[Path, dict[str, tuple[tuple, Entry]]] = {}
+
+
+def _places(folder: Path) -> list[Path]:
+    """Where a bank folder's records are: in its generation folders, and at the top (a bank not sorted yet, or a plain
+    folder of Pokemon files such as the received folder). Nothing deeper: ``.gts`` holds records that left the bank."""
+    return [folder, *(folder / name for name in FOLDERS.values())]
+
+
+def _listing(folder: Path) -> dict[str, os.DirEntry]:
+    """What a folder holds, by name; nothing when it cannot be read."""
+    try:
+        with os.scandir(folder) as found:
+            return {file.name: file for file in found}
+    except OSError:
+        return {}
+
+
+def _is_record(file: os.DirEntry) -> bool:
+    return os.path.splitext(file.name)[1].lower() in EXTENSIONS and file.is_file()
+
+
+def _stamp(file: os.DirEntry | None) -> tuple | None:
+    """What changes when the file does: its time, size and number. None when there is no file."""
+    try:
+        st = file.stat() if file else None
+    except OSError:             # gone since the folder was listed
+        st = None
+    return st and (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
 def record_files(folder: str | Path) -> list[Path]:
-    """The Pokemon files in a bank folder: those in its generation folders, and any at the top (a bank not sorted yet,
-    or a plain folder of Pokemon files such as the received folder). Nothing deeper: ``.gts`` holds records that
-    left the bank."""
-    folder = Path(folder)
-    found = []
-    for place in [folder] + [folder / name for name in FOLDERS.values()]:
-        try:
-            found += [p for p in place.iterdir() if p.suffix.lower() in EXTENSIONS and p.is_file()]
-        except OSError:
-            continue
-    return found
+    """The Pokemon files in a bank folder (``_places``)."""
+    return [Path(file.path) for place in _places(Path(folder)) for file in _listing(place).values() if _is_record(file)]
 
 
 def current_path(path: str | Path) -> str:
@@ -426,11 +449,26 @@ class Bank:
     # listing
 
     def entries(self) -> list[Entry]:
-        """Newest first."""
-        if not self.folder.is_dir():
-            return []
+        """Newest first. A record whose files are as they were at the last look is not read again: its entry is the
+        same object."""
         self._tidy()
-        found = [e for p in record_files(self.folder) if (e := self._entry(p))]
+        before, held, found = _held.get(self.folder, {}), {}, []
+        info = _listing(self.info)
+        for place in _places(self.folder):
+            files = _listing(place)
+            for file in filter(_is_record, files.values()):
+                stem = os.path.splitext(file.name)[0]
+                about = info.get(f"{stem}.json") or files.get(f"{stem}.json")
+                stamps = (_stamp(file), _stamp(about), f"{stem}.mail" in files)
+                known, entry = before.get(file.path, (None, None))
+                if known != stamps:
+                    entry = self._entry(Path(file.path))
+                if entry is None:
+                    continue
+                found.append(entry)
+                if entry.meta or about is None:         # otherwise its .info could not be read now: try again next time
+                    held[file.path] = (stamps, entry)
+        _held[self.folder] = held
         return sorted(found, key=lambda e: (e.created, e.id), reverse=True)
 
     def find(self, entry_id: str) -> Entry | None:
@@ -450,7 +488,8 @@ class Bank:
                      parsed.nickname, parsed.level, parsed.shiny, parsed.ot, parsed.tid, parsed.held_item,
                      meta.get("source", "imported"), float(meta.get("created", path.stat().st_mtime)),
                      meta.get("origin", ""), meta.get("note", ""), meta.get("legal"), meta.get("report", ""),
-                     path.with_suffix(".mail").exists(), meta, form=parsed.form, language=parsed.language)
+                     path.with_suffix(".mail").exists(), meta, form=parsed.form, language=parsed.language,
+                     identity=identity(parsed))
 
     def _meta_path(self, path: Path) -> Path:
         return self.info / f"{path.stem}.json"
@@ -473,26 +512,19 @@ class Bank:
         tmp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(target)
         path.with_suffix(".json").unlink(missing_ok=True)       # an old copy beside the record would go stale
+        _held.get(self.folder, {}).pop(str(path), None)         # two writes in one clock tick can stamp the same
 
     def _digests(self) -> dict[str, str]:
         """identity -> entry id, for everything in the bank (the oldest entry, when there are duplicates)."""
-        return {key: group[0].id for key, group in self._by_identity().items()}
+        return {entry.identity: entry.id for entry in self.entries()}
 
-    def _by_identity(self) -> dict[str, list[Entry]]:
-        """identity -> the entries holding that Pokemon, oldest first."""
+    def duplicates(self, entries: list[Entry] | None = None) -> list[tuple[Entry, Entry]]:
+        """(duplicate, kept): entries (all of the bank's, newest first, unless given) holding a Pokemon an older entry
+        already holds (banked before duplicates were caught), each with that oldest entry."""
         groups: dict[str, list[Entry]] = {}
-        for entry in reversed(self.entries()):
-            try:
-                key = identity(parse(entry.path))
-            except (OSError, ValueError):
-                continue
-            groups.setdefault(key, []).append(entry)
-        return groups
-
-    def duplicates(self) -> list[tuple[Entry, Entry]]:
-        """(duplicate, kept): entries holding a Pokemon an older entry already holds (banked before duplicates
-        were caught), each with that oldest entry."""
-        return [(e, group[0]) for group in self._by_identity().values() for e in group[1:]]
+        for entry in reversed(self.entries() if entries is None else entries):
+            groups.setdefault(entry.identity, []).append(entry)
+        return [(e, group[0]) for group in groups.values() for e in group[1:]]
 
     def remove_duplicates(self) -> list[tuple[Entry, Entry]]:
         """Remove every duplicate ``duplicates`` lists, keeping the oldest of each Pokemon. -> what it removed."""
@@ -523,7 +555,7 @@ class Bank:
         if mail and parsed.extension == "pk2":
             path.with_suffix(".mail").write_bytes(mail)
         self._write_meta(path, {"source": source, "created": time.time(), "origin": origin, "note": note,
-                                "digest": digest, **(extra or {})})
+                                "digest": digest, **extra})
         digests[key] = entry_id
         return self._entry(path), True
 
@@ -537,14 +569,13 @@ class Bank:
     def sync_received(self, folder: str | Path) -> list[Entry]:
         """Deposit every Pokemon in the received folder that the bank does not hold yet."""
         root = Path(folder).expanduser()
-        if not root.is_dir():
+        seen = set(self._seen(root))
+        arrived = [Path(file.path) for file in _listing(root).values() if _is_record(file) and file.name not in seen]
+        if not arrived:
             return []
         digests = self._digests()
-        seen = set(self._seen(root))
         added = []
-        for path in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime):
-            if path.suffix.lower() not in EXTENSIONS or path.name in seen:
-                continue
+        for path in sorted(arrived, key=lambda p: p.stat().st_mtime):
             try:
                 parsed = parse(path)
                 mail = path.with_suffix(".mail")
