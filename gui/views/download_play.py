@@ -18,8 +18,8 @@ import flet as ft
 from pokeuds.app.settings import data_dir
 
 from .. import theme as t
-from .common import View, log_box
-
+from .common import View
+from .log import LogBox, log_panel
 
 CREDITS = (     # what the page's firmware is made of (README, Credits; pokeuds/app/data/dlplay/NOTICE.md)
     ("GBARunner3 © 2023-2025 Gericom", "https://github.com/Gericom/GBARunner3"),
@@ -41,6 +41,10 @@ def _file_row(label: str, value: str, on_pick, icon, hint: str = "") -> ft.Contr
 
 class DownloadPlayView(View):
     key, label, icon = "download-play", "GBA", ft.Icons.WIFI_TETHERING
+
+    def __init__(self, app) -> None:
+        super().__init__(app)
+        self.log = LogBox(app, height=260)
 
     def build(self) -> ft.Control:
         s = self.app.settings
@@ -91,7 +95,7 @@ class DownloadPlayView(View):
                      "Wi-Fi adapter cannot do this.", t.WARN, ft.Icons.SCIENCE_OUTLINED),
             build, flash, notes, credits]
         if ran:
-            rows.append(log_box(self.app.log, height=260, app=self.app))
+            rows.append(log_panel(self.log))
         return ft.Column(rows, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
 
     # -- pickers ---------------------------------------------------------------------------------

@@ -5,7 +5,8 @@ from __future__ import annotations
 import flet as ft
 
 from .. import theme as t
-from .common import View, log_box
+from .common import View
+from .log import LogBox, log_panel
 
 DEMOS = [("", "Off"), ("red", "Red (Gen 1)"), ("blue", "Blue (Gen 1)"), ("yellow", "Yellow (Gen 1)"),
          ("gold", "Gold (Gen 2 Trade Center)"), ("gold-tc", "Gold in the Time Capsule"),
@@ -22,6 +23,7 @@ class DebugView(View):
     def __init__(self, app) -> None:
         super().__init__(app)
         self.seconds = 20
+        self.log = LogBox(app, height=320)
 
     def build(self) -> ft.Control:
         s, busy = self.app.settings, self.app.busy()
@@ -51,7 +53,7 @@ class DebugView(View):
         if self.app.run_kind in ("scan", "analyze"):
             output = [t.card(ft.Row([t.heading("Output"), ft.Container(expand=True),
                                      *([t.secondary("Stop", lambda e: self.app.stop(), ft.Icons.STOP_ROUNDED)] if busy else [])]),
-                             log_box(self.app.log, height=320, app=self.app))]
+                             log_panel(self.log))]
         return ft.Column([t.title("Debug"), demo, scan, analyze, *output], spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
 
     def _demo(self, e) -> None:

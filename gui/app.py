@@ -2,35 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
+import time
+from pathlib import Path
 from typing import Callable
 
 import flet as ft
 
-from pokeuds.app.progress import Progress
 from pokeuds.app import android, ios, runner
+from pokeuds.app.progress import Progress
 from pokeuds.app.runner import Run
-from pokeuds.app.settings import Settings
-
+from pokeuds.app.settings import Settings, data_dir
 
 LOGS_KEPT = 30                 # run logs kept in <data>/logs, newest first
+LINES_KEPT, LINES_CUT = 2000, 500      # the lines of a run the app keeps; past both, the oldest LINES_CUT go at once
+MOMENT = 0.05                  # seconds the lines and events of a run gather before the window shows them
 
 
-def logs_folder():
+def logs_folder() -> Path | None:
     """``<data>/logs`` (beside the packaged app: Data/logs), or None when there is no data folder."""
-    from pathlib import Path
-
-    from pokeuds.app.settings import data_dir
-
     try:
         return Path(data_dir()) / "logs"
     except Exception:                            # AppFolderNotWritable and the like: no logs, but the run goes on
         return None
 
 
-def new_log(kind: str, args: list[str]):
+def new_log(kind: str, args: list[str]) -> Path | None:
     """An empty file in logs_folder() named for this run; the oldest beyond LOGS_KEPT go. -> the path, or None."""
-    import time
-
     folder = logs_folder()
     if folder is None:
         return None
@@ -49,26 +48,11 @@ def new_log(kind: str, args: list[str]):
         return None
 
 
-def save_log(kind: str, args: list[str], lines: list[str]):
-    """Write a run's log to ``<data>/logs``, so a hardware test can be looked at after the app is closed.
-    -> the file, or None when it cannot be written."""
-    path = new_log(kind, args)
-    if path is None:
-        return None
-    try:
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return path
-    except OSError:
-        return None
-
-
 class RunLog:
     """A run's log file, written a line at a time as the run goes: it holds every line (the page shows only the last
     ones) and is on disk even if the app is closed or the run is killed midway."""
 
     def __init__(self, kind: str, args: list[str]) -> None:
-        import threading
-
         self._lock = threading.Lock()
         self.path = new_log(kind, args)
         self._file = None
@@ -121,9 +105,11 @@ class App:
         self.run_kind = ""                       # "trade", "probe", "scan", "analyze", "board", "gift"
         self.progress = Progress()
         self.log: list[str] = []
-        self.saved_log = None                    # the current or last run's log file (RunLog), every line of it
+        self.saved_log: Path | None = None       # the current or last run's log file (RunLog), every line of it
         self.run_file: RunLog | None = None
+        self.log_box = None                      # the log on the page in the window (gui/views/log.py)
         self.listeners: list[Callable[[], None]] = []
+        self._due: set[Callable[[], None]] = set()
         self.navigate: Callable[[str], None] = lambda key: None
         self.views: dict = {}                    # key -> view, set by the shell
         self.bank_for = ""                       # a game key while the Bank page picks an offer for it
@@ -148,19 +134,34 @@ class App:
 
     # -- threads --------------------------------------------------------------------------------
 
-    def ui(self, fn: Callable[[], None]) -> None:
-        """Run fn on the page's event loop: controls must not be updated from worker threads."""
+    def ui(self, fn: Callable[[], None], after: float = 0.0) -> None:
+        """Run fn on the page's event loop (``after`` seconds from now): controls must not be updated from worker
+        threads."""
         if self.page is None:
             fn()
             return
 
         async def call() -> None:
+            if after:
+                await asyncio.sleep(after)
             try:
                 fn()
             except RuntimeError as error:   # a view that was replaced while the worker ran
                 if "must be added to the page" not in str(error):
                     raise
         self.page.run_task(call)
+
+    def soon(self, fn: Callable[[], None]) -> None:
+        """``ui(fn)`` in a MOMENT, once for every time it is asked for until then: a run's lines and events come in
+        bursts, and one drawing shows them all."""
+        if fn in self._due:
+            return
+        self._due.add(fn)
+
+        def due() -> None:
+            self._due.discard(fn)       # before it runs: what comes from now on needs another one
+            fn()
+        self.ui(due, after=MOMENT)
 
     def changed(self) -> None:
         for listener in list(self.listeners):
@@ -195,14 +196,25 @@ class App:
         args = [*args[:at], s.radio_spec(), *args[at + 1:]]
         return args, f"No board on {old}: using the one on {new}, the only ESP32 plugged in (saved for next time)."
 
+    def _add_line(self, file: RunLog, text: str) -> None:
+        """A line of a run: into its file, the lines the app keeps, and soon the log box on the page, which draws that
+        and nothing else."""
+        file.write(text)
+        self.log.append(text)
+        if len(self.log) > LINES_KEPT + LINES_CUT:
+            del self.log[:LINES_CUT]
+        self.soon(self._follow)
+
+    def _follow(self) -> None:
+        if self.log_box is not None:
+            self.log_box.follow()
+
     def _ldnd_line(self, text: str) -> None:
-        """ldnd.exe said something: into the running run's log (which redraws the page as its own lines do), and to
-        the Radio section, which redraws only itself: a page rebuild per line jumped the page to the top."""
-        if self.busy():
-            self.log.append(f"[ldnd.exe] {text}")
-            if self.run_file is not None:
-                self.run_file.write(self.log[-1])
-            self.ui(self.changed)
+        """ldnd.exe said something: into the running run's log, and to the Radio section, which redraws only itself."""
+        if self.busy() and self.run_file is not None:
+            self._add_line(self.run_file, f"[ldnd.exe] {text}")
+            if not self.ldnd.running():
+                self.soon(self.changed)          # its last words: the page says whether it runs
         if self.on_ldnd_output is not None:
             self.on_ldnd_output()
 
@@ -228,41 +240,32 @@ class App:
         return ({ldnd.WAIT_ENV: str(ldnd_daemon.START_WAIT)},
                 f"Started ldnd.exe for the USB Wi-Fi adapter {setup.usb}; the run waits for it to open the adapter.")
 
-    def start(self, kind: str, args: list[str], on_line: Callable[[str], None] | None = None,
-              on_event: Callable[[dict], None] | None = None, on_exit: Callable[[int], None] | None = None,
-              timeout: float | None = None, timeout_note: str = "") -> None:
+    def start(self, kind: str, args: list[str], on_event: Callable[[dict], None] | None = None,
+              on_exit: Callable[[int], None] | None = None, timeout: float | None = None, timeout_note: str = "") -> None:
         """Run ``pokeuds ARGS`` as the one child. With ``timeout`` (seconds) a run still going then is stopped, and
         ``timeout_note`` (or a plain "gave up") is logged as its last word, so a check always ends with an answer."""
-        import threading
-
         if self.busy():
             raise RuntimeError("a run is already going")
         args, moved = self.follow_board(args)
         env, started = self.start_ldnd(args)
-        self.run_kind = kind
-        self.log = [f"$ pokeuds {' '.join(args)}", *([moved] if moved else []), *([started] if started else [])]
-        file = RunLog(kind, args)
-        for text in self.log:
-            file.write(text)
+        self.run_kind, self.log = kind, []
+        self.run_file = file = RunLog(kind, args)
         self.saved_log = file.path
-        self.run_file = file
+        for text in (f"$ pokeuds {' '.join(args)}", moved, started):
+            if text:
+                self._add_line(file, text)
         if kind == "trade":
             self.progress.start()
 
         def line(text: str) -> None:
-            file.write(text)
-            self.log.append(text)
-            del self.log[:-2000]
-            if on_line:
-                on_line(text)
-            self.ui(self.changed)
+            self._add_line(file, text)
 
         def event(ev: dict) -> None:
             if kind == "trade":
                 self.progress.take(ev)
             if on_event:
                 on_event(ev)
-            self.ui(self.changed)
+            self.soon(self.changed)
 
         expired = threading.Event()
         timer: list[threading.Timer] = []
@@ -273,10 +276,8 @@ class App:
             if kind == "trade":
                 self.progress.exited(code)
             if expired.is_set():                 # its last line, after anything it said while being stopped
-                self.log.append(timeout_note or f"Gave up after {timeout:g} s without an answer.")
-                file.write(self.log[-1])
-            self.log.append(f"(exited with code {code})")
-            file.write(self.log[-1])
+                line(timeout_note or f"Gave up after {timeout:g} s without an answer.")
+            line(f"(exited with code {code})")
             file.close()
             if on_exit:
                 on_exit(code)

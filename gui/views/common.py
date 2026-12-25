@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+from typing import Callable
 
 import flet as ft
 
@@ -33,8 +35,22 @@ def awaiting(coroutine_function, *args):
     return handler
 
 
+def confirm(page: ft.Page, title: str, content: ft.Control, go: str, action: Callable[[], None], *,
+            cancel: str = "Cancel", danger: bool = False) -> None:
+    """Ask first: a dialog whose ``go`` button closes it and runs ``action`` (red when ``danger``: it deletes)."""
+    def chosen(_) -> None:
+        page.pop_dialog()
+        action()
+
+    page.show_dialog(ft.AlertDialog(title=ft.Text(title), content=content, actions=[
+        ft.TextButton(cancel, on_click=lambda _: page.pop_dialog()),
+        ft.FilledButton(go, on_click=chosen, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF") if danger else None)]))
+
+
 class View:
-    """A page: ``build`` returns its controls; ``refresh`` rebuilds them in place."""
+    """A page: ``build`` returns its controls; ``refresh`` draws them again in place. Drawing again is quick when what
+    did not change stays the same controls (gui/views/rows.py says why): a page with a long list keeps its scrolling
+    parts and its rows, and makes only the rest anew."""
 
     key = ""
     label = ""
@@ -43,74 +59,48 @@ class View:
     def __init__(self, app) -> None:
         self.app = app
         self.root = ft.Container(expand=True)
+        self._shape: tuple | None = None
 
     def control(self) -> ft.Container:
+        """The page as it opens: from its top."""
+        self._shape = None
         self.root.content = translate(self.build())
         return self.root
 
     def build(self) -> ft.Control:
         raise NotImplementedError
 
+    def reshaped(self, *shape) -> bool:
+        """Whether the page shows something else than at the last ``build`` (it just opened, another list is on it, the
+        window became as narrow as a phone's), and its lasting parts are to be made anew, at their top."""
+        changed = shape != self._shape
+        self._shape = shape
+        return changed
+
+    def background(self, name: str, work: Callable[[], None]) -> None:
+        """Run ``work`` on a thread of its own, then draw the page again."""
+        def run() -> None:
+            work()
+            self.app.ui(self.refresh)
+
+        threading.Thread(target=run, daemon=True, name=name).start()
+
+    def on_show(self) -> bool:
+        """Whether this is the page in the window. Flet leaves a control it replaced its parent, so the parent is asked."""
+        parent = self.root.parent
+        return parent is not None and parent.content is self.root
+
     def refresh(self) -> None:
-        self.root.content = translate(self.build())
-        try:
-            self.root.page                  # raises when the view is not on the page (Flet 1.0)
-        except RuntimeError:
-            return
-        self.root.update()
+        """Draw the page again. One the player has left is not drawn: it is built anew when it opens."""
+        if self.app.page is None:               # the tests' app has no window
+            self.root.content = translate(self.build())
+        elif self.on_show():
+            self.root.content = translate(self.build())
+            self.root.update()
 
     def save(self) -> None:
         self.app.save()
         self.refresh()
-
-
-def full_log(app) -> str:
-    """The whole log of the current or last run: its file (every line), else the lines the page keeps."""
-    path = getattr(app, "saved_log", None)
-    if path is not None:
-        try:
-            text = path.read_text(encoding="utf-8")
-            if text.strip():
-                return text
-        except OSError:
-            pass
-    return "\n".join(app.log) + ("\n" if app.log else "")
-
-
-def log_box(lines: list[str], height: int = 220, last: int = 300, app=None) -> ft.Control:
-    shown = lines[-last:] or ["(nothing yet)"]
-    box = ft.Container(
-        ft.ListView([ft.Text(line, size=12, font_family="monospace", color=t.MUTED, selectable=True) for line in shown],
-                    spacing=1, auto_scroll=True, expand=True),
-        height=height, bgcolor=t.BG, border_radius=8, padding=10, border=ft.Border.all(1, t.LINE))
-    if app is None:
-        return box
-    copy = ft.TextButton("Copy log", icon=ft.Icons.CONTENT_COPY, disabled=not app.log)
-
-    async def copy_log(e=None) -> None:
-        if app.clipboard is None:
-            return
-        await app.clipboard.set(full_log(app))
-        copy.content = "Copied"
-        translate(copy)
-        copy.update()
-
-    copy.on_click = copy_log
-
-    def open_logs(e=None) -> None:
-        from ..app import logs_folder
-
-        folder = logs_folder()
-        if folder is not None:
-            open_folder(str(folder))
-
-    saved = getattr(app, "saved_log", None)
-    where = ft.Text(f"Saved as {saved.name}" if saved is not None else "This log could not be saved to a file",
-                    size=11, color=t.MUTED, selectable=True, expand=True) if app.log else ft.Container(expand=True)
-    tools = ft.Row([where, copy, ft.TextButton("Open logs folder", icon=ft.Icons.FOLDER_OPEN_OUTLINED,
-                                               on_click=open_logs)],
-                   spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-    return ft.Column([tools, box], spacing=4)
 
 
 def open_folder(path: str) -> None:

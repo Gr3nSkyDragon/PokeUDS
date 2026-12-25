@@ -279,18 +279,17 @@ def test_send_over_local_wireless_sits_between_legal_and_the_bank(data, tmp_path
 
 
 def test_each_run_leaves_its_log(tmp_path, monkeypatch):
-    """A run's log is written to <data>/logs when it ends (beside the packaged app: Data/logs), the newest 30 kept."""
+    """A run's log is a file in <data>/logs (beside the packaged app: Data/logs), the newest 30 kept."""
     pytest.importorskip("flet")
     import time as clock
 
-    from gui.app import LOGS_KEPT, save_log
+    from gui.app import LOGS_KEPT, new_log
 
     monkeypatch.setenv("POKEUDS_DATA", str(tmp_path))
-    path = save_log("trade", ["trade", "xy", "--role", "host"], ["$ pokeuds trade xy", "(exited with code 1)"])
+    path = new_log("trade", ["trade", "xy", "--role", "host"])
     assert path.parent == tmp_path / "logs" and path.name.endswith("_trade_trade-xy.txt")
-    assert path.read_text(encoding="utf-8") == "$ pokeuds trade xy\n(exited with code 1)\n"
-    for i in range(LOGS_KEPT + 5):
-        save_log("scan", ["scan"], [str(i)])
+    for _ in range(LOGS_KEPT + 5):
+        new_log("scan", ["scan"])
         clock.sleep(0.002)
     assert len(list((tmp_path / "logs").glob("*.txt"))) == LOGS_KEPT
 
@@ -300,7 +299,7 @@ def test_a_runs_log_is_on_disk_while_it_runs_and_keeps_every_line(tmp_path, monk
     more than the 2000 lines the page keeps, and Copy log copies all of it."""
     pytest.importorskip("flet")
     from gui.app import App, RunLog
-    from gui.views.common import full_log
+    from gui.views.log import full_log
 
     monkeypatch.setenv("POKEUDS_DATA", str(tmp_path))
     log = RunLog("trade", ["trade", "xy"])
@@ -429,9 +428,9 @@ def test_the_trade_page_is_pokeldns_three_columns(data, tmp_path, monkeypatch):
     assert middle.scroll and middle.expand
     shown = list(_controls(layout))
     assert not any(isinstance(c, ft.SegmentedButton) and any(s.value == "ldnd" for s in c.segments) for c in shown)
-    panel = list(_controls(trade.panel_action)) + list(_controls(trade.panel_log)) + list(_controls(trade.panel_body))
+    panel = list(_controls(trade.panel_action)) + list(_controls(trade.log)) + list(_controls(trade.panel_body))
     assert any(isinstance(c, ft.FilledButton) and c.content == "Start" for c in panel)
-    assert any(isinstance(c, ft.Text) and c.value == "a line" for c in panel)
+    assert any(isinstance(c, ft.Text) and c.value == "$ pokeuds trade xy\na line" for c in panel)
     assert any(isinstance(c, ft.Text) and c.value == "Demo radio: simulated x" for c in panel)
 
     settings.radio, settings.port, settings.ldnd_start = "ldnd", "", True     # the adapter, not set up: Start waits
@@ -614,7 +613,7 @@ def test_the_bank_checks_received_pokemon_by_itself(tmp_path, monkeypatch):
         return banking.Checked()
 
     monkeypatch.setattr(banking, "check_all", check_all)
-    monkeypatch.setattr(bank_page.threading, "Thread", lambda target, **kw: type("T", (), {"start": lambda self: target()})())
+    monkeypatch.setattr(threading, "Thread", lambda target, **kw: type("T", (), {"start": lambda self: target()})())
     app = App(None, Settings(bank=str(tmp_path / "bank"), output=str(tmp_path / "received")))
     view = BankView(app)
     from pokeuds.radio.demo import sample_mon

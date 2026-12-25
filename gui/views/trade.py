@@ -4,11 +4,10 @@ The Plugins page chooses the radio (the ESP32 board, the USB Wi-Fi adapter, or a
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import flet as ft
-
-import time
 
 from pokeuds import plugins
 from pokeuds.games import vc as vc_titles
@@ -20,7 +19,8 @@ from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
 from .builder import BuilderPanel
-from .common import View, awaiting, full_log, open_folder
+from .common import View, awaiting, open_folder
+from .log import LogBox, copy_log, open_logs
 from .sprite import sprite
 
 # Check stops by then: an ESP32 that opens but never answers takes esp32.OPEN_TIMEOUT (25 s), START a few more.
@@ -28,7 +28,6 @@ PROBE_TIMEOUT = 45.0
 GAMES_WIDTH, SESSION_WIDTH = 250, 360       # the side columns, with room for the options between them
 NARROW = 1000                                 # below this page width (the window near its 900 minimum) they narrow
 NARROW_GAMES, NARROW_SESSION = 190, 290
-LOG_LINES = 300                       # the output's last lines on show; Copy takes the whole log
 
 
 class TradeView(View):
@@ -49,19 +48,19 @@ class TradeView(View):
         self.tool = ""                       # a plugin tool on show instead of the game's trade
         self.tool_values: dict[str, dict] = {}
         self._load_offer()
-        # The three columns stay the same controls from one redraw to the next, only their contents change, so a
-        # log line arriving does not scroll the options back to the top.
+        # The three columns stay the same controls from one redraw to the next, only their contents change, so a run's
+        # news does not scroll the options back to the top.
         self.games_list = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO)
         self.middle = ft.Column(spacing=t.GAP, expand=True, scroll=ft.ScrollMode.AUTO)
         self.panel_head = ft.Container()
         self.panel_body = ft.Column(spacing=18, scroll=ft.ScrollMode.AUTO)
         self.panel_action = ft.Container()
-        self.panel_log = ft.Container(expand=2)
+        self.log = LogBox(app, size=11, expand=True)
         self.panel = panel = ft.Container(ft.Column([
             ft.Container(self.panel_head, padding=ft.Padding(16, 14, 16, 8)),
             ft.Container(self.panel_body, padding=ft.Padding(16, 4, 16, 0), expand=3),   # it scrolls; Start stays
             ft.Container(self.panel_action, padding=ft.Padding(16, 12, 16, 6)),
-            ft.Container(self.panel_log, padding=ft.Padding(12, 0, 12, 12), expand=2),
+            ft.Container(self.log, padding=ft.Padding(12, 0, 12, 12), expand=2),
         ], spacing=0, expand=True), width=SESSION_WIDTH, bgcolor=t.PANEL, border_radius=t.RADIUS,
             border=ft.Border.all(1, t.LINE))
         self.games_box = ft.Container(self.games_list, width=GAMES_WIDTH, bgcolor=t.PANEL, border_radius=t.RADIUS,
@@ -627,7 +626,7 @@ class TradeView(View):
         else:
             lines.append(ft.Row([ft.Icon(ft.Icons.MEMORY, color=t.ACCENT, size=18),
                                  ft.Text("ESP32 board", color=t.TEXT, size=14)], spacing=8))
-            attached = [] if busy else esp32_ports()          # not listed on every log line of a running trade
+            attached = [] if busy else esp32_ports()          # not listed at every step of a running trade
             if not busy and (moved := board.fallback(s, attached)):
                 # The board moved to another port: the next run uses it and saves it (App.follow_board).
                 lines.append(t.label(f"port {s.port}: no board on it now, so PokeUDS uses the one on {moved}", size=12))
@@ -731,39 +730,22 @@ class TradeView(View):
             if button.disabled:                  # the accent colour would hide that it waits on Before you start
                 button.style = ft.ButtonStyle(bgcolor=t.RAISED, color=t.MUTED, shape=ft.RoundedRectangleBorder(radius=10))
         button.height = 42
-        copy = ft.IconButton(ft.Icons.CONTENT_COPY, icon_size=16, tooltip="Copy the log", on_click=self._copy_log,
-                             disabled=not self.app.log)
-        saved = getattr(self.app, "saved_log", None)
+        saved = self.app.saved_log
         self.panel_action.content = ft.Column([
             ft.Row([button]),
             ft.Row([ft.Text("Output", size=12, color=t.MUTED, weight=ft.FontWeight.W_600, expand=True,
                             tooltip=f"Saved as {saved.name}" if saved is not None else None),
-                    copy, ft.IconButton(ft.Icons.FOLDER_OPEN_OUTLINED, icon_size=16, tooltip="Open the logs folder",
-                                        on_click=self._open_logs)], spacing=0,
-                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    ft.IconButton(ft.Icons.CONTENT_COPY, icon_size=16, tooltip="Copy the log",
+                                  on_click=awaiting(copy_log, self.app), disabled=not self.app.log),
+                    ft.IconButton(ft.Icons.FOLDER_OPEN_OUTLINED, icon_size=16, tooltip="Open the logs folder",
+                                  on_click=open_logs)], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ], spacing=8, tight=True)
-        shown = self.app.log[-LOG_LINES:]
-        lines = [ft.Text(line, size=11, font_family="monospace", color=t.MUTED, selectable=True) for line in shown] or \
-            [ft.Text("The session's output appears here.", size=12, color=t.MUTED)]
-        self.panel_log.content = ft.Container(ft.ListView(lines, spacing=1, auto_scroll=True, expand=True),
-                                              bgcolor=t.BG, border_radius=8, padding=10, border=ft.Border.all(1, t.LINE),
-                                              expand=True)
+        self.log.fill()
 
     @staticmethod
     def _section(title: str, content: ft.Control) -> ft.Control:
         return ft.Column([ft.Text(i18n.tr(title).upper(), size=11, color=t.MUTED, weight=ft.FontWeight.W_600), content],
                          spacing=8, tight=True)
-
-    async def _copy_log(self, e=None) -> None:
-        if self.app.clipboard is not None:
-            await self.app.clipboard.set(full_log(self.app))
-
-    def _open_logs(self, e=None) -> None:
-        from ..app import logs_folder
-
-        folder = logs_folder()
-        if folder is not None:
-            open_folder(str(folder))
 
     @staticmethod
     def partner_row(p) -> ft.Control:

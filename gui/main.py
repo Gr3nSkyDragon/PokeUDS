@@ -17,12 +17,12 @@ from gui import promo  # noqa: E402
 from gui import shortcut  # noqa: E402
 from gui import theme as t  # noqa: E402
 from gui import window  # noqa: E402
-from gui.translate import translate  # noqa: E402
 from pokeuds.app import bank, i18n  # noqa: E402
 from gui.app import App  # noqa: E402
 from gui.updates import Updates  # noqa: E402
 from gui.views.board import BoardView  # noqa: E402
 from gui.views.bank import BankView  # noqa: E402
+from gui.views.common import View  # noqa: E402
 from gui.views.debug import DebugView  # noqa: E402
 from gui.views.docs import DocsView  # noqa: E402
 from gui.views.download_play import DownloadPlayView  # noqa: E402
@@ -46,18 +46,14 @@ RAIL_PADDING = 12
 TABS = ("trade", "gifts", "gts", "bank")                    # a phone's tab bar; the rest are under More
 
 
-class MoreView:
+class MoreView(View):
     """The phone's More tab: the pages the tab bar has no room for, one tile each."""
 
     key, label, icon = "more", "More", ft.Icons.MENU
 
     def __init__(self, shell: Shell) -> None:
+        super().__init__(shell.app)
         self.shell = shell
-        self.root = ft.Container(expand=True)
-
-    def control(self) -> ft.Container:
-        self.root.content = translate(self.build())
-        return self.root
 
     def build(self) -> ft.Control:
         views = self.shell.views
@@ -73,13 +69,6 @@ class MoreView:
                                 bgcolor=t.PANEL, border_radius=t.RADIUS, padding=ft.Padding(16, 14, 16, 14),
                                 on_click=lambda e, k=key: self.shell.choose(k))
         return ft.Column([t.title("More"), *[tile(k) for k in keys]], spacing=10, scroll=ft.ScrollMode.AUTO)
-
-    def refresh(self) -> None:
-        self.root.content = translate(self.build())
-        try:
-            self.root.update()
-        except RuntimeError:
-            pass
 
 
 class Shell:

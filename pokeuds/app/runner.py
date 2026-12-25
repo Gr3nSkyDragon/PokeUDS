@@ -36,7 +36,6 @@ class Run:
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      encoding="utf-8", errors="replace", bufsize=1, **NO_WINDOW)
         self.on_line, self.on_event, self.on_exit = on_line, on_event, on_exit
-        self.lines: list[str] = []
         self._reader = threading.Thread(target=self._pump, daemon=True, name="pokeuds-child")
         self._reader.start()
 
@@ -46,7 +45,6 @@ class Run:
     def _pump(self) -> None:
         for raw in self.proc.stdout:
             line = raw.rstrip("\n")
-            self.lines.append(line)
             event = status.parse(line)
             if event is not None:
                 self.on_event(event)
@@ -143,7 +141,6 @@ class InProcess:
         self.env.pop("POKEUDS_MANAGED", None)
         self.args = args
         self.on_line, self.on_event, self.on_exit = on_line, on_event, on_exit
-        self.lines: list[str] = []
         self.code: int | None = None
         self.stopping = False
         InProcess.current = self
@@ -154,7 +151,6 @@ class InProcess:
         return self.code is None
 
     def _take(self, line: str) -> None:
-        self.lines.append(line)
         event = status.parse(line)
         if event is not None:
             self.on_event(event)

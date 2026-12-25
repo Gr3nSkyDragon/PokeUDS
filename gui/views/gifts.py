@@ -35,7 +35,8 @@ from pokeuds.app.builder import Trainer
 from pokeuds.games.ds import delivery as ds
 
 from .. import theme as t
-from .common import View, awaiting, log_box
+from .common import View, awaiting
+from .log import LogBox, log_panel
 from .gift_editor import GiftEditor
 from .sprite import progress as sprite_progress
 from .sprite import sprite
@@ -94,6 +95,7 @@ class GiftsView(View):
         self._watching = False
         self.list_box = ft.Column(spacing=4)          # the official cards shown, redrawn in place as languages are ticked
         self.list_count = t.label("", size=12)
+        self.log = LogBox(app, height=140)
 
     @property
     def is_ds(self) -> bool:
@@ -553,7 +555,7 @@ class GiftsView(View):
                 rows.append(t.aside("Gen 4's French, German, Italian and Spanish game ids are not yet confirmed "
                                     "(docs/mystery_gift.md).", size=12))
             if self.app.run_kind == "gift":
-                rows.append(log_box(self.app.log, height=140, app=self.app))
+                rows.append(log_panel(self.log))
             return rows
         rows.append(t.label("PokeUDS sends this card the way a store or event distribution did. On the 3DS: Mystery "
                             "Gift, Receive Gift, Get via Local Wireless. Any number of consoles can take it while it runs.",
@@ -563,7 +565,7 @@ class GiftsView(View):
                                 "real distributor does, so the game recovers and accepts it "
                                 "(docs/mystery_gift.md).", size=12))
         if self.app.run_kind == "gift":
-            rows.append(log_box(self.app.log, height=140, app=self.app))
+            rows.append(log_panel(self.log))
         return rows
 
     def _distribute(self) -> None:

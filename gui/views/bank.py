@@ -9,7 +9,7 @@ files from anywhere.
 
 from __future__ import annotations
 
-import threading
+import asyncio
 import time
 
 import flet as ft
@@ -18,7 +18,8 @@ from pokeuds.app import bank, catalog, i18n
 from pokeuds.games import vc as vc_titles
 
 from .. import theme as t
-from .common import View, awaiting, open_folder
+from .common import View, awaiting, confirm, open_folder
+from .rows import Kept, Rows
 from .sprite import sprite
 
 # "8": the Sword/Shield .pk8 copies the Escape Rope made.
@@ -58,76 +59,92 @@ class BankView(View):
     # -- layout ---------------------------------------------------------------------------------
 
     def build(self) -> ft.Control:
-        b = self.bank
-        added = b.sync_received(self.app.settings.output)
-        if added:
-            self.message = f"{len(added)} new from the received folder." if len(added) > 1 else \
-                f"{added[0].describe()} is new from the received folder."
-            self.message_color = t.GOOD
+        b, choosing, pkhex_ok = self.bank, self.app.bank_for, _pkhex_ready()
+        if added := b.sync_received(self.app.settings.output):
+            self._say(f"{len(added)} new from the received folder." if len(added) > 1 else
+                      f"{added[0].describe()} is new from the received folder.", t.GOOD)
         entries = b.entries()
         self._check_arrivals(entries)
-        shown = [e for e in entries if self._keep(e)]
-        selected = next((e for e in entries if e.id == self.selected), None)
-        duplicates = len(b.duplicates())
 
-        header = t.header([t.title("Bank"), t.label(f"{len(entries)} Pokemon")], [
+        def find(entry_id: str) -> bank.Entry | None:
+            return next((e for e in entries if e.id == entry_id), None)
+
+        selected = find(self.selected)
+        alone = t.compact and selected is not None        # a phone: the list, or the one chosen with its X to go back
+        if self.reshaped(t.compact, alone, self.filter, choosing):
+            self._lay_out(alone)
+        self.head.controls = [
+            self._header(entries, len(b.duplicates(entries)), pkhex_ok),
+            self._choosing(entries, choosing) if choosing else self._filters(selected, pkhex_ok),
+            *([t.notice(self.message, self.message_color)] if self.message else [])]
+        self.rows.show([] if alone else
+                       [(e.path, (e, e.id == self.selected, choosing)) for e in entries if self._keep(e)],
+                       "The bank is empty. Pokemon the 3DS sends land here after each trade; Import Files adds .pk1 to "
+                       ".pk8 (or .ek3 to .ek8) files you have; Import Save adds every Pokemon in a game's save file."
+                       if not entries else "Nothing in the bank can go to Sword or Shield."
+                       if self.filter == "swsh" and not choosing else "Nothing here matches.")
+        self.side.visible = selected is not None
+        if selected:
+            if self.side.data != selected.id:             # another one: its details from the top
+                self.side.data, self.side.content = selected.id, ft.Column(scroll=None if alone else ft.ScrollMode.AUTO)
+            original = find(selected.meta.get("migrated_from", "")) if selected.source == "migrated" else None
+            # Without PKHeX the details hold its setup card, which shows how a build goes: made anew each time.
+            detail = self.detail if pkhex_ok else self._detail
+            self.side.content.controls = [detail(selected, original, self.app.busy(), self.checking, self.migrating, pkhex_ok)]
+        return self.page
+
+    def _lay_out(self, alone: bool) -> None:
+        """The page's lasting parts. The list and the details each scroll on their own, so a click far down the list
+        leaves it where it is, with the details in view beside it."""
+        self.head = ft.Column(spacing=12)
+        self.rows = Rows(self.app, self._row)
+        self.detail = Kept(self._detail)
+        self.side = ft.Container(width=None if alone else t.fit(380))
+        listing = t.card(self.rows.column, padding=8)
+        if t.compact:
+            self.page = self.rows.scrolling(self.head, self.side if alone else listing, spacing=12)
+        else:
+            self.page = ft.Column([self.head, ft.Row([self.rows.scrolling(listing, expand=True), self.side], expand=True,
+                                                     vertical_alignment=ft.CrossAxisAlignment.START, spacing=t.GAP)],
+                                  spacing=12, expand=True)
+
+    def _header(self, entries: list[bank.Entry], duplicates: int, pkhex_ok: bool) -> ft.Control:
+        return t.header([t.title("Bank"), t.label(f"{len(entries)} Pokemon")], [
             ft.IconButton(ft.Icons.REFRESH, tooltip="Look again", on_click=lambda e: self.refresh()),
-            *self._check_all_controls(entries),
+            *(self._check_all_controls(pkhex_ok) if entries else []),
             *([t.secondary(f"Remove {duplicates} duplicate" + ("s" if duplicates > 1 else ""),
                            lambda e: self._confirm_dedupe(), ft.Icons.CLEANING_SERVICES_OUTLINED)] if duplicates else []),
             t.secondary("Import Files", self._import, ft.Icons.FILE_UPLOAD_OUTLINED),
-            t.secondary("Import Save", self._import_save, ft.Icons.SAVE_ALT,
-                        disabled=self.importing or not _pkhex_ready()),
-            t.secondary("Open folder", lambda e: open_folder(str(b.folder)), ft.Icons.FOLDER_OUTLINED),
+            t.secondary("Import Save", self._import_save, ft.Icons.SAVE_ALT, disabled=self.importing or not pkhex_ok),
+            t.secondary("Open folder", lambda e: open_folder(str(self.bank.folder)), ft.Icons.FOLDER_OUTLINED),
         ])
-        controls: list[ft.Control] = [header]
-        choosing = self.app.bank_for
-        if choosing:
-            entry = catalog.BY_KEY[choosing]
-            takes = (f"Adding to the {entry.name} trade queue: showing what it takes "
-                     f"({', '.join('.' + x for x in entry.extensions)})")
-            if any(choosing in bank.migrates_to(e) for e in entries):
-                takes += ", and the older Pokemon PokeUDS can migrate for it first"
-            controls.append(ft.Row([
-                t.notice(takes + ". Double-click one to queue it and go back.", t.INFO),
-                t.secondary("Show everything", self._stop_choosing, ft.Icons.CLOSE)], spacing=8))
-        else:
-            roping = self.filter == "swsh"
-            controls.append(t.slide([
-                ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in FILTERS],
-                                   selected=[] if roping else [self.filter], allow_empty_selection=True,
-                                   on_change=self._filter),
-                *([] if t.compact else [ft.Container(expand=True)]),     # no stretching in a row that scrolls
-                t.secondary("Migrate", lambda _, x=selected: self._choose_migration(x), ft.Icons.MOVE_UP,
-                            disabled=(selected is None or not self._migration_choices(selected) or self.migrating
-                                      or not _pkhex_ready())),
-                ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v), icon=ft.Icons.EXIT_TO_APP)
-                                             for k, v in ESCAPE_ROPE],
-                                   selected=["swsh"] if roping else [], allow_empty_selection=True,
-                                   show_selected_icon=False, on_change=self._filter,
-                                   tooltip="The Pokemon Sword and Shield can take: make a .pk8 copy of any of them, "
-                                           "as Pokemon HOME would move it"),
-            ]))
-        if self.message:
-            controls.append(t.notice(self.message, self.message_color))
 
-        if not entries:
-            listing = t.card(t.label("The bank is empty. Pokemon the 3DS sends land here after each trade; "
-                                     "Import Files adds .pk1 to .pk8 (or .ek3 to .ek8) files you have; Import Save "
-                                     "adds every Pokemon in a game's save file."))
-        elif not shown:
-            listing = t.card(t.label("Nothing in the bank can go to Sword or Shield." if self.filter == "swsh" else
-                                     "Nothing here matches."))
-        else:
-            listing = t.card(*[self._row(e) for e in shown[:300]], spacing=0, padding=8)
-        if t.compact:                            # a phone: the list, or the one chosen with its X to go back
-            controls.append(self._detail(selected) if selected else listing)
-            return ft.Column(controls, spacing=12, scroll=ft.ScrollMode.AUTO)
-        body = ft.Row([ft.Container(listing, expand=True)], vertical_alignment=ft.CrossAxisAlignment.START, spacing=t.GAP)
-        if selected:
-            body.controls.append(ft.Container(self._detail(selected), width=t.fit(380)))
-        controls.append(body)
-        return ft.Column(controls, spacing=12, scroll=ft.ScrollMode.AUTO)
+    def _choosing(self, entries: list[bank.Entry], game: str) -> ft.Control:
+        """While the Trade page's From the bank waits for a pick: what the list shows, and the way out."""
+        entry = catalog.BY_KEY[game]
+        takes = (f"Adding to the {entry.name} trade queue: showing what it takes "
+                 f"({', '.join('.' + x for x in entry.extensions)})")
+        if any(game in bank.migrates_to(e) for e in entries):
+            takes += ", and the older Pokemon PokeUDS can migrate for it first"
+        return ft.Row([t.notice(takes + ". Double-click one to queue it and go back.", t.INFO),
+                       t.secondary("Show everything", self._stop_choosing, ft.Icons.CLOSE)], spacing=8)
+
+    def _filters(self, selected: bank.Entry | None, pkhex_ok: bool) -> ft.Control:
+        roping = self.filter == "swsh"
+        return t.slide([
+            ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v)) for k, v in FILTERS],
+                               selected=[] if roping else [self.filter], allow_empty_selection=True,
+                               on_change=self._filter),
+            *([] if t.compact else [ft.Container(expand=True)]),     # no stretching in a row that scrolls
+            t.secondary("Migrate", lambda _: self._choose_migration(selected), ft.Icons.MOVE_UP,
+                        disabled=(selected is None or not self._migration_choices(selected) or self.migrating
+                                  or not pkhex_ok)),
+            ft.SegmentedButton(segments=[ft.Segment(k, label=ft.Text(v), icon=ft.Icons.EXIT_TO_APP) for k, v in ESCAPE_ROPE],
+                               selected=["swsh"] if roping else [], allow_empty_selection=True, show_selected_icon=False,
+                               on_change=self._filter,
+                               tooltip="The Pokemon Sword and Shield can take: make a .pk8 copy of any of them, as Pokemon "
+                                       "HOME would move it"),
+        ])
 
     def _keep(self, e: bank.Entry) -> bool:
         if self.app.bank_for:
@@ -137,24 +154,12 @@ class BankView(View):
                 or (self.filter == "illegal" and e.legal is False) or self.filter == str(e.generation)
                 or (self.filter == "swsh" and bank.reaches_swsh(e)))
 
-    def _row(self, e: bank.Entry) -> ft.Control:
-        row = self._row_box(e)
-        game = self.app.bank_for
-        if not game:
-            return row
-        # Choosing for the Trade page: a double click queues it there (migrating it first if it must) and goes back.
-        if game in bank.games_for(e):
-            add = lambda _, x=e: self._offer(x, game)
-        else:
-            add = lambda _, x=e: self._offer_migrated(x, game)
-        return ft.GestureDetector(row, on_double_tap=add)
-
-    def _row_box(self, e: bank.Entry) -> ft.Control:
-        chosen = e.id == self.selected
+    def _row(self, e: bank.Entry, chosen: bool, game: str) -> ft.Control:
+        """A Pokemon in the list; ``game``: the one the Trade page is choosing for, or ""."""
         legal = {True: ft.Icon(ft.Icons.VERIFIED_OUTLINED, color=t.GOOD, size=16, tooltip="Legal (PKHeX)"),
                  False: ft.Icon(ft.Icons.REPORT_GMAILERRORRED, color=t.BAD, size=16, tooltip="Not legal (PKHeX)")}
-        return ft.Container(ft.Row([
-            sprite(self.app, e.dex, form=e.form, shiny=e.shiny, size=44, on_ready=self.refresh),
+        row = ft.Container(ft.Row([
+            sprite(self.app, e.dex, form=e.form, shiny=e.shiny, size=44),
             t.pill(e.extension.upper(), t.ACCENT),
             *([t.pill(e.language, t.MUTED)] if e.language else []),
             ft.Column([ft.Text(e.describe(), color=t.TEXT, size=14),
@@ -164,41 +169,46 @@ class BankView(View):
             *([ft.Icon(ft.Icons.MAIL_OUTLINE, color=t.MUTED, size=16, tooltip="Holds mail")] if e.has_mail else []),
             *([legal[e.legal]] if e.legal is not None else []),
         ], spacing=12), padding=ft.Padding(8, 8, 8, 8), border_radius=8,
-            bgcolor=t.RAISED if chosen else None, on_click=lambda _, i=e.id: self._select(i), ink=True)
+            bgcolor=t.RAISED if chosen else None, on_click=lambda _: self._select(e.id), ink=True)
+        if not game:
+            return row
+        # A double click queues it there (migrating it first if it must) and goes back.
+        add = self._offer if game in bank.games_for(e) else self._offer_migrated
+        return ft.GestureDetector(row, on_double_tap=lambda _: add(e, game))
 
-    def _detail(self, e: bank.Entry) -> ft.Control:
-        busy = self.app.busy()
+    def _detail(self, e: bank.Entry, original: bank.Entry | None, busy: bool, checking: bool, migrating: bool,
+                pkhex_ok: bool) -> ft.Control:
+        """The one chosen; ``original``: what a migrated copy was made of, when the bank still has it."""
         facts = [
             ("Species", f"{e.species} (#{e.dex})"), ("Nickname", e.nickname or "-"),
             ("Level", str(e.level) if e.level else "-"), ("Trainer", f"{e.ot} {e.shown_tid()}"),
+            ("Format", f".{e.extension} (Sword/Shield)") if e.extension == "pk8" else
             ("Format", f".{e.extension} (Generation {e.generation})"),
+            ("Language", f"{vc_titles.LANGUAGES[e.meta['language']]} ({e.language}, the game it came from)")
+            if e.generation <= 2 and e.meta.get("language") in vc_titles.LANGUAGES else
             ("Language", f"{bank.LANGUAGE_NAMES.get(e.language, e.language)} ({e.language})" if e.language else "-"),
             ("From", bank.SOURCES.get(e.source, e.source) + f", {e.when}"),
         ]
-        if e.extension == "pk8":
-            facts[4] = ("Format", f".{e.extension} (Sword/Shield)")
         if mark := bank.origin_mark(e):
             facts.append(("Origin mark", mark))
-        if e.generation <= 2 and e.meta.get("language") in vc_titles.LANGUAGES:
-            facts[5] = ("Language", f"{vc_titles.LANGUAGES[e.meta['language']]} ({e.language}, the game it came from)")
         if e.meta.get("save"):
             facts.append(("Save file", f"{e.meta['save']} ({e.meta.get('save_game', '?')}), {e.meta.get('save_slot', '?')}"))
         if e.has_mail:
             facts.append(("Mail", "holds mail (sent with it in Gen 2 trades)"))
-        if e.source == "migrated" and (original := self.bank.find(e.meta.get("migrated_from", ""))):
+        if original:
             facts.append(("Migrated from", f"{original.describe()} (.{original.extension})"))
             if notes := bank.migration_notes(self.bank, e):
                 facts.append(("On the way", "; ".join(notes)))
         elif e.origin:
             facts.append(("Origin", e.origin))
-        rows: list[ft.Control] = [ft.Row([sprite(self.app, e.dex, form=e.form, shiny=e.shiny, size=96, on_ready=self.refresh),
+        rows: list[ft.Control] = [ft.Row([sprite(self.app, e.dex, form=e.form, shiny=e.shiny, size=96),
                                           t.heading(e.species), ft.Container(expand=True),
                                           *([t.pill("Shiny", t.WARN)] if e.shiny else []),
                                           ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self._select(""), icon_size=18)])]
         rows += [ft.Row([t.label(k, size=12), ft.Text(v, size=13, color=t.TEXT, selectable=True, expand=True)],
                         vertical_alignment=ft.CrossAxisAlignment.START, spacing=8)
                  for k, v in facts]
-        rows.append(ft.TextField(label="Note", value=e.note, dense=True, on_blur=lambda ev, x=e: self._note(x, ev)))
+        rows.append(ft.TextField(label="Note", value=e.note, dense=True, on_blur=lambda ev: self._note(e, ev)))
 
         if e.legal is None:
             legality = t.label("Not checked yet.", size=12)
@@ -206,24 +216,21 @@ class BankView(View):
             legality = ft.Column([t.pill("Legal" if e.legal else "Not legal", t.GOOD if e.legal else t.BAD),
                                   *([t.label(e.meta.get("encounter", ""), size=12)] if e.meta.get("encounter") else []),
                                   ft.Text(e.report, size=12, color=t.MUTED, selectable=True)], spacing=6, tight=True)
-        pkhex_ok = _pkhex_ready()
         rows += [ft.Divider(color=t.LINE), t.label("Legality (PKHeX)", color=t.TEXT), legality,
-                 ft.Row([t.secondary("Check" if e.legal is None else "Check again", lambda _, x=e: self._check(x),
-                                     ft.Icons.FACT_CHECK_OUTLINED, disabled=self.checking or not pkhex_ok),
-                         ft.ProgressRing(width=16, height=16, visible=self.checking)], spacing=8)]
+                 ft.Row([t.secondary("Check" if e.legal is None else "Check again", lambda _: self._check(e),
+                                     ft.Icons.FACT_CHECK_OUTLINED, disabled=checking or not pkhex_ok),
+                         ft.ProgressRing(width=16, height=16, visible=checking)], spacing=8)]
         if not pkhex_ok:
             from . import pkhex_setup
 
             rows.append(pkhex_setup.card(self.app, compact=True))
 
-        rows.append(ft.Divider(color=t.LINE))
-        games = bank.games_for(e)
-        rows.append(t.label("Add to a trade queue", color=t.TEXT))
-        offers = [t.primary(f"Offer in {catalog.BY_KEY[g].name}", lambda _, x=e, k=g: self._offer(x, k),
-                            ft.Icons.SWAP_HORIZ, disabled=busy) for g in games]
+        rows += [ft.Divider(color=t.LINE), t.label("Add to a trade queue", color=t.TEXT)]
+        offers = [t.primary(f"Offer in {catalog.BY_KEY[g].name}", lambda _, g=g: self._offer(e, g),
+                            ft.Icons.SWAP_HORIZ, disabled=busy) for g in bank.games_for(e)]
         offers += [t.secondary(f"Offer in {catalog.BY_KEY[g].name} (migrates to .pk{bank.migration_for(e, g)})",
-                               lambda _, x=e, k=g: self._offer_migrated(x, k), ft.Icons.MOVE_UP,
-                               disabled=busy or self.migrating or not pkhex_ok)
+                               lambda _, g=g: self._offer_migrated(e, g), ft.Icons.MOVE_UP,
+                               disabled=busy or migrating or not pkhex_ok)
                    for g in bank.migrates_to(e)]
         none = ("PokeUDS trades with the 3DS games only: export this .pk8 to take it into PKHeX or a Switch save."
                 if e.extension == "pk8" else "No game here takes this record.")
@@ -232,14 +239,14 @@ class BankView(View):
             rows += [ft.Divider(color=t.LINE),
                      ft.Row([t.label("Migrate makes a copy for a later generation; this one stays as it is.", size=12,
                                      expand=True),
-                             ft.ProgressRing(width=16, height=16, visible=self.migrating)], spacing=8)]
+                             ft.ProgressRing(width=16, height=16, visible=migrating)], spacing=8)]
         actions = [t.secondary("Export", awaiting(self._export, e), ft.Icons.FILE_DOWNLOAD_OUTLINED)]
         if e.extension in ("pk1", "pk2", "pk6", "pk7") and not e.has_mail:
-            actions.insert(0, t.secondary("List on the GTS", lambda _, x=e: self._to_gts(x), ft.Icons.PUBLIC))
+            actions.insert(0, t.secondary("List on the GTS", lambda _: self._to_gts(e), ft.Icons.PUBLIC))
         if e.generation <= 2:
-            actions.insert(0, t.secondary(f"Time Capsule copy (.pk{3 - e.generation})", lambda _, x=e: self._convert(x),
+            actions.insert(0, t.secondary(f"Time Capsule copy (.pk{3 - e.generation})", lambda _: self._convert(e),
                                           ft.Icons.HISTORY))
-        actions.append(ft.TextButton("Delete", icon=ft.Icons.DELETE_OUTLINE, on_click=lambda _, x=e: self._confirm_delete(x),
+        actions.append(ft.TextButton("Delete", icon=ft.Icons.DELETE_OUTLINE, on_click=lambda _: self._confirm_delete(e),
                                      style=ft.ButtonStyle(color=t.BAD)))
         rows += [ft.Divider(color=t.LINE), ft.Row(actions, wrap=True, spacing=8)]
         return t.card(*rows, spacing=8)
@@ -266,12 +273,20 @@ class BankView(View):
         files = await self.app.picker.pick_files(dialog_title="Add Pokemon files to the bank", allow_multiple=True,
                                                  file_type=ft.FilePickerFileType.CUSTOM,
                                                  allowed_extensions=[x.lstrip(".") for x in bank.IMPORTABLE])
+        added, kept, failed = await asyncio.to_thread(self._import_files, [f.path for f in files or [] if f.path])
+        if added or kept or failed:
+            parts = [f"Added {len(added)}."] + ([f"{kept} already in the bank."] if kept else []) + failed[:3]
+            self._say(" ".join(parts), t.BAD if failed and not added else t.GOOD)
+            if len(added) == 1:
+                self.selected = added[0].id
+        self.refresh()
+
+    def _import_files(self, paths: list[str]) -> tuple[list[bank.Entry], int, list[str]]:
+        """-> (the Pokemon added, how many were in the bank already, why each of the others was not)."""
         added, kept, failed = [], 0, []
-        for f in files or []:
-            if not f.path:
-                continue
+        for path in paths:
             try:
-                entry, new = self.bank.import_file(f.path)
+                entry, new = self.bank.import_file(path)
             except (OSError, ValueError) as exc:
                 failed.append(str(exc))
                 continue
@@ -279,12 +294,7 @@ class BankView(View):
                 added.append(entry)
             else:
                 kept += 1
-        if added or kept or failed:
-            parts = [f"Added {len(added)}."] + ([f"{kept} already in the bank."] if kept else []) + failed[:3]
-            self._say(" ".join(parts), t.BAD if failed and not added else t.GOOD)
-            if len(added) == 1:
-                self.selected = added[0].id
-        self.refresh()
+        return added, kept, failed
 
     async def _import_save(self, e) -> None:
         # Any file: saves come as .sav, .dsv, .dat, or "main" with no extension at all (a 3DS game's).
@@ -312,9 +322,8 @@ class BankView(View):
             except Exception as exc:        # the helper missing or gone, the file unreadable
                 self._say(f"PKHeX could not read the save: {exc}", t.BAD)
             self.importing = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-save").start()
+        self.background("pkhex-save", work)
 
     def _note(self, entry: bank.Entry, ev) -> None:
         value = (ev.control.value or "").strip()
@@ -333,9 +342,8 @@ class BankView(View):
             except Exception as exc:        # the helper missing, refusing or exiting
                 self._say(f"PKHeX could not check it: {exc}", t.BAD)
             self.checking = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-check").start()
+        self.background("pkhex-check", work)
 
     def _convert(self, entry: bank.Entry) -> None:
         try:
@@ -356,53 +364,38 @@ class BankView(View):
             self.refresh()
 
     def _confirm_delete(self, entry: bank.Entry) -> None:
-        page = self.app.page
-
-        def close(_=None) -> None:
-            page.pop_dialog()
-
-        def delete(_) -> None:
-            page.pop_dialog()
+        def delete() -> None:
             self.bank.remove(entry)
             self.selected = ""
             self._say(f"Deleted {entry.describe()}.", t.WARN)
             self.refresh()
 
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Delete {entry.species}?"),
-            content=ft.Text(f"{entry.describe()} leaves the bank for good. A file in the received folder stays there."),
-            actions=[ft.TextButton("Cancel", on_click=close),
-                     ft.FilledButton("Delete", on_click=delete, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF"))]))
+        confirm(self.app.page, f"Delete {entry.species}?",
+                ft.Text(f"{entry.describe()} leaves the bank for good. A file in the received folder stays there."),
+                "Delete", delete, danger=True)
 
     def _confirm_dedupe(self) -> None:
-        page = self.app.page
         pairs = self.bank.duplicates()
 
-        def close(_=None) -> None:
-            page.pop_dialog()
-
-        def remove(_) -> None:
-            page.pop_dialog()
+        def remove() -> None:
             removed = self.bank.remove_duplicates()
             kept = {str(d.path): str(k.path) for d, k in removed}
             s = self.app.settings
             for game in list(s.offers) + list(s.queued):  # an offer on a removed copy moves to the one kept
                 queue = [kept.get(p, p) for p in map(bank.current_path, s.offer_queue(game))]
                 s.set_offer_queue(game, list(dict.fromkeys(queue)))
-            self.app.settings.save()
+            s.save()
             if self.selected in {d.id for d, _ in removed}:
                 self.selected = ""
             self._say(f"Removed {len(removed)} duplicate" + ("s" if len(removed) > 1 else "") + ".", t.WARN)
             self.refresh()
 
         names = sorted({k.describe() for _, k in pairs})
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text("Remove duplicates?"),
-            content=ft.Text(f"{len(pairs)} entries hold a Pokemon the bank already has (the same Pokemon after a "
-                            "trade there and back). The oldest copy of each stays: " + "; ".join(names[:5])
-                            + ("..." if len(names) > 5 else "") + ". Files in the received folder stay there."),
-            actions=[ft.TextButton("Cancel", on_click=close),
-                     ft.FilledButton("Remove", on_click=remove, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF"))]))
+        confirm(self.app.page, "Remove duplicates?",
+                ft.Text(f"{len(pairs)} entries hold a Pokemon the bank already has (the same Pokemon after a "
+                        "trade there and back). The oldest copy of each stays: " + "; ".join(names[:5])
+                        + ("..." if len(names) > 5 else "") + ". Files in the received folder stay there."),
+                "Remove", remove, danger=True)
 
     def _offer(self, entry: bank.Entry, game: str) -> None:
         """Add the record to the game's trade queue and show the Trade page."""
@@ -419,14 +412,12 @@ class BankView(View):
 
     # -- the whole bank's legality --------------------------------------------------------------
 
-    def _check_all_controls(self, entries: list[bank.Entry]) -> list[ft.Control]:
-        if not entries:
-            return []
+    def _check_all_controls(self, pkhex_ok: bool) -> list[ft.Control]:
         if self.check_progress:
             return [ft.ProgressRing(width=16, height=16), t.label(f"Checking {self.check_progress}", size=12),
                     t.secondary("Stop", lambda e: self._stop_checking(), ft.Icons.STOP_ROUNDED)]
         return [t.secondary("Check all", lambda e: self._check_all(), ft.Icons.FACT_CHECK_OUTLINED,
-                            disabled=self.checking or not _pkhex_ready())]
+                            disabled=self.checking or not pkhex_ok)]
 
     def _check_arrivals(self, entries: list[bank.Entry]) -> None:
         """Received Pokemon are checked on their own: any from the received folder not yet checked (just arrived, or
@@ -474,9 +465,8 @@ class BankView(View):
             except Exception as exc:        # the helper missing or refusing to start
                 self._say(f"PKHeX could not check the bank: {exc}", t.BAD)
             self.checking, self.check_progress = False, ""
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-check-all").start()
+        self.background("pkhex-check-all", work)
 
     # -- migrating to a later generation ----------------------------------------------------------
 
@@ -571,7 +561,6 @@ class BankView(View):
                          ft.Icons.WARNING_AMBER_ROUNDED)]
 
     def _confirm_migrate(self, entry: bank.Entry, offer_in: str = "", target: int | None = None) -> None:
-        page = self.app.page
         target = target or (bank.migration_for(entry, offer_in) if offer_in else bank.migration_target(entry))
         choice = {"vc": bank.VC_GAMES[entry.generation][0][0] if entry.generation <= 2 else None}
         what = (f"To trade it in {catalog.BY_KEY[offer_in].name}, {entry.describe()} needs a .pk{target} copy. The "
@@ -587,18 +576,10 @@ class BankView(View):
                 tooltip="The Virtual Console game Transporter reads it from; its record names that game as its origin",
                 on_select=lambda ev: choice.__setitem__("vc", ev.control.value)))
 
-        def close(_=None) -> None:
-            page.pop_dialog()
-
-        def go(_) -> None:
-            page.pop_dialog()
-            self._migrate(entry, target, choice["vc"], offer_in)
-
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Migrate {entry.species} to Generation {target}?"),
-            content=ft.Column(controls, tight=True, spacing=12, width=t.fit(460)),
-            actions=[ft.TextButton("Cancel", on_click=close),
-                     ft.FilledButton("Migrate and offer" if offer_in else "Migrate", on_click=go)]))
+        confirm(self.app.page, f"Migrate {entry.species} to Generation {target}?",
+                ft.Column(controls, tight=True, spacing=12, width=t.fit(460)),
+                "Migrate and offer" if offer_in else "Migrate",
+                lambda: self._migrate(entry, target, choice["vc"], offer_in))
 
     def _migrate(self, entry: bank.Entry, target: int, vc_game: str | None, offer_in: str) -> None:
         from pokeuds.app.builder import Trainer
@@ -623,15 +604,12 @@ class BankView(View):
             self.migrating = False
             if copy is not None and offer_in:
                 self.app.ui(lambda: self._offer(copy, offer_in))
-            else:
-                self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-migrate").start()
+        self.background("pkhex-migrate", work)
 
     # -- the Escape Rope: a Sword/Shield copy -----------------------------------------------------------
 
     def _confirm_escape_rope(self, entry: bank.Entry) -> None:
-        page = self.app.page
         gen7 = entry if entry.extension == "pk7" else bank.migrated_copy(self.bank, entry, 7)
         needs_gen7 = gen7 is None
         choice = {"vc": bank.VC_GAMES[entry.generation][0][0] if entry.generation <= 2 and needs_gen7 else None}
@@ -660,17 +638,9 @@ class BankView(View):
                 tooltip="The Virtual Console game Transporter reads it from; its record names that game as its origin",
                 on_select=lambda ev: choice.__setitem__("vc", ev.control.value)))
 
-        def close(_=None) -> None:
-            page.pop_dialog()
-
-        def go(_) -> None:
-            page.pop_dialog()
-            self._rope_out(entry, choice["vc"])
-
-        page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Escape Rope: {entry.species} to Sword/Shield?"),
-            content=ft.Column(controls, tight=True, spacing=12, width=t.fit(460)),
-            actions=[ft.TextButton("Cancel", on_click=close), ft.FilledButton("Make the .pk8", on_click=go)]))
+        confirm(self.app.page, f"Escape Rope: {entry.species} to Sword/Shield?",
+                ft.Column(controls, tight=True, spacing=12, width=t.fit(460)), "Make the .pk8",
+                lambda: self._rope_out(entry, choice["vc"]))
 
     def _rope_out(self, entry: bank.Entry, vc_game: str | None) -> None:
         from pokeuds.app.builder import Trainer
@@ -690,6 +660,5 @@ class BankView(View):
             except Exception as exc:        # what PKHeX refuses (an Egg, a form Sword/Shield lack), or the helper gone
                 self._say(f"Could not take {entry.species} to Sword/Shield: {exc}", t.BAD)
             self.migrating = False
-            self.app.ui(self.refresh)
 
-        threading.Thread(target=work, daemon=True, name="pkhex-escape-rope").start()
+        self.background("pkhex-escape-rope", work)

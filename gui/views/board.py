@@ -16,8 +16,8 @@ from pokeuds.app import android, board, ios
 from pokeuds.app.i18n import tr
 
 from .. import theme as t
-from .common import View, log_box
-
+from .common import View
+from .log import LogBox, log_panel
 
 
 class BoardView(View):
@@ -29,6 +29,7 @@ class BoardView(View):
         self.failed: set[str] = set()          # ports whose last check got no answer
         self.checking = ""
         self.installing = ""
+        self.log = LogBox(app, height=200)
 
     # -- layout ---------------------------------------------------------------------------------
 
@@ -50,7 +51,7 @@ class BoardView(View):
         controls.append(t.card(t.heading("Boards"), *([self._board(p, images.get(p.chip, image)) for p in ports] or [self._none()]), spacing=12))
         controls.append(self._ble_firmware() if ios.active() else self._firmware(images))
         if self.app.run_kind == "board":
-            controls.append(t.card(t.heading("Activity"), log_box(self.app.log, height=200, app=self.app)))
+            controls.append(t.card(t.heading("Activity"), log_panel(self.log)))
         return ft.Column(controls, spacing=t.GAP, scroll=ft.ScrollMode.AUTO)
 
     def _none(self) -> ft.Control:
