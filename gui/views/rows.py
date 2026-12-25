@@ -16,10 +16,9 @@ from .. import theme as t
 from ..translate import translate
 from .pickbox import quiet
 
-FIRST = 40              # rows made when a list opens: more than a window shows, so that there is an end to scroll to
-MORE = 20               # rows added when that end comes near
+TALL = 1600             # pixels of rows made when a list opens: more than a window shows, so there is an end to scroll to
+MORE = 800              # pixels of rows added when that end comes near
 NEAR = 2                # how near: this many times the height the list shows at once
-LOWEST = 40             # no row is less tall than this, which says how many a very tall window needs
 SCROLL_EVERY = 100      # milliseconds between two reports of the scrolling
 
 
@@ -38,37 +37,48 @@ class Kept:
 
 
 class Rows:
-    """The rows of one list, in ``column``. ``make`` makes a row; it must depend on nothing but its arguments."""
+    """The rows of a list, in ``column``. ``make`` makes a row; it must depend on nothing but its arguments."""
 
-    def __init__(self, app, make: Callable[..., ft.Control], spacing: int = 0) -> None:
+    def __init__(self, make: Callable[..., ft.Control], spacing: int = 0) -> None:
         self.column = ft.Column(spacing=spacing, tight=True)
         self._make = make
         self._items: list[tuple[Hashable, tuple]] = []
         self._rows: dict[Hashable, Kept] = {}
         self._empty = ""
-        height = app.page.height if app.page is not None else None
-        self._count = max(FIRST, int((height or 0) / LOWEST))
+
+    def show(self, items: Iterable[tuple[Hashable, tuple]], empty: str = "") -> None:
+        """A row for each item, in this order: its key, which no other has, and what ``make`` is given for it. With no
+        items, ``empty`` says so."""
+        self._items, self._empty = list(items), empty
+        self._draw(self._items)
+
+    def _draw(self, shown: list[tuple[Hashable, tuple]]) -> None:
+        self._rows = {key: self._rows.get(key) or Kept(self._make) for key, _ in shown}
+        self.column.controls = [self._rows[key](*args) for key, args in shown]
+        if not shown and self._empty:
+            self.column.controls = [translate(ft.Container(t.label(self._empty), padding=8))]
+
+
+class LongRows(Rows):
+    """A list that may be long: it starts with the rows a window has room for, each at least ``lowest`` pixels tall, and
+    adds the next ones as it is scrolled."""
+
+    def __init__(self, app, make: Callable[..., ft.Control], spacing: int = 0, lowest: int = 40) -> None:
+        super().__init__(make, spacing)
+        self._lowest = lowest
+        self._count = int(max(TALL, app.page and app.page.height or 0) / lowest)
 
     def scrolling(self, *controls: ft.Control, **kw) -> ft.Column:
         """A column that scrolls ``controls``, the list among them, and adds its next rows as its end comes near."""
         return ft.Column(list(controls), scroll=ft.ScrollMode.AUTO, on_scroll=self._scrolled,
                          scroll_interval=SCROLL_EVERY, **kw)
 
-    def show(self, items: Iterable[tuple[Hashable, tuple]], empty: str = "") -> None:
-        """A row for each item, in this order: its key, which no other has, and what ``make`` is given for it. With no
-        items, ``empty`` says so."""
-        self._items, self._empty = list(items), empty
-        self._draw()
-
-    def _draw(self) -> None:
-        shown = self._items[:self._count]
-        self._rows = {key: self._rows.get(key) or Kept(self._make) for key, _ in shown}
-        self.column.controls = [self._rows[key](*args) for key, args in shown] or \
-            [ft.Container(t.label(self._empty), padding=8)]
+    def _draw(self, shown: list[tuple[Hashable, tuple]]) -> None:
+        super()._draw(shown[:self._count])
 
     def _scrolled(self, e: ft.OnScrollEvent) -> None:
         quiet()
         if self._count < len(self._items) and e.extent_after < NEAR * e.viewport_dimension:
-            self._count += MORE
-            self._draw()
+            self._count += int(MORE / self._lowest)
+            self._draw(self._items)
             self.column.update()

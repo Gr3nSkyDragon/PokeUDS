@@ -160,6 +160,7 @@ class Entry:
     form: int = 0            # Gen 3-8: the form (Alolan, Unown's letter...), for its sprite
     language: str = ""       # the game language's tag (LANGUAGE_TAGS: "JPN", "ENG"...); "" when not known
     identity: str = field(default="", compare=False, repr=False)    # the same Pokemon after a trade (``identity``)
+    sha256: str = field(default="", compare=False, repr=False)      # of the file as it is
 
     @property
     def when(self) -> str:
@@ -481,7 +482,8 @@ class Bank:
     def _entry(self, path: Path) -> Entry | None:
         meta = self._meta(path)
         try:
-            parsed = parse(path, language=str(meta.get("language", "")))
+            raw = path.read_bytes()
+            parsed = parse(path, raw, str(meta.get("language", "")))
         except (OSError, ValueError):
             return None
         return Entry(path.stem, path, parsed.extension, parsed.generation, parsed.dex, species.name(parsed.dex),
@@ -489,7 +491,7 @@ class Bank:
                      meta.get("source", "imported"), float(meta.get("created", path.stat().st_mtime)),
                      meta.get("origin", ""), meta.get("note", ""), meta.get("legal"), meta.get("report", ""),
                      path.with_suffix(".mail").exists(), meta, form=parsed.form, language=parsed.language,
-                     identity=identity(parsed))
+                     identity=identity(parsed), sha256=hashlib.sha256(raw).hexdigest())
 
     def _meta_path(self, path: Path) -> Path:
         return self.info / f"{path.stem}.json"

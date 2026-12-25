@@ -590,7 +590,8 @@ def test_gts_yours_keeps_finished_trades_under_history(tmp_path):
     view.gts_root = root
 
     def shown() -> str:
-        return repr(view._mine())
+        view.control()
+        return repr(view.yours)
 
     assert "Pikachu Lv 30" in shown() and "Mew Lv 5" not in shown() and "History: 2 finished" in shown()
     view._toggle_history()

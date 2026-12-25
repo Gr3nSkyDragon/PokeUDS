@@ -9,7 +9,8 @@ lag (2026-11-23; pokeldn met the same, its docs/gui.md, Performance):
   focus, its value, a key typed. Seven long boxes held about 340 MB in the window (476 MB with the builder open, 140
   without) and made each click and pick slow. A box of ``LAZY_FROM`` entries or more holds its own entry alone until
   the pointer first comes over it (or Tab focuses it), and keeps its whole list from then on: only the boxes used are
-  in the window in full (148 MB with the builder opened). It never gives the list back: the menu its arrow opens
+  in the window in full (148 MB with the builder opened), and only theirs are made at all: a page of long boxes is
+  built as fast as one of short ones. It never gives the list back: the menu its arrow opens
   leaves the box unfocused and the pointer off it, so a box that looked unused had its open menu closed under the
   player (2026-11-23). pokeldn keeps its long boxes in a closed panel to the same end.
 - Flet ends an event handler that calls no ``update()`` with an update of the whole page, a diff of every entry in
@@ -27,7 +28,7 @@ from typing import Callable
 
 import flet as ft
 
-from ..translate import translate
+from pokeuds.app.i18n import tr
 
 WIDTH = 220
 LAZY_FROM = 100     # a list this long is in the window once its box is first used (pokeldn's t.LAZY_FROM)
@@ -69,17 +70,25 @@ def _attached(control: ft.Control) -> bool:
     return isinstance(child, ft.Page)
 
 
+def _entries(choices: list[tuple[str, str]]) -> list[ft.DropdownOption]:
+    return [ft.DropdownOption(key=k, text=v) for k, v in choices]
+
+
 def _own(box: ft.Dropdown) -> list[ft.DropdownOption]:
     """A long box's list before it is first used: its own entry alone."""
-    return [o for o in box.every if o.key == box.value][:1]
+    return _entries([choice for choice in box.every if choice[0] == box.value][:1])
+
+
+def _unused(box: ft.Dropdown) -> bool:
+    """Whether it is a long box that holds its own entry alone."""
+    return hasattr(box, "every") and len(box.options) < len(box.every)
 
 
 def fill(box: ft.Dropdown) -> None:
     """Give a long box its whole list, when it is on the page."""
-    every = getattr(box, "every", None)
-    if every is None or box.options is every or not _attached(box):
+    if not _unused(box) or not _attached(box):
         return
-    box.options = every
+    box.options = _entries(box.every)
     try:
         box.update()
     except RuntimeError:            # it left the page meanwhile
@@ -96,7 +105,7 @@ def set_value(control: ft.Control, key: str | None) -> None:
     it. A long box not used yet keeps holding its own entry alone."""
     box = dropdown(control)
     box.value = key
-    if getattr(box, "every", None) is not None and box.options is not box.every:
+    if _unused(box):
         box.options = _own(box)
 
 
@@ -110,12 +119,11 @@ def pick_box(label: str, value, options: list[tuple], on_select: Callable, *, wi
     A long box (``LAZY_FROM`` entries or more) comes in a wrapper (``dropdown()`` reaches the box) that fills it when
     the pointer comes over it, before the click: a list that arrives on the click itself makes the window rebuild the
     field and drop the keys typed right after it (2026-11-23, as pokeldn found). Focus by Tab fills it too."""
-    choices = [(str(k), str(v)) for k, v in options]
+    choices = [(str(k), tr(str(v))) for k, v in options]        # "None", "Any" and the like in the app's language
     names = dict(choices)
     typed: dict[str, str | None] = {"text": None}
     current = None if value is None else str(value)
-    every = [ft.DropdownOption(key=k, text=v) for k, v in choices]
-    lazy = len(every) >= LAZY_FROM
+    lazy = len(choices) >= LAZY_FROM
 
     def selected(e) -> None:
         quiet()
@@ -138,25 +146,27 @@ def pick_box(label: str, value, options: list[tuple], on_select: Callable, *, wi
     def left(e) -> None:
         quiet()
         text, typed["text"] = typed["text"], None
-        if text is not None:
-            key = pick(text, choices)
-            if key is not None and key != e.control.value:
-                e.control.value = key
-                on_select(e)
-                try:
-                    e.control.update()  # the box shows the entry's name in place of what was typed
-                except RuntimeError:
-                    pass
-            elif redraw is not None and _fold(text) != _fold(names.get(str(e.control.value), "")):
-                redraw()                # typed text that picks nothing new: show the entry it keeps
+        if text is None or _fold(text) == _fold(names.get(str(e.control.value), "")):
+            return                      # it shows the entry it holds
+        key = pick(text, choices)
+        if key is not None and key != e.control.value:
+            e.control.value = key
+            on_select(e)
+            try:
+                e.control.update()      # the box shows the entry's name in place of what was typed
+            except RuntimeError:
+                pass
+        elif redraw is not None:
+            redraw()                    # typed text that picks nothing new: show the entry it keeps
 
-    box = ft.Dropdown(label=label, value=current, width=width, dense=True, disabled=disabled, menu_height=360,
-                      options=every, on_select=selected, on_text_change=text_changed, on_blur=left,
-                      on_focus=focused if lazy else None, editable=True, enable_filter=True, enable_search=True)
-    translate(box)                  # "None", "Any" and the like, in every entry the box may show
+    box = ft.Dropdown(label=tr(label), value=current, width=width, dense=True, disabled=disabled, menu_height=360,
+                      on_select=selected, on_text_change=text_changed, on_blur=left, on_focus=focused if lazy else None,
+                      editable=True, enable_filter=True, enable_search=True)
+    box.translated = True
     if not lazy:
+        box.options = _entries(choices)
         return box
-    box.every = every
+    box.every = choices
     box.options = _own(box)
     wrapper = ft.Container(box, on_hover=hovered)
     wrapper.dropdown = box

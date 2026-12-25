@@ -19,7 +19,7 @@ from pokeuds.games import vc as vc_titles
 
 from .. import theme as t
 from .common import View, awaiting, confirm, open_folder
-from .rows import Kept, Rows
+from .rows import Kept, LongRows
 from .sprite import sprite
 
 # "8": the Sword/Shield .pk8 copies the Escape Rope made.
@@ -97,7 +97,7 @@ class BankView(View):
         """The page's lasting parts. The list and the details each scroll on their own, so a click far down the list
         leaves it where it is, with the details in view beside it."""
         self.head = ft.Column(spacing=12)
-        self.rows = Rows(self.app, self._row)
+        self.rows = LongRows(self.app, self._row)
         self.detail = Kept(self._detail)
         self.side = ft.Container(width=None if alone else t.fit(380))
         listing = t.card(self.rows.column, padding=8)

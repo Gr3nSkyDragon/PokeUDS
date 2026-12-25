@@ -243,10 +243,12 @@ class Gts:
                     if (digest := _digest(path)) is not None:
                         records.setdefault(digest, path)
                         held.add(digest)
-        for folder in [self.bank.folder] + self.near:
-            files = banking.record_files(folder)        # a bank's generation folders too
-            is_bank = folder == self.bank.folder or (folder / banking.INFO).is_dir() or (folder / FOLDER).is_dir()
-            for path in files:
+        for entry in self.bank.entries():
+            records.setdefault(entry.sha256, entry.path)
+            held.add(entry.sha256)
+        for folder in self.near:
+            is_bank = (folder / banking.INFO).is_dir() or (folder / FOLDER).is_dir()
+            for path in banking.record_files(folder):       # a bank's generation folders too
                 if (digest := _digest(path)) is not None:
                     records.setdefault(digest, path)
                     if is_bank:
@@ -375,10 +377,10 @@ class Gts:
             found = [l for l in found if any(w.species == wants for w in l.wants)]
         return sorted(found, key=lambda l: l.created, reverse=True)
 
-    def fits(self, listing: wire.Listing) -> list[banking.Entry]:
-        """The bank's Pokemon that could answer a listing: its format, and one of its wants by species, level and
-        shininess. (Legality is checked when one is offered.)"""
-        return [e for e in self.bank.entries()
+    def fits(self, listing: wire.Listing, entries: list[banking.Entry] | None = None) -> list[banking.Entry]:
+        """The bank's Pokemon (``entries``, when the caller has them) that could answer a listing: its format, and one
+        of its wants by species, level and shininess. (Legality is checked when one is offered.)"""
+        return [e for e in (self.bank.entries() if entries is None else entries)
                 if e.extension == listing.format and not e.has_mail and listing.takes(e.dex, e.level or 0, e.shiny)]
 
     def offer(self, entry: banking.Entry, listing: wire.Listing, trainer: str) -> Item:
