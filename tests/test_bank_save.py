@@ -117,6 +117,7 @@ def test_a_helper_that_dies_says_how(tmp_path):
         script.write_text("#!/bin/sh\necho GC heap initialization failed >&2\nexit 3\n")
         os.chmod(script, 0o755)
     helper = pkhex.Helper(script)
-    with pytest.raises(RuntimeError) as failed:
-        helper.ping()
-    assert "exit code 3" in str(failed.value) and "GC heap initialization failed" in str(failed.value)
+    for _ in range(2):                  # asked as it dies, and once it is gone
+        with pytest.raises(RuntimeError) as failed:
+            helper.ping()
+        assert "exit code 3" in str(failed.value) and "GC heap initialization failed" in str(failed.value)

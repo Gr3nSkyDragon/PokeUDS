@@ -43,6 +43,34 @@ def test_two_keys_share_one_secret():
         schnorr.shared_x(a, b"\xff" * 32)                   # not on the curve
 
 
+def test_sums_on_the_curve():
+    """The quick sums against the textbook's, a division for each addition; the largest factors, and what adds up to
+    nothing, the point at infinity."""
+    def added(a, b):
+        if a is None or b is None:
+            return a or b
+        if a[0] == b[0] and a != b:
+            return None
+        slope = (3 * a[0] * a[0] * pow(2 * a[1], -1, schnorr.P) if a == b
+                 else (b[1] - a[1]) * pow(b[0] - a[0], -1, schnorr.P))
+        x = (slope * slope - a[0] - b[0]) % schnorr.P
+        return x, (slope * (a[0] - x) - a[1]) % schnorr.P
+
+    def times(k, point):
+        total = None
+        for bit in bin(k)[2:]:
+            total = added(total, total)
+            total = added(total, point) if bit == "1" else total
+        return total
+
+    other = times(0xB7E151628AED2A6ABF7158809CF4F3C762E7160F38B4DA56A784D9045190CFEF, schnorr.G)
+    last = schnorr.N - 1
+    for g, k, point in ((1, 0, other), (last, 0, other), (0, 1, other), (0, last, other), (1, 1, schnorr.G),
+                        (last, last, other), (2**255, 2**254 + 1, other), (0xFF << 200, 0x1F << 100, other)):
+        assert schnorr._sum(g, k, point) == added(times(g, schnorr.G), times(k, point))
+    assert schnorr._sum(schnorr.N) is None and schnorr._sum(5, schnorr.N - 5, schnorr.G) is None
+
+
 def test_events_are_signed_and_checked():
     secret = schnorr.new_secret()
     event = relays.sign_event(secret, 30402, "héllo", [["d", "abc"], ["t", "pokeuds-gts"], ["t", "x"]], created_at=1000)
@@ -121,6 +149,22 @@ def test_a_relay_that_lies_is_not_believed():
             assert pool.fetch({"kinds": [1059], "#p": ["cd" * 32]}, timeout=3) == [good]
     finally:
         stop()
+
+
+def test_a_forged_copy_does_not_hide_the_event():
+    """An event a relay sends again is checked once; a copy that fails its check leaves the next one its chance."""
+    good = relays.sign_event(schnorr.new_secret(), 1059, "good", [["p", "cd" * 32]])
+    liar, honest = Store(), Store()
+    liar.events[good["id"]] = {**good, "content": "forged"}
+    honest.add(good)
+    (lying, stop_one), (telling, stop_two) = serve(liar), serve(honest)
+    try:
+        for urls in ([lying, telling], [telling, lying]):
+            with relays.Pool(urls) as pool:
+                assert pool.fetch({"kinds": [1059]}, timeout=3) == [good]
+    finally:
+        stop_one()
+        stop_two()
 
 
 def test_relay_addresses(monkeypatch):

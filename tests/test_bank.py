@@ -1,5 +1,6 @@
 """The bank: deposits, de-duplication, the received folder, Time Capsule copies, export, games."""
 
+import os
 import struct
 import sys
 from dataclasses import replace
@@ -100,6 +101,39 @@ def test_notes_and_legality_are_kept(b):
     entry = b.set_legality(entry, True, "Legal!", "Wild")
     again = b.find(entry.id)
     assert again.note == "for Dana" and again.legal is True and again.report == "Legal!"
+
+
+def test_a_record_is_read_again_only_when_its_files_change(b):
+    """The pages list the bank each time they are drawn: an entry stays the same object until its files change."""
+    cynda, _ = b.deposit(sample_mon(2, 155, 10, "CYNDA").to_file(), "pk2", source="built")
+    sparky, _ = b.deposit(pk6(), "pk6", source="built")
+
+    def by_another_program() -> None:
+        sparky.path.write_bytes(pk6(exp=30000))
+        os.utime(sparky.path, (0, 0))
+
+    def read_again(change) -> list[str]:
+        before = b.entries()
+        change()
+        return [e.species for e in b.entries() if not any(e is known for known in before)]
+
+    assert read_again(lambda: None) == []
+    assert read_again(lambda: b.set_note(sparky, "for Dana")) == ["Pikachu"]
+    assert read_again(lambda: b.set_legality(cynda, True, "Legal!")) == ["Cyndaquil"]
+    assert read_again(lambda: cynda.path.with_suffix(".mail").write_bytes(bytes(47))) == ["Cyndaquil"]
+    assert read_again(by_another_program) == ["Pikachu"]
+    assert read_again(lambda: b.deposit(pk6(species=26), "pk6", source="built")) == ["Raichu"]
+    assert read_again(lambda: b.remove(cynda)) == []
+    assert {e.species: (e.level, e.note) for e in b.entries()} == {"Raichu": (30, ""), "Pikachu": (31, "for Dana")}
+
+
+def test_what_the_bank_knows_is_read_again_when_it_could_not_be(b, monkeypatch):
+    """On Windows another program, a virus scanner say, can hold a .info file for a moment."""
+    b.deposit(pk6(), "pk6", source="built")
+    with monkeypatch.context() as held:
+        held.setattr(b, "_meta", lambda path: {})
+        assert b.entries()[0].source == "imported"
+    assert b.entries()[0].source == "built"
 
 
 def traded(record: bytes, handler="Refresh", memory=3) -> bytes:

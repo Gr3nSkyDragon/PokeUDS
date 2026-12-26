@@ -64,6 +64,17 @@ def test_the_quick_reader_leaves_the_rest_to_tomllib(text):
     assert i18n._table(text) == tomllib.loads(text)
 
 
+def test_a_language_file_is_read_again_only_when_it_changes(tmp_path):
+    """Settings names every language each time it is drawn."""
+    path = tmp_path / "fr.toml"
+    path.write_text('"Bank" = "Banque"\n', encoding="utf-8")
+    french = i18n.BuiltIn("fr", "Français", path)
+    first = french.strings()
+    assert first == {"Bank": "Banque"} and french.strings() is first
+    path.write_text('"Bank" = "La banque"\n', encoding="utf-8")
+    assert french.strings() == {"Bank": "La banque"}
+
+
 def test_packs_are_data_only_plugins(tmp_path):
     package = store.read(store.pack(PSEUDO, tmp_path / "pseudo.udsplugin"))
     assert package.findings == [] and "plugin.py" not in package.files

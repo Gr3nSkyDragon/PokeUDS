@@ -317,6 +317,25 @@ def test_a_runs_log_is_on_disk_while_it_runs_and_keeps_every_line(tmp_path, monk
     assert full_log(app).startswith("line 500\n")
 
 
+def test_the_log_box_keeps_its_blocks_when_the_oldest_lines_go(tmp_path, monkeypatch):
+    """A block that stays is the same control, which costs the window nothing."""
+    pytest.importorskip("flet")
+    from gui.app import LINES_CUT, LINES_KEPT, App, RunLog
+    from gui.views.log import BLOCK, SHOWN, LogBox
+
+    monkeypatch.setenv("POKEUDS_DATA", str(tmp_path))
+    app = App(None)
+    box = LogBox(app)
+    assert "appears here" in box.fill().content.controls[0].value
+    app.log = [f"line {i}" for i in range(LINES_KEPT + LINES_CUT)]
+    shown = box.fill().content.controls
+    assert len(shown) == SHOWN // BLOCK and shown[-1].value.endswith("line 2499")
+    app._add_line(RunLog("trade", []), "line 2500")
+    assert len(app.log) == LINES_KEPT + 1
+    *stayed, last = box.fill().content.controls
+    assert last.value == "line 2500" and all(a is b for a, b in zip(stayed, shown, strict=True))
+
+
 def test_an_online_trade_offers_no_queue_and_needs_pkhex(data, monkeypatch):
     from pokeuds import pkhex
 

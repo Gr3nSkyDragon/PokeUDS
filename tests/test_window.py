@@ -15,9 +15,10 @@ pytest.importorskip("flet")
 
 import flet as ft  # noqa: E402
 
+from gui.views import sprite as sprite_view  # noqa: E402
 from gui.views.common import on_show  # noqa: E402
 from pokeuds import pkhex  # noqa: E402
-from pokeuds.app import bank  # noqa: E402
+from pokeuds.app import bank, sprites  # noqa: E402
 from pokeuds.app import update as updating  # noqa: E402
 from pokeuds.app.settings import Settings  # noqa: E402
 from tests.flet_window import Window, in_window  # noqa: E402
@@ -133,6 +134,49 @@ def test_a_runs_lines_are_drawn_in_the_log_alone(home, monkeypatch):
         app._add_line(file, "one more")
         await window.until(lambda: not app._due)
         assert window.wire.sent == before
+
+    in_window(use)
+
+
+def test_a_burst_is_drawn_once(home):
+    async def use(window: Window) -> None:
+        app, drawn = window.shell.app, []
+
+        def draw() -> None:
+            drawn.append(1)
+        for bursts in (1, 2):
+            for _ in range(50):
+                app.soon(draw)
+            assert len(drawn) == bursts - 1         # not yet
+            await window.until(lambda: not app._due)
+            assert len(drawn) == bursts
+
+    in_window(use)
+
+
+def test_a_sprite_that_failed_comes_with_the_next_one(home, monkeypatch):
+    """The network is back: what is on show is fetched again by itself, and nothing else."""
+    pictures, asked = {}, []
+
+    def get(key, shiny=False):
+        asked.append(key)
+        return pictures.get(key)
+
+    monkeypatch.setattr(sprites, "CACHE", SimpleNamespace(online=True, cached=lambda key, shiny=False: None, get=get,
+                                                          missing=lambda key, shiny=False: False))
+    monkeypatch.setattr(sprite_view, "RETRY_AFTER", ())
+
+    async def use(window: Window) -> None:
+        app = window.shell.app
+        sprites.CACHE.online = True                             # Settings here turned them off
+        here, gone = sprite_view.sprite(app, 1), sprite_view.sprite(app, 2)
+        await window.do(lambda: window.page.add(here))
+        await window.until(lambda: here.on_click and gone.on_click)
+        pictures.update(dict.fromkeys((1, 2, 3), b"a picture"))
+        asked.clear()
+        await window.do(lambda: window.page.add(sprite_view.sprite(app, 3)))
+        await window.until(lambda: isinstance(here.content, ft.Image))
+        assert here.on_click is None and asked == [3, 1]
 
     in_window(use)
 
