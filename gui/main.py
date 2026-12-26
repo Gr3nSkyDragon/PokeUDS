@@ -22,7 +22,7 @@ import flet as ft  # noqa: E402
 TICK = 0.01             # seconds
 # What _load loads, a module at a time: the app's own, then the Flet modules its pages use, which Flet itself loads only
 # at a control's first use. One missing here is loaded once a page needs it, and the player waits for it then
-# (tests/test_app.py keeps the list whole).
+# (tests/test_window.py keeps the list whole).
 MODULES = (
     "gui.theme", "pokeuds.app.bank", "gui.app", "gui.updates", "gui.views.board", "gui.views.bank", "gui.views.docs",
     "gui.views.gifts", "gui.views.gts", "gui.views.plugins", "gui.shell", "pokeuds.online.trade", "serial.tools.list_ports",

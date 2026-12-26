@@ -57,8 +57,8 @@ On the Trade page:
 - **The layout** is pokeldn's: the games on the left, the chosen game's options in the middle (they scroll on
   their own), and the **session panel** on the right, always in view: the run's state and steps, the radio in use and
   Check, what Start still needs (Before you start), Start or Stop, what was received, and the output (Copy the log,
-  Open the logs folder). The three columns stay the same controls between redraws, so a log line does not scroll the
-  options back to the top.
+  Open the logs folder). The three columns stay the same controls between redraws, so a redraw does not scroll the
+  options back to the top, and a log line redraws the log alone.
 - **The radio** is chosen on the Plugins page, not here: the ESP32 board by default, the USB Wi-Fi adapter
   through ldnd.exe 0.0.5 (its Radio section's switch; Windows; set up, and started for each run, there:
   docs/hardware.md), or a plugin's radio (a switch on its card). The session panel shows the one in use. A board
@@ -122,7 +122,9 @@ at a time, since one radio serves one process.
 | `pokeuds/app/board.py` | boards, the included firmware, flashing |
 | `pokeuds/app/bank.py` | the bank folder |
 | `pokeuds/app/builder.py` | the builder's wishes and trainer (Trade page, Build one) |
-| `gui/` | the Flet pages |
+| `gui/main.py`, `gui/shell.py` | the start, and the window around the pages: the rail, the banners, the page shown |
+| `gui/app.py` | what the pages share: the settings, the one run and its log |
+| `gui/views/` | the Flet pages |
 
 ## The bank
 
@@ -299,6 +301,31 @@ cards) neither flickers nor scrolls back to the top while its sprites come in, a
 Code: `pokeuds/app/sprites.py` (the cache), `gui/views/sprite.py` (the preview).
 
 ## Performance
+
+### The start
+
+The window is a process of its own, Flet's client, and takes about half a second to come up. `gui/main.py` opens it
+first, importing nothing but Flet; the app (`gui/shell.py`), its pages and the Flet modules they use load while it
+does. The bank's files are read on a thread once the first page is there. On Linux the window shows after 0.51 s,
+where loading the app before it took 0.63; an empty Flet window takes 0.47.
+
+### The pages
+
+Flet compares a page with what the window has and sends the difference, but a control the window has not seen goes
+whole, with everything in it. Measured in 2026-12 on Linux, with 600 Pokemon in the bank:
+
+| cost | rule |
+|---|---|
+| a page made all its controls anew on each click: 490 ms and 880 KB to select a Pokemon in the bank, five seconds to draw 100 of the GTS's listings | a page keeps its parts, and makes a row again only when what it shows changes (`Kept` and `Rows`, `gui/views/rows.py`): 25 ms and 15 KB, and 24 ms |
+| a long list sent every row it had, so it stopped at 150 or 300 | it starts with the rows a window has room for and adds the next ones as it is scrolled near its end (`LongRows`): nothing is left out, and the Bank page opens in 70 ms instead of 600 |
+| each line of a run drew the page again: 15 ms on the Trade page, 440 with the Bank page open | what a run says within 50 ms is drawn once (`App.soon`), its lines in the log box alone, which keeps them in blocks of 25 (`gui/views/log.py`) |
+| the bank read all its files each time it was drawn | a record is read again only when the time, size or number of its files changes (`Bank.entries`) |
+| a check that ended drew its page even when the player had left it | `common.redraw` draws only what the window shows; a page is drawn when it opens |
+
+`tests/test_window.py` opens the app on a real Flet session (`tests/flet_window.py`) and checks what a click, a run's
+line and a worker's answer send the window. A page built with no window, as in the other tests, shows none of that.
+
+### The builder
 
 The builder's pick boxes hold thousands of entries (four move lists, the items, the species). Three rules keep it
 quick, as pokeldn's do (its docs/gui.md, Performance), measured in 2026-11:
