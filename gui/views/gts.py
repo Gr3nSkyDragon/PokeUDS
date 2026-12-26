@@ -17,7 +17,7 @@ from pokeuds.online import gts as wire
 from pokeuds.online import relays
 
 from .. import theme as t
-from .common import View
+from .common import View, by_finger
 from .pickbox import pick_box
 from .rows import LongRows, Rows
 from .sprite import sprite
@@ -27,6 +27,7 @@ FORMATS = ((ALL, "All formats"), *((f, f".{f} · {wire.FORMAT_NAMES[f]}") for f 
 LEVELS = [(n, str(n)) for n in range(1, 101)]
 LAST_SPECIES = {"pk1": 151, "pk2": 251, "pk6": 721, "pk7": 807, ALL: 807}      # Gen 7 has every format's species
 OFFERS = 50             # Pokemon of the bank a listing's box offers
+NEWEST = 300            # Pokemon of the bank a phone's list of them holds: its window keeps every one in memory
 LISTING_HEIGHT = 80     # pixels: no listing takes less
 
 
@@ -219,9 +220,7 @@ class GtsView(View):
             return [t.heading("List a Pokemon"),
                     t.label("The bank has nothing to list (a Pokemon holding mail cannot go).", size=12)]
         chosen = next((e for e in entries if e.id == self.listing_entry), None)
-        controls = [t.heading("List a Pokemon"), pick_box(
-            "From the bank", chosen and chosen.id, [(e.id, f"{e.describe()} (.{e.extension})") for e in entries],
-            self._pick_entry, width=t.fit(460), disabled=busy, redraw=self.refresh)]
+        controls = [t.heading("List a Pokemon"), self._from_bank(entries, chosen and chosen.id, busy)]
         if chosen is None:
             return controls
         options = species_options(chosen.extension)
@@ -244,6 +243,16 @@ class GtsView(View):
         return [*controls, ft.Row(buttons, spacing=8),
                 t.label(f"{chosen.describe()} leaves the bank while listed. Taking the listing down, or 30 days "
                         "without a trade, brings it back.", size=12)]
+
+    def _from_bank(self, entries: list[bank.Entry], chosen: str | None, busy: bool) -> ft.Control:
+        """The bank's Pokemon to choose from, in a box to type in. A long one opens only at a finger's second tap
+        (pick_box), so there it is a plain list, of the newest and the one chosen."""
+        label, choices = "From the bank", [(e.id, f"{e.describe()} (.{e.extension})") for e in entries]
+        if by_finger(self.app):
+            return ft.Dropdown(label=label, value=chosen, width=t.fit(460), dense=True, disabled=busy,
+                               options=[ft.DropdownOption(key=key, text=text) for n, (key, text) in enumerate(choices)
+                                        if n < NEWEST or key == chosen], on_select=self._pick_entry)
+        return pick_box(label, chosen, choices, self._pick_entry, width=t.fit(460), disabled=busy, redraw=self.refresh)
 
     def _level(self, i: int, key: str, label: str, busy: bool) -> ft.Dropdown:
         return pick_box(label, self.wants[i][key], LEVELS, lambda e: self._want(i, key, e.control.value), width=110,

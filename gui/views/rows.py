@@ -17,8 +17,8 @@ from ..translate import translate
 from .pickbox import quiet
 
 TALL = 1600             # pixels of rows made when a list opens: more than a window shows, so there is an end to scroll to
-MORE = 800              # pixels of rows added when that end comes near
-NEAR = 2                # how near: this many times the height the list shows at once
+AHEAD = 2               # rows kept ready below those on show: this many times the height the list has
+MORE = 800              # pixels of rows added beyond that, so that not every report of the scrolling adds some
 SCROLL_EVERY = 100      # milliseconds between two reports of the scrolling
 
 
@@ -36,12 +36,18 @@ class Kept:
         return self._control
 
 
+@ft.control(isolated=True)
+class Row(ft.Container):
+    """Around each row: Flet does not look into it for changes when the page is drawn again, however many there are.
+    What changes inside a row (a sprite that arrives) is drawn with its own ``update``."""
+
+
 class Rows:
     """The rows of a list, in ``column``. ``make`` makes a row; it must depend on nothing but its arguments."""
 
     def __init__(self, make: Callable[..., ft.Control], spacing: int = 0) -> None:
         self.column = ft.Column(spacing=spacing, tight=True)
-        self._make = make
+        self._make = lambda *args: Row(make(*args))
         self._items: list[tuple[Hashable, tuple]] = []
         self._rows: dict[Hashable, Kept] = {}
         self._empty = ""
@@ -57,6 +63,7 @@ class Rows:
         self.column.controls = [self._rows[key](*args) for key, args in shown]
         if not shown and self._empty:
             self.column.controls = [translate(ft.Container(t.label(self._empty), padding=8))]
+        self.column.visible = bool(self.column.controls)        # with nothing in it, no gap where it would be
 
 
 class LongRows(Rows):
@@ -78,7 +85,8 @@ class LongRows(Rows):
 
     def _scrolled(self, e: ft.OnScrollEvent) -> None:
         quiet()
-        if self._count < len(self._items) and e.extent_after < NEAR * e.viewport_dimension:
-            self._count += int(MORE / self._lowest)
+        missing = AHEAD * e.viewport_dimension - e.extent_after
+        if missing > 0 and self._count < len(self._items):
+            self._count += int((missing + MORE) / self._lowest)
             self._draw(self._items)
             self.column.update()

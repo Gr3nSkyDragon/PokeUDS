@@ -48,6 +48,12 @@ def confirm(page: ft.Page, title: str, content: ft.Control, go: str, action: Cal
         ft.FilledButton(go, on_click=chosen, style=ft.ButtonStyle(bgcolor=t.BAD, color="#FFFFFF") if danger else None)]))
 
 
+def by_finger(app) -> bool:
+    """Whether the window is a phone's or a tablet's, a browser's there included: a finger comes over nothing before it
+    taps it."""
+    return app.page is not None and app.page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+
+
 def on_show(control: ft.Control) -> bool:
     """Whether the window shows the control: every parent up to the page still holds its child. Flet keeps the parent
     link of a control replaced in a one-control property (a container's content, as a redraw replaces a page), and an

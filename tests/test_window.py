@@ -15,8 +15,10 @@ pytest.importorskip("flet")
 
 import flet as ft  # noqa: E402
 
+from gui.views import gts, pickbox  # noqa: E402
 from gui.views import sprite as sprite_view  # noqa: E402
 from gui.views.common import on_show  # noqa: E402
+from gui.views.rows import LongRows, Rows  # noqa: E402
 from pokeuds import pkhex  # noqa: E402
 from pokeuds.app import bank, sprites  # noqa: E402
 from pokeuds.app import update as updating  # noqa: E402
@@ -96,9 +98,9 @@ def test_a_click_in_the_bank_sends_its_row_and_the_details(home):
     async def use(window: Window) -> None:
         opened = await window.open("bank")
         rows = window.shell.views["bank"].rows.column
-        await window.click(rows.controls[3])
+        await window.click(rows.controls[3].content)
         before = list(rows.controls)
-        sent = await window.click(rows.controls[5])
+        sent = await window.click(rows.controls[5].content)
         assert [n for n, row in enumerate(rows.controls) if row is not before[n]] == [3, 5]
         assert "Mon 54" in window.texts(window.shell.views["bank"].side) and sent < opened / 5
 
@@ -117,6 +119,62 @@ def test_a_long_list_adds_its_rows_as_it_is_scrolled(home):
         assert len(rows.column.controls) == BANKED and all(a is b for a, b in zip(first, rows.column.controls))
 
     in_window(use)
+
+
+def test_a_list_flung_to_its_end_gets_more_rows_than_one_scrolled_gently():
+    added = []
+    for left in (1300, 0):
+        rows = LongRows(SimpleNamespace(page=None), ft.Text)
+        rows.show([(n, (str(n),)) for n in range(500)])
+        first = len(rows.column.controls)
+        rows.column.update = lambda: None
+        rows._scrolled(SimpleNamespace(extent_after=left, viewport_dimension=700))
+        added.append(len(rows.column.controls) - first)
+    assert 0 < added[0] < added[1] < 100
+
+
+def test_a_page_drawn_again_does_not_look_into_its_rows(home):
+    looked = []
+
+    @ft.control
+    class Words(ft.Text):
+        def before_update(self) -> None:
+            looked.append(self.value)
+
+    async def use(window: Window) -> None:
+        rows = Rows(Words)
+
+        def show(*words: str) -> None:
+            rows.show([(n, (word,)) for n, word in enumerate(words)])
+
+        show("a", "b", "c")
+        await window.do(lambda: window.page.add(rows.column))
+        show("a", "b", "d")
+        for update in (window.page.update, rows.column.update):
+            await window.do(update)
+        assert looked == ["a", "b", "c", "d"]           # each once, as it was made
+        words = rows.column.controls[0].content
+        words.value = "a sprite that came"
+        assert await window.do(words.update) > 0
+
+    in_window(use)
+
+
+@pytest.mark.parametrize("platform, listed", [("linux", 1), ("android", 11), ("ios", 11)])
+def test_a_finger_finds_the_bank_in_the_gts_box_at_once(home, monkeypatch, platform, listed):
+    """A mouse comes over the box before its click and brings the whole list; a finger's tap would only bring it, and
+    not open it. There the list is there from the start: the newest, and the one chosen."""
+    monkeypatch.setattr(pickbox, "LAZY_FROM", 10)
+    monkeypatch.setattr(gts, "NEWEST", 10)
+
+    async def use(window: Window) -> None:
+        page, oldest = window.shell.views["gts"], bank.Bank().entries()[-1]
+        page.choose(oldest.id)
+        await window.open("gts")
+        box = next(c for c in window.controls(page.root) if getattr(c, "label", None) == "From the bank")
+        assert box.value == oldest.id == box.options[-1].key and len(box.options) == listed
+
+    in_window(use, platform=platform)
 
 
 def test_a_runs_lines_are_drawn_in_the_log_alone(home, monkeypatch):

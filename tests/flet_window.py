@@ -41,11 +41,11 @@ class Wire(Connection):
 class Window:
     """What a player does with the app: open a page, click, and look at what is there."""
 
-    def __init__(self, width: int = 1280, height: int = 820) -> None:
+    def __init__(self, width: int = 1280, height: int = 820, platform: str = "linux") -> None:
         self.wire = Wire()
         self.session = Session(self.wire)
         self.page = self.session.page
-        self.session.apply_page_patch({"width": width, "height": height, "web": True, "route": "/", "platform": "linux"})
+        self.session.apply_page_patch({"width": width, "height": height, "web": True, "route": "/", "platform": platform})
         self.wire.send_message(Message(MessageAction.REGISTER_CLIENT, RegisterClientResponseBody(
             session_id=self.session.id, page_patch=self.session.get_page_patch(), error="")))
 
@@ -103,11 +103,11 @@ class _Errors(logging.Handler):
         self.seen.append(logging.Formatter().format(record))
 
 
-def in_window(use: Callable[[Window], Awaitable[None]], **size) -> None:
-    """Start the app in a window and ``use`` it. What fails in an event's handler or a worker's answer, which Flet only
+def in_window(use: Callable[[Window], Awaitable[None]], **kind) -> None:
+    """Start the app in a window (``kind``: what ``Window`` takes) and ``use`` it. What fails in an event's handler or a worker's answer, which Flet only
     logs, fails the test."""
     async def run() -> None:
-        window = Window(**size)
+        window = Window(**kind)
         await window.do(lambda: setattr(window, "shell", shell.open_app(window.page)))
         await use(window)
         await asyncio.sleep(0)
