@@ -35,6 +35,7 @@ or the person installing or operating it. The requests it makes:
 | at launch, while Settings, Updates is on (the default), or on Check now | the GitHub API | a request for the latest releases; nothing about the player or their games |
 | the player updates the app | GitHub | a download request |
 | a Pokemon's sprite is shown that is not saved yet, while Settings, Pokemon sprites is on (the default) | GitHub ([PokeAPI/sprites](https://github.com/PokeAPI/sprites)) | a download request for that sprite |
+| the builder is opened, with that same setting on | GitHub (PokeAPI/sprites) | download requests for the sprites of the game's Pokemon not saved yet |
 | the player uses the GTS, and at launch while one of their listings or offers is open | public Nostr relays ([online.md](online.md)) | signed GTS events: listings, offers and answers, including the Pokemon traded |
 | the player installs or updates a plugin, or browses a plugin source | the address of that plugin or source | a download request |
 | the player clicks a link (the PokeLDN banner, a release page) | the player's web browser opens the page | what the browser sends |

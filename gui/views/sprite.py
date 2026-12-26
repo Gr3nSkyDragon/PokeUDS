@@ -1,5 +1,6 @@
 """A Pokemon's sprite in a preview (pokeuds.app.sprites): shown at once when it is here, else fetched in the
-background and drawn into its placeholder when it arrives. With no sprite (offline, turned off, none for it) the
+background and drawn into its placeholder when it arrives; a highlight moves over the placeholder meanwhile, as in
+pokeldn. With no sprite (offline, turned off, none for it) the
 placeholder stays, a quiet one of the same size, so nothing moves.
 
 A sprite that arrives fills its own placeholder in place: the page around it is not rebuilt, so a page of 150 gift
@@ -27,12 +28,25 @@ _lock = threading.Lock()
 _waiting: dict[tuple[int | str, bool], list[tuple[ft.Container, int]]] = {}   # placeholders per sprite fetched
 _failed: dict[tuple[int | str, bool], list[tuple[ft.Container, int]]] = {}    # those whose fetch gave up (UI thread)
 _counts = {"done": 0, "total": 0}          # fetches since the last time none was under way
+GLINT = "#434D60"                         # the highlight: t.LINE hardly shows on t.RAISED
+WAVE = 700                                 # milliseconds the highlight takes to cross a sprite on its way
 RETRY_AFTER = (2.0, 6.0, 16.0)             # seconds before each new try of a fetch that got nothing
 
 
 def _image(data: bytes, size: int) -> ft.Image:
     return ft.Image(src=data, width=size, height=size, fit=ft.BoxFit.CONTAIN, filter_quality=ft.FilterQuality.NONE,
                     gapless_playback=True)
+
+
+def _ball(size: int) -> ft.Control:
+    """In place of a sprite that is not there."""
+    return ft.Icon(ft.Icons.CATCHING_POKEMON, color=t.LINE, size=size // 3)
+
+
+def _wave(size: int) -> ft.Control:
+    """In place of a sprite on its way."""
+    return ft.Shimmer(ft.Container(width=size, height=size, bgcolor=t.RAISED, border_radius=min(12, size // 5)),
+                      base_color=t.RAISED, highlight_color=GLINT, period=WAVE)
 
 
 def sprite(app, species: int, *, form: int = 0, shiny: bool = False, size: int = 96) -> ft.Control:
@@ -44,9 +58,10 @@ def sprite(app, species: int, *, form: int = 0, shiny: bool = False, size: int =
         data = sprites.CACHE.cached(key)                 # PokeAPI has no shiny picture for it: the normal one
     if data is not None:
         return ft.Container(_image(data, size), width=size, height=size, tooltip="Sprite: PokeAPI")
-    holder = ft.Container(ft.Icon(ft.Icons.CATCHING_POKEMON, color=t.LINE, size=size // 3), width=size, height=size,
+    holder = ft.Container(_ball(size), width=size, height=size,
                           alignment=ft.Alignment.CENTER)
     if key is not None and sprites.CACHE.online:
+        holder.content = _wave(size)
         _fetch(app, key, shiny, holder, size)
     return holder
 
@@ -98,7 +113,11 @@ def _arrived(key: int | str, shiny: bool, data: bytes | None, app) -> None:
             holder.on_click, holder.content, holder.tooltip = None, _image(data, size), "Sprite: PokeAPI"
             update(holder)
         _try_failed_again(app)
-    elif sprites.CACHE.online and not sprites.CACHE.missing(key, shiny):
+        return
+    for holder, size in holders:
+        holder.content = _ball(size)
+        update(holder)
+    if sprites.CACHE.online and not sprites.CACHE.missing(key, shiny):
         _failed.setdefault((key, shiny), []).extend(holders)
         for holder, _ in holders:
             holder.on_click = lambda e: _fetch_failed(app, key, shiny)
@@ -109,6 +128,7 @@ def _arrived(key: int | str, shiny: bool, data: bytes | None, app) -> None:
 def _fetch_failed(app, key: int | str, shiny: bool) -> None:
     for holder, size in _failed.pop((key, shiny), []):
         holder.on_click = holder.tooltip = None
+        holder.content = _wave(size)
         update(holder)
         _fetch(app, key, shiny, holder, size)
 
@@ -117,6 +137,12 @@ def _try_failed_again(app) -> None:
     for key, shiny in list(_failed):
         _failed[key, shiny] = [(h, size) for h, size in _failed[key, shiny] if on_show(h)]
         _fetch_failed(app, key, shiny)
+
+
+def stock(last: int, current: int, shiny: bool) -> None:
+    """Download the sprites of a game's Pokemon, up to number ``last``, before they are picked."""
+    if sprites.CACHE.online:
+        sprites.CACHE.stock(sprites.of_game(last, current, shiny))
 
 
 _prefetching: set[tuple[int | str, bool]] = set()

@@ -27,7 +27,7 @@ MODULES = (
     "gui.theme", "pokeuds.app.bank", "gui.app", "gui.updates", "gui.views.board", "gui.views.bank", "gui.views.docs",
     "gui.views.gifts", "gui.views.gts", "gui.views.plugins", "gui.shell", "pokeuds.online.trade", "serial.tools.list_ports",
     "flet.controls.theme",
-    *(f"flet.controls.core.{name}" for name in ("column", "gesture_detector", "icon", "image", "list_view", "row")),
+    *(f"flet.controls.core.{name}" for name in ("column", "gesture_detector", "icon", "image", "list_view", "row", "shimmer")),
     *(f"flet.controls.material.{name}" for name in (
         "alert_dialog", "checkbox", "divider", "dropdown", "filled_button", "icon_button", "menu_item_button",
         "outlined_button", "progress_bar", "progress_ring", "segmented_button", "submenu_button", "switch", "text_button")),

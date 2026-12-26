@@ -5,6 +5,10 @@ https://github.com/PokeAPI/sprites, ``sprites/pokemon/<id>.png`` and ``sprites/p
 is bundled; each sprite is downloaded once into ``<data>/sprites`` and read from there after. Settings can turn
 downloading off; the cache is still read.
 
+Most of a sprite's wait was its connection (690 ms, 310 on one already open; 2026-12), so connections are kept
+(``_Lines``). A reply that takes longer than HURRY is asked for again on a new connection, and the first of the two
+counts. ``stock`` downloads a whole game's sprites behind the page, so that later ones are here before they are shown.
+
 A sprite is never needed: ``cached`` and ``get`` return PNG bytes or None and never raise. ``get`` blocks (a few
 tries of up to TIMEOUT each), so it runs on a worker thread. A slow or failed download is tried again; only after
 OFFLINE_AFTER failures in a row is the network left alone, for OFFLINE_COOLDOWN, so one bad reply does not blank
@@ -14,14 +18,20 @@ the chunks that draw it, so nothing else in a downloaded file reaches the image 
 
 from __future__ import annotations
 
+import http.client
 import os
+import queue
+import ssl
 import struct
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
+from collections import deque
 from pathlib import Path
+from typing import Iterable
 
 from .settings import data_dir
 
@@ -29,6 +39,11 @@ BASE = os.environ.get("POKEUDS_SPRITE_BASE", "https://raw.githubusercontent.com/
 TIMEOUT = 8.0
 TRIES = 3                      # per download: a timeout, a reset or a 5xx/429 is tried again after RETRY_PAUSE
 RETRY_PAUSE = 0.7
+HURRY = 0.45                   # seconds a reply may take before a second connection asks for the same sprite
+SLOTS = 6                      # downloads at once for sprites on show
+STOCKERS = 6                   # and for those fetched ahead (stock), which wait while one on show is on its way
+STOCK_FAILURES = 3             # fetched ahead: this many failures end the run (a limit, no network)
+IDLE = 45.0                    # seconds an unused connection is kept
 OFFLINE_AFTER = 4              # downloads failed in a row before the network is left alone for a while
 OFFLINE_COOLDOWN = 15.0
 MISSING_TTL = 7 * 86400.0
@@ -75,6 +90,14 @@ def sprite_key(species: int, form: int = 0) -> int | str | None:
     return FORM_SPRITES.get((species, form), species)
 
 
+def of_game(last: int, current: int = 0, shiny: bool = True) -> list[tuple[int | str, bool]]:
+    """The (key, shiny) of every Pokemon up to number ``last``, for ``stock``: those nearest ``current`` first, the
+    normal ones before the shiny, the forms at the end."""
+    species = sorted(range(1, last + 1), key=lambda n: abs(n - current)) if current else list(range(1, last + 1))
+    forms = list(dict.fromkeys(name for (n, _), name in FORM_SPRITES.items() if n <= last))
+    return [(key, colour) for keys in (species, forms) for colour in ((False, True) if shiny else (False,)) for key in keys]
+
+
 def clean(data: bytes) -> bytes | None:
     """``data`` as a plain PNG, rebuilt from its drawing chunks alone; None for anything else: not a PNG, damaged,
     animated, too large, or bigger than MAX_SIDE either way."""
@@ -109,6 +132,65 @@ def clean(data: bytes) -> bytes | None:
                           for k in DRAWING_CHUNKS if k in chunks)
 
 
+class _Lines:
+    """Open HTTPS connections, kept between downloads."""
+
+    def __init__(self) -> None:
+        self._idle: list[tuple[float, str, http.client.HTTPSConnection]] = []
+        self._lock = threading.Lock()
+        self._context: ssl.SSLContext | None = None
+
+    def _take(self, host: str) -> http.client.HTTPSConnection | None:
+        with self._lock:
+            now = time.monotonic()
+            old = [line for line in self._idle if now - line[0] > IDLE]
+            self._idle = [line for line in self._idle if now - line[0] <= IDLE]
+            found = next((line for line in reversed(self._idle) if line[1] == host), None)
+            if found:
+                self._idle.remove(found)
+        for line in old:
+            line[2].close()
+        return found[2] if found else None
+
+    def _new(self, host: str) -> http.client.HTTPSConnection:
+        with self._lock:
+            if self._context is None:
+                self._context = ssl.create_default_context()
+        return http.client.HTTPSConnection(host, timeout=TIMEOUT, context=self._context)
+
+    def fetch(self, url: str, fresh: bool = False) -> bytes:
+        """The file at ``url``; raises what ``urlopen`` does. ``fresh``: not on a kept connection, which may be dead."""
+        headers = {"User-Agent": "PokeUDS"}
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme != "https" or urllib.request.getproxies().get("https"):      # urllib knows how to use a proxy
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as reply:  # noqa: S310
+                return reply.read(MAX_BYTES + 1)
+        kept = None if fresh else self._take(parts.netloc)
+        for line in ([kept] if kept else []) + [None]:
+            line, reused = line or self._new(parts.netloc), line is not None
+            try:
+                line.request("GET", parts.path, headers=headers)
+                reply = line.getresponse()
+                data = reply.read(MAX_BYTES + 1)
+            except (OSError, http.client.HTTPException) as exc:
+                line.close()
+                if reused and not isinstance(exc, TimeoutError):
+                    continue                              # the server had closed it: a new one
+                raise exc if isinstance(exc, OSError) else OSError(str(exc)) from exc
+            if reply.isclosed() and not reply.will_close:
+                with self._lock:
+                    self._idle.append((time.monotonic(), parts.netloc, line))
+            else:
+                line.close()
+            if reply.status != 200:
+                raise urllib.error.HTTPError(url, reply.status, reply.reason, reply.headers, None)
+            return data
+        raise OSError("no connection")
+
+
+LINES = _Lines()
+
+
 class SpriteCache:
     def __init__(self, folder: Path | None = None, base: str = BASE) -> None:
         self.folder = Path(folder) if folder else data_dir() / "sprites"
@@ -117,7 +199,12 @@ class SpriteCache:
         self._offline_until = 0.0
         self._failures = 0                                # downloads failed in a row (any sprite)
         self._memory: dict[tuple[int | str, bool], bytes] = {}
-        self._slots = threading.BoundedSemaphore(4)
+        self._slots = threading.BoundedSemaphore(SLOTS)
+        self._lock = threading.Lock()
+        self._asked = 0                                   # sprites on show whose download is under way
+        self._stock: deque[tuple[int | str, bool]] = deque()
+        self._stockers = 0
+        self._stock_failures = 0
 
     def _path(self, key: int | str, shiny: bool) -> Path:
         return self.folder / ("shiny" if shiny else "normal") / f"{key}.png"
@@ -155,31 +242,97 @@ class SpriteCache:
             return data
         if not self.online or self.missing(key, shiny) or time.monotonic() < self._offline_until:
             return None
-        with self._slots:
-            if (data := self.cached(key, shiny)) is not None:
-                return data
-            return self._download(key, shiny)
+        with self._lock:
+            self._asked += 1
+        try:
+            with self._slots:
+                if (data := self.cached(key, shiny)) is not None:
+                    return data
+                return self._download(key, shiny)
+        finally:
+            with self._lock:
+                self._asked -= 1
+
+    def stock(self, wanted: Iterable[tuple[int | str, bool]]) -> None:
+        """Download these (key, shiny) in the background, in this order, those not here yet; in place of what an earlier
+        call still had to fetch. Quiet: a failure is not tried again, and STOCK_FAILURES of them end the run."""
+        if not self.online or time.monotonic() < self._offline_until:
+            return
+        with self._lock:
+            self._stock = deque(wanted)
+            self._stock_failures = 0
+            new = STOCKERS - self._stockers if self._stock else 0
+            self._stockers += new
+        for _ in range(new):
+            threading.Thread(target=self._stocker, daemon=True, name="sprite-stock").start()
+
+    def _stocker(self) -> None:
+        while True:
+            with self._lock:
+                if not self._stock or not self.online or self._stock_failures >= STOCK_FAILURES:
+                    self._stock.clear()
+                    self._stockers -= 1
+                    return
+                wanted = None if self._asked else self._stock.popleft()
+            if wanted is None:                            # one on show comes first
+                time.sleep(0.05)
+                continue
+            key, shiny = wanted
+            if self._path(key, shiny).exists() or self.missing(key, shiny):
+                continue
+            try:
+                self._keep(key, shiny, LINES.fetch(self._url(key, shiny)))
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    self._none(key, shiny)
+                else:
+                    self._stock_failures += 1
+            except (OSError, ValueError):
+                self._stock_failures += 1
+
+    def _url(self, key: int | str, shiny: bool) -> str:
+        return f"{self.base}/{'shiny/' if shiny else ''}{key}.png"
+
+    @staticmethod
+    def _ask(url: str) -> bytes:
+        """The file at ``url``, from whichever answers first: a kept connection or, when that takes longer than HURRY,
+        a new one as well."""
+        answers: queue.SimpleQueue[bytes | Exception] = queue.SimpleQueue()
+
+        def ask(fresh: bool) -> None:
+            try:
+                answers.put(LINES.fetch(url, fresh))
+            except Exception as exc:
+                answers.put(exc)
+
+        def start(fresh: bool) -> None:
+            threading.Thread(target=ask, args=(fresh,), daemon=True, name="sprite-ask").start()
+
+        start(False)
+        try:
+            answer = answers.get(timeout=HURRY)
+        except queue.Empty:
+            start(True)
+            answer = answers.get()
+            if isinstance(answer, Exception) and getattr(answer, "code", 0) != 404:
+                answer = answers.get()                    # one failed: the other may still bring it
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def _download(self, key: int | str, shiny: bool) -> bytes | None:
-        url = f"{self.base}/{'shiny/' if shiny else ''}{key}.png"
-        path = self._path(key, shiny)
-        request = urllib.request.Request(url, headers={"User-Agent": "PokeUDS"})
+        url = self._url(key, shiny)
         raw = None
         for attempt in range(TRIES):
             if attempt:
                 time.sleep(RETRY_PAUSE * attempt)
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:   # noqa: S310 - a fixed https address
-                    raw = reply.read(MAX_BYTES + 1)
+                raw = self._ask(url)
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:                       # PokeAPI has no such sprite (a 403 or 429 is a limit)
                     self._failures = 0
-                    try:
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                        path.with_suffix(".none").touch()
-                    except OSError:
-                        pass
+                    self._none(key, shiny)
                     return None
             except (OSError, ValueError):                 # no network, DNS, a timeout, a reset
                 pass
@@ -190,6 +343,20 @@ class SpriteCache:
                 self._failures = 0
             return None
         self._failures = 0
+        return self._keep(key, shiny, raw)
+
+    def _none(self, key: int | str, shiny: bool) -> None:
+        """PokeAPI has no such sprite: remembered for MISSING_TTL."""
+        path = self._path(key, shiny)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.with_suffix(".none").touch()
+        except OSError:
+            pass
+
+    def _keep(self, key: int | str, shiny: bool, raw: bytes) -> bytes | None:
+        """A downloaded sprite, cleaned, in memory and on disk; None when it is not a PNG to trust."""
+        path = self._path(key, shiny)
         data = clean(raw)
         if data is None:
             return None

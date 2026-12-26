@@ -23,7 +23,7 @@ from .. import theme as t
 from ..translate import translate
 from .common import View, redraw, update
 from .pickbox import pick, pick_box, quiet, set_value  # noqa: F401  (pick: the builder's typed-text rule)
-from .sprite import prefetch, sprite
+from .sprite import prefetch, sprite, stock
 
 ANY = "-"
 NONE = "0"                              # a move slot or held item left empty
@@ -75,6 +75,7 @@ class BuilderPanel(View):
         # Drawn in place when only they change (_show_species): a redraw of the whole builder re-sends every pick
         # box's thousands of entries, which made each pick lag (2026-11-23).
         self.preview = ft.Container()
+        self.stocked = ""                  # the game whose sprites are being fetched ahead
         self.move_boxes: list[ft.Dropdown] = []
 
     @property
@@ -574,6 +575,9 @@ class BuilderPanel(View):
         w = self.wish
         shiny = w.shiny and builder.generation(w.game) >= 2
         shown = sprite(self.app, w.species, shiny=shiny, size=112)
+        if self.stocked != w.game or isinstance(shown.content, ft.Shimmer):     # the second: not all came, or not yet
+            self.stocked = w.game
+            stock(GAMES[w.game][2], w.species, shiny=builder.generation(w.game) >= 2)
         if builder.generation(w.game) >= 2:
             prefetch(w.species, shiny=not shiny)        # the other colour, so the Shiny switch shows it at once
         return shown

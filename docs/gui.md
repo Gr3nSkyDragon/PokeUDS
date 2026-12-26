@@ -288,9 +288,15 @@ old `PokeUDS.exe` out of it cannot start, so cannot update: put the exe back, or
 
 The builder's preview, the bank (each row and the chosen Pokemon) and Mystery Gift (each card and the gift)
 show the Pokemon's sprite, shiny when it is. They come from PokeAPI's sprite collection
-(github.com/PokeAPI/sprites, as pokeldn's app gets its own): none ship with PokeUDS; each is downloaded the
-first time it is shown and kept in `<data>/sprites` (`normal/`, `shiny/`). Gen 6/7 forms with a look of their
+(github.com/PokeAPI/sprites, as pokeldn's app gets its own): none ship with PokeUDS; each is downloaded
+once, when it is first shown or ahead of that, and kept in `<data>/sprites` (`normal/`, `shiny/`). Gen 6/7 forms with a look of their
 own (Alolan forms, Unown's letters, Rotom, Arceus's types...) get theirs; other forms show the species.
+
+A sprite on its way shows a highlight moving over its place, as pokeldn's does. Measured on Windows in 2026-12, a sprite
+took 690 ms, 390 of them to open its connection: connections are now kept, a reply that takes over 450 ms is asked for on a
+second one too, and the first answer counts. Opening the builder also downloads the rest of the game's sprites behind it
+(up to about 1,900 of 0.9 KB each for Sun and Moon), those near the chosen species first, giving way to any on show; a
+species picked after that shows at once.
 
 A sprite is never needed: offline, the preview keeps a placeholder and the app does not ask again for a minute;
 a sprite PokeAPI does not have is not asked for again for a week. Only a small, plain PNG is kept, rebuilt from
