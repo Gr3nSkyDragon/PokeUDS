@@ -79,9 +79,9 @@ def redraw(app, place: ft.Container, build: Callable[[], ft.Control]) -> None:
 
 
 class View:
-    """A page, or a panel inside one: ``build`` returns its controls; ``refresh`` draws them again in place. Drawing again is quick when what
-    did not change stays the same controls (gui/views/rows.py says why): a page with a long list keeps its scrolling
-    parts and its rows, and makes only the rest anew."""
+    """A page, or a panel inside one: ``build`` returns its controls; ``refresh`` draws them again in place. That is
+    quick when what did not change stays the same controls (gui/views/rows.py says why): a page with a long list keeps
+    its scrolling parts and its rows, and makes only the rest anew."""
 
     key = ""
     label = ""

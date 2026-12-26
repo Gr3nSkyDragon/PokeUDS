@@ -1,5 +1,6 @@
 """The Builder's wishes and trainer, and the page built headless (PKHeX itself: tests/test_pkhex.py)."""
 
+import asyncio
 import threading
 
 import pytest
@@ -160,7 +161,7 @@ def test_gifts_page_builds_headless(tmp_path, monkeypatch):
     view.control()                                   # with the result panel
     view._keep(None)
     assert view.saved and view.saved.species == "Rayquaza" and view.saved.source == "gift"
-    view._customize(None)                            # the official card into the editor
+    asyncio.run(view._customize(None))               # the official card into the editor
     assert view.mode == "custom" and view.editor.f["species"] == 384 and view.editor.f["shiny"] == "always"
     lists = pkhex.shared().lists("oras")
     view.editor.lists["oras"], view.editor.texts["oras"] = lists, [(43, 233, ["An example"])]

@@ -8,11 +8,10 @@ lag (2026-11-23; pokeldn met the same, its docs/gui.md, Performance):
 - The window keeps every entry of every box built, and rebuilds a box's whole list whenever the box changes: its
   focus, its value, a key typed. Seven long boxes held about 340 MB in the window (476 MB with the builder open, 140
   without) and made each click and pick slow. A box of ``LAZY_FROM`` entries or more holds its own entry alone until
-  the pointer first comes over it (or Tab focuses it), and keeps its whole list from then on: only the boxes used are
-  in the window in full (148 MB with the builder opened), and only theirs are made at all: a page of long boxes is
-  built as fast as one of short ones. It never gives the list back: the menu its arrow opens
-  leaves the box unfocused and the pointer off it, so a box that looked unused had its open menu closed under the
-  player (2026-11-23). pokeldn keeps its long boxes in a closed panel to the same end.
+  the pointer first comes over it (or Tab focuses it), and keeps its whole list from then on: only the entries of the
+  boxes used are made, and are in the window (148 MB with the builder opened). It never gives the list back: the menu
+  its arrow opens leaves the box unfocused and the pointer off it, so a box that looked unused had its open menu
+  closed under the player (2026-11-23). pokeldn keeps its long boxes in a closed panel to the same end.
 - Flet ends an event handler that calls no ``update()`` with an update of the whole page, a diff of every entry in
   Python: 50 to 190 ms each. Every box reports its text when it reaches the window, so opening the builder queued
   about a second of them before a click was handled, and each pick or key added one. The box's handlers call

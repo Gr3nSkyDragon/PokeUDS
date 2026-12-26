@@ -21,6 +21,7 @@ official cards, card files and custom cards (a Pokemon or an item), sent over DS
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import flet as ft
@@ -391,24 +392,26 @@ class GiftsView(View):
         else:
             self.game, self.mode = game, "custom"
 
-    def _customize(self, e) -> None:
+    async def _customize(self, e) -> None:
         """Open the card on show in the editor, to change anything on it."""
-        g = self.gift
+        g, game = self.gift, self.helper_game
         if g is None:
             return
         from pokeuds import pkhex
 
         try:
-            fields = pkhex.shared().card_fields(self.helper_game, data=g.card_data)
+            fields = await asyncio.to_thread(lambda: pkhex.shared().card_fields(game, data=g.card_data))
         except ValueError as exc:
             self._say(str(exc), t.BAD)
             self.refresh()
+            return
+        if self.gift is not g:                  # another card was chosen meanwhile
             return
         if fields.get("kind") not in ("pokemon", "item", "bp", "beans"):
             self._say("This card's kind cannot be edited here.", t.WARN)
             self.refresh()
             return
-        self.editor.load_fields(self.helper_game, giftfile.unreceived(fields), name=g.card.get("title", ""))
+        self.editor.load_fields(game, giftfile.unreceived(fields), name=g.card.get("title", ""))
         self.mode = "custom"
         self.refresh()
 
