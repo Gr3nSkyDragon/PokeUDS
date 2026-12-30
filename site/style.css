@@ -44,7 +44,7 @@ body {
 
 a { color: var(--accent-hover); text-decoration: none; }
 a:hover { text-decoration: underline; }
-main p a, main li a, .promo a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+main p a, main li a, .doc td a, .doc th a, .promo a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 code { font-family: var(--mono); font-size: .88em; background: var(--raised); color: var(--text); padding: .1em .4em; border-radius: 5px; }
 pre { background: #0c0e12; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0 0 12px; }
 pre code { background: none; padding: 0; font-size: 13px; line-height: 1.55; color: var(--soft); }
@@ -314,6 +314,29 @@ table { border-collapse: collapse; width: 100%; }
 .lost { padding-top: 96px; padding-bottom: 40px; }
 .lost h1 { font-size: clamp(38px, 5vw, 58px); font-weight: 680; letter-spacing: -.025em; }
 
+/* docs/: scripts/build_docs.py */
+.docs { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 56px; align-items: start; padding-top: 48px; }
+.docs-nav { position: sticky; top: 92px; display: grid; gap: 2px; }
+.docs-nav a { color: var(--muted); font-size: 15px; padding: 8px 12px; border-radius: 9px; }
+.docs-nav a:hover { color: var(--text); text-decoration: none; background: var(--hairline); }
+.docs-nav a[aria-current] { color: var(--text); background: var(--accent-soft); font-weight: 600; }
+.doc { max-width: 800px; overflow-wrap: break-word; }
+.doc h1 { font-size: clamp(32px, 4.4vw, 46px); font-weight: 680; letter-spacing: -.025em; }
+.doc h2 { font-size: 26px; margin: 52px 0 14px; }
+.doc h3 { font-size: 20px; margin: 34px 0 10px; }
+.doc h4 { color: var(--text); font-size: 17px; margin: 26px 0 8px; }
+.doc p { margin: 0 0 14px; }
+.doc > ul, .doc > ol { margin: 0 0 16px; padding-left: 24px; }
+.doc li { margin-bottom: 7px; }
+.doc li::marker { color: var(--accent-hover); }
+.doc strong { color: var(--text); }
+.doc .table-scroll { margin: 0 0 20px; }
+.doc .plain tbody th { white-space: normal; }
+.doc > .aside { margin-top: 48px; }
+.toc { margin: 22px 0 26px; padding: 0 18px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.toc summary { cursor: pointer; color: var(--text); font-weight: 600; padding: 11px 0; }
+.toc ul { margin: 0; padding: 0 0 12px 20px; }
+
 /* narrow screens */
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; padding-top: 48px; gap: 36px; }
@@ -343,6 +366,11 @@ table { border-collapse: collapse; width: 100%; }
   .promo-inner { padding: 0 0 0 14px; }
   .promo-close { width: 44px; height: 44px; }
   .foot nav { gap: 0 22px; }
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 28px; }
+  .docs-nav { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
+  .docs-nav a { border: 1px solid var(--border); min-height: 44px; }
+  .doc .plain tbody td { display: block; }
+  .doc .plain tbody td::before { display: block; font-size: 13px; }
   .steps { grid-template-columns: 1fr; }
   .section { padding-top: 72px; }
   .foot-inner { grid-template-columns: 1fr; }

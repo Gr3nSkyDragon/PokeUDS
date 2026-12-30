@@ -5,8 +5,8 @@ The iOS app runs the desktop app's own interface on an iPhone or iPad, the same 
 in this folder is iOS's. It is adapted from [pokeldn](https://github.com/Decryptu/pokeldn)'s iOS app (AGPL-3.0),
 which works the same way.
 
-Status: experimental. The Python side's tests pass off iOS (`tests/test_ios.py`, `tests/test_ble.py`). The app has
-not been built yet (it needs a Mac), and has not run on a phone or traded.
+Status: experimental. The Python side's tests pass off iOS (`tests/test_ios.py`, `tests/test_ble.py`). On an
+iPhone, only Gen 5 Mystery Gifts have been tested, and one can still stop partway; it has not traded yet.
 
 ## The board, over Bluetooth
 

@@ -59,18 +59,19 @@ board plugs into the phone's USB-C port (a USB-C to USB-C cable, or an OTG adapt
 Settings first). The app asks for USB access when the board is plugged in; tap **Allow**. It is the same app with the
 pages one at a time: a tab bar at the bottom (Trade, Gifts, GTS, Bank, and More for the rest). The GBA page and the
 USB Wi-Fi adapter are not in it. It does not update itself: when a new version is out, More shows **Update**, which
-opens the release page; install the new APK over the old one, which keeps your bank and settings. No trade has been
-tried on a real phone yet ([Phones](gui.md#phones), [the Android app](../examples/android/README.md)).
+opens the release page; install the new APK over the old one, which keeps your bank and settings. It is still
+being tested on real phones ([Phones](gui.md#phones), [the Android app](../examples/android/README.md)).
 
-### iPhone and iPad (experimental, not yet tried)
+### iPhone and iPad (experimental)
 
 `PokeUDS-ios.ipa` is unsigned: install it with AltStore or SideStore, which sign it with your own Apple ID. To be
 told of updates, add the source `https://gr3nskydragon.github.io/PokeUDS/altstore.json` in AltStore or SideStore
 (Sources, +) and install from there. An iPhone cannot use a USB serial device, so the app reaches the board over
 **Bluetooth LE**; the board needs USB only for power (a charger or power bank). That needs an ESP32-S3, C3, C6 or
 classic ESP32 (the S2 has no Bluetooth) running the Bluetooth firmware, 2.1-ble: install it once from the desktop
-app's Board page, **Install 2.1-ble (Bluetooth, for iPhone)**. It carries the 3DS and DS sides of 2.1-uds; no trade
-has been tried over Bluetooth yet ([the iOS app](../examples/ios/README.md)).
+app's Board page, **Install 2.1-ble (Bluetooth, for iPhone)**. It carries the 3DS and DS sides of 2.1-uds. Only Gen 5
+Mystery Gifts have been tested on an iPhone so far, and one can still stop partway
+([known issue](troubleshooting.md#trades-and-gifts)); no trade has been tried over Bluetooth yet ([the iOS app](../examples/ios/README.md)).
 
 ### Linux and from source
 
@@ -139,12 +140,9 @@ What the console sends lands in the **Bank** and in the `received` folder. The [
 
 ## When something goes wrong
 
-- Read the **session panel** first: **Before you start** lists what is missing, and **Radio** says whether the board
-  or adapter answers (**Check** asks it again).
-- **Output** shows what PokeUDS did. **Copy the log** puts the whole log on the clipboard; every run's log is also
-  kept in the logs folder (`Data/logs` beside the Windows app).
-- A board that stops answering: unplug it, plug it back in, and check it on the **Board** page.
-- Report a problem, with the log, on [GitHub](https://github.com/Gr3nSkyDragon/PokeUDS/issues).
+Read the **session panel** first: **Before you start** lists what is missing, and **Radio** says whether the board or
+adapter answers. [Troubleshooting](troubleshooting.md) has the common problems, the known issues and how to report a
+new one.
 
 ## Updates
 

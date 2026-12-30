@@ -1,4 +1,4 @@
-# Mystery Gift: how feasible?
+# Mystery Gift
 
 What each game PokeUDS covers can receive as a Mystery Gift, over which link, and whether PokeUDS could
 stand in for the distributor; how pokeldn does it for the Switch; and what PokeUDS does today: cards
@@ -12,7 +12,7 @@ OPSSR signature are decoded and reproduced).
 |---|---|---|---|
 | Red / Blue / Yellow (VC) | (none) | Gen 1 has no Mystery Gift | no |
 | Gold / Silver / Crystal (VC) | the 3DS's **infrared** port, between two consoles | items and decorations | no: infrared, not wireless |
-| X / Y, Omega Ruby / Alpha Sapphire | **local wireless** from a distributor (store and event distributions), and the internet | Pokemon, items | possibly: the radio side is the same UDS PokeUDS speaks; the gift protocol is unknown |
+| X / Y, Omega Ruby / Alpha Sapphire | **local wireless** from a distributor (store and event distributions), and the internet | Pokemon, items | yes: the format is decoded, and a retail X has received a gift from PokeUDS (see below) |
 | Sun / Moon, Ultra Sun / Ultra Moon | **local wireless** from a distributor (event distributions), and the internet | Pokemon, items, Festival Coins, Poke Beans, BP | yes: the beacon and the OPSSR signature are decoded; PokeUDS signs its Gen 7 cards (see below) |
 | Diamond / Pearl / Platinum, HeartGold / SoulSilver, Black / White, Black 2 / White 2 (DS) | **DS local wireless** from a distributor, and Nintendo WFC (Wi-Fi, closed in 2014) | Pokemon, items, Gen 4 seals, accessories and Pokétch apps | yes, over DS local wireless (below): working, Gen 4 and Gen 5 (2026-11-17) |
 
@@ -61,8 +61,7 @@ against every full file PKHeX.Core embeds (422 Gen 6, 801 Gen 7):
 | Offset | Size | Holds |
 |---|---|---|
 | 0x000 | 4 | the games that may receive it: bits 1 X / Sun, 2 Y / Moon, 4 Alpha Sapphire / Ultra Sun, 8 Omega Ruby / Ultra Moon (0x001-0x003 zero in all) |
-| 0x004 | 0x1FA | the distribution text the receiving screen shows: UTF-16, `
-` line breaks, NUL-terminated (up to 506 bytes seen) |
+| 0x004 | 0x1FA | the distribution text the receiving screen shows: UTF-16, `\n` line breaks, NUL-terminated (up to 506 bytes seen) |
 | 0x1FE | 1 | 1: a halo effect while receiving (7 Gen 6 cards, 17 Gen 7, Marshadow and Ash's Pikachu among them) |
 | 0x1FF | 1 | the language it is limited to; 0 any (0 in all) |
 | 0x200 | 1 | 1: receivable once a day (mostly, not always, the Gen 7 card's own once-a-day flag) |

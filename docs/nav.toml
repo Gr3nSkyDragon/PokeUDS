@@ -15,6 +15,11 @@ title = "Hardware"
 group = "use"
 
 [[page]]
+file = "troubleshooting.md"
+title = "Troubleshooting"
+group = "use"
+
+[[page]]
 file = "pkhex.md"
 title = "PKHeX and building Pokemon"
 group = "use"

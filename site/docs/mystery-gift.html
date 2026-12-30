@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<!-- Generated from docs/mystery_gift.md by scripts/build_docs.py: edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mystery Gifts over local wireless · PokeUDS</title>
+<meta name="description" content="How PokeUDS sends Mystery Gifts to Gen 4, 5, 6 and 7 Pokémon games over local wireless, what has been tested, and how the gift formats work.">
+<link rel="canonical" href="https://pokeuds.com/docs/mystery-gift">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PokeUDS">
+<meta property="og:title" content="Mystery Gifts over local wireless · PokeUDS">
+<meta property="og:description" content="How PokeUDS sends Mystery Gifts to Gen 4, 5, 6 and 7 Pokémon games over local wireless, what has been tested, and how the gift formats work.">
+<meta property="og:url" content="https://pokeuds.com/docs/mystery-gift">
+<meta property="og:image" content="https://pokeuds.com/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101318">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="bar-inner">
+    <a class="brand" href="/" aria-label="PokeUDS home">
+      <img src="/assets/icon.png" alt="" width="28" height="28">
+      <span>PokeUDS</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="/#games">Games</a>
+      <a href="/#features">Features</a>
+      <a href="/#boards">Boards</a>
+      <a href="/docs/">Docs</a>
+    </nav>
+    <a class="icon-link" href="https://github.com/Gr3nSkyDragon/PokeUDS" aria-label="PokeUDS on GitHub">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <a class="btn btn-primary btn-small" href="/#download">Download</a>
+    <details class="menu" data-menu>
+      <summary>Menu</summary>
+      <nav aria-label="Sections">
+        <a href="/#games">Games</a>
+        <a href="/#features">Features</a>
+        <a href="/#boards">Boards</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="wrap docs">
+  <nav class="docs-nav" aria-label="Documentation">
+      <a href="/docs/">Setup guide</a>
+      <a href="/docs/hardware">Hardware</a>
+      <a href="/docs/mystery-gift" aria-current="page">Mystery Gifts</a>
+      <a href="/docs/troubleshooting">Troubleshooting</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/tree/main/docs">More on GitHub</a>
+  </nav>
+  <article class="doc">
+    <h1>Mystery Gift</h1>
+    <details class="toc">
+      <summary>On this page</summary>
+      <ul>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#gen-2-virtual-console-infrared">Gen 2 (Virtual Console): infrared</a></li>
+      <li><a href="#gen-6-and-7-local-wireless">Gen 6 and 7: local wireless</a></li>
+      <li><a href="#gen-4-and-5-ds-the-gift-files">Gen 4 and 5 (DS): the gift files</a></li>
+      <li><a href="#gen-4-and-5-ds-local-wireless">Gen 4 and 5 (DS): local wireless</a></li>
+      <li><a href="#what-works-today">What works today</a></li>
+      </ul>
+    </details>
+<p>What each game PokeUDS covers can receive as a Mystery Gift, over which link, and whether PokeUDS could
+stand in for the distributor; how pokeldn does it for the Switch; and what PokeUDS does today: cards
+read, made and checked (the Gifts page and <code>pokeuds gift</code>), their Pokemon sent by trade, and Gen 6/7 cards sent over local
+wireless as a distributor sends them (<code>pokeuds gift distribute</code>; the Gen 7 beacon and the distributor's
+OPSSR signature are decoded and reproduced).</p>
+<h2 id="summary">Summary</h2>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">games</th>
+<th scope="col" role="columnheader">Mystery Gift over</th>
+<th scope="col" role="columnheader">what it gives</th>
+<th scope="col" role="columnheader">PokeUDS could distribute?</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Red / Blue / Yellow (VC)</th>
+<td role="cell" data-label="Mystery Gift over"><span>(none)</span></td>
+<td role="cell" data-label="what it gives"><span>Gen 1 has no Mystery Gift</span></td>
+<td role="cell" data-label="PokeUDS could distribute?"><span>no</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Gold / Silver / Crystal (VC)</th>
+<td role="cell" data-label="Mystery Gift over"><span>the 3DS's <strong>infrared</strong> port, between two consoles</span></td>
+<td role="cell" data-label="what it gives"><span>items and decorations</span></td>
+<td role="cell" data-label="PokeUDS could distribute?"><span>no: infrared, not wireless</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">X / Y, Omega Ruby / Alpha Sapphire</th>
+<td role="cell" data-label="Mystery Gift over"><span><strong>local wireless</strong> from a distributor (store and event distributions), and the internet</span></td>
+<td role="cell" data-label="what it gives"><span>Pokemon, items</span></td>
+<td role="cell" data-label="PokeUDS could distribute?"><span>yes: the format is decoded, and a retail X has received a gift from PokeUDS (see below)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Sun / Moon, Ultra Sun / Ultra Moon</th>
+<td role="cell" data-label="Mystery Gift over"><span><strong>local wireless</strong> from a distributor (event distributions), and the internet</span></td>
+<td role="cell" data-label="what it gives"><span>Pokemon, items, Festival Coins, Poke Beans, BP</span></td>
+<td role="cell" data-label="PokeUDS could distribute?"><span>yes: the beacon and the OPSSR signature are decoded; PokeUDS signs its Gen 7 cards (see below)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Diamond / Pearl / Platinum, HeartGold / SoulSilver, Black / White, Black 2 / White 2 (DS)</th>
+<td role="cell" data-label="Mystery Gift over"><span><strong>DS local wireless</strong> from a distributor, and Nintendo WFC (Wi-Fi, closed in 2014)</span></td>
+<td role="cell" data-label="what it gives"><span>Pokemon, items, Gen 4 seals, accessories and Pokétch apps</span></td>
+<td role="cell" data-label="PokeUDS could distribute?"><span>yes, over DS local wireless (below): working, Gen 4 and Gen 5 (2026-11-17)</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>The Switch games' local gifts run over LDN, which is pokeldn's territory; the 3DS games use UDS.</p>
+<h2 id="gen-2-virtual-console-infrared">Gen 2 (Virtual Console): infrared</h2>
+<p>On the Game Boy Color, Mystery Gift used the cartridge-to-cartridge infrared port. The 3DS Virtual
+Console keeps it by routing it through the 3DS's own infrared transceiver (pret's pokecrystal builds the
+VC version with patches around <code>Infrared_ExchangeMysteryGiftData</code>). Two 3DS consoles running Gold,
+Silver or Crystal can exchange gifts face to face; there is no wireless path.</p>
+<p>PokeUDS's radios (an ESP32-S3's Wi-Fi, a USB Wi-Fi adapter) cannot reach the infrared port. Doing it
+would need infrared hardware on the PC side, the 3DS infrared framing the VC emulator uses, and Gen 2's
+gift exchange on top. What it would give, items and decorations from a fixed table, is small. <strong>Not
+worth pursuing</strong>; Gen 2 trades already deliver any Pokemon or held item.</p>
+<h2 id="gen-6-and-7-local-wireless">Gen 6 and 7: local wireless</h2>
+<h3 id="what-is-known">What is known</h3>
+<ul>
+<li><strong>The containers.</strong> A gift as a distributor sends it is a &quot;full&quot; file: <strong>784 bytes (0x310)</strong>, a
+<strong>520-byte (0x208) distribution header</strong> followed by the <strong>264-byte (0x108) card</strong> (PKHeX.Core's
+<code>WC6Full</code> / <code>WC7Full</code>, <code>GiftStart</code> = 0x208). The header is mapped below (&quot;The full file&quot;). The card is
+the familiar <code>.wc6</code> / <code>.wc7</code>: card ID, title, date, the Pokemon or item, and its flags (one per save, once
+a day, already received). Event archives keep most cards in both forms.</li>
+<li><strong>The link.</strong> All 3DS local wireless is UDS, so a local distribution is UDS: either a session the game
+joins (as with the PSS and the Festival Plaza), or beacons alone, as Sword and Shield do it (next
+section). PokeUDS has both sides: beacons it sends on its own timer, and the join, CCMP and data channels.</li>
+<li><strong>The games' side.</strong> Receiving is a menu in each game's Mystery Gift: the game looks for a nearby
+distribution, lists what it finds, and saves the card it accepts. A Gen 6/7 game cannot distribute; only
+Nintendo's distribution software (official, event-only) does.</li>
+<li><strong>What X looks for</strong> (Pokemon X in Azahar, Mystery Gift &gt; Get via Local Wireless, about 70 s with nothing
+in range, 2026-11-05): it starts UDS and only scans, never hosts, polling the beacons every 0.3 s for
+<strong>comm id 0x00055D10</strong>, the PSS's own (profiles/xy.toml), with <strong>network id 255</strong> (any) and no MAC
+filter. So a distribution is a network of the Gen 6 comm id, told apart from the PSS presence (id 2) and
+the trade network (id 1) by its beacon data (below, &quot;The Gen 6 distribution, on the air&quot;). Gen 7 not
+looked at yet.</li>
+</ul>
+<h3 id="the-full-file">The full file</h3>
+<p>The header, as Project Pokemon mapped it from RAM dumps of local wireless events (theSLAYER, 2017), checked
+against every full file PKHeX.Core embeds (422 Gen 6, 801 Gen 7):</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">Offset</th>
+<th scope="col" role="columnheader">Size</th>
+<th scope="col" role="columnheader">Holds</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">0x000</th>
+<td role="cell" data-label="Size"><span>4</span></td>
+<td role="cell" data-label="Holds"><span>the games that may receive it: bits 1 X / Sun, 2 Y / Moon, 4 Alpha Sapphire / Ultra Sun, 8 Omega Ruby / Ultra Moon (0x001-0x003 zero in all)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x004</th>
+<td role="cell" data-label="Size"><span>0x1FA</span></td>
+<td role="cell" data-label="Holds"><span>the distribution text the receiving screen shows: UTF-16, <code>\n</code> line breaks, NUL-terminated (up to 506 bytes seen)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x1FE</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>1: a halo effect while receiving (7 Gen 6 cards, 17 Gen 7, Marshadow and Ash's Pikachu among them)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x1FF</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>the language it is limited to; 0 any (0 in all)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x200</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>1: receivable once a day (mostly, not always, the Gen 7 card's own once-a-day flag)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x201</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>the card's place in a set</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x202</th>
+<td role="cell" data-label="Size"><span>2</span></td>
+<td role="cell" data-label="Holds"><span><strong>CRC-16/CCITT-FALSE</strong> (poly 0x1021, init 0xFFFF, gflnet's) of all 784 bytes with this field zero, little-endian: every one of the 1223 matches</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x204</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>the number of cards in a set (one more than the set holds: receivable once although repeatable)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x205</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>Gen 6: 0x46; Gen 7: a weight for picking from a random set, mostly 0</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x206</th>
+<td role="cell" data-label="Size"><span>2</span></td>
+<td role="cell" data-label="Holds"><span>0x46 0x46</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x208</th>
+<td role="cell" data-label="Size"><span>0x108</span></td>
+<td role="cell" data-label="Holds"><span>the card</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>The game takes a distribution whole (up to 20 full files, 0x310 apart in its memory) and picks from it: at
+random from a random set, else every card. The official distributors check the checksum.</p>
+<p>PokeUDS writes the whole header (<code>services/pkhex/Gifts.cs</code>): an official card gets the header of PKHeX's own
+full file of it (its real distribution text, in its language), byte for byte; a card opened from a full file
+keeps that file's header; a new card gets &quot;&lt;what it gives&gt; will be given to you as a gift!&quot;, the fixed bytes,
+and the card's once-a-day flag. The card editor's <strong>distribution text</strong> and <strong>halo</strong> fields change it, and the
+checksum is always computed anew. A card that several official files share (3 Gen 6, 13 Gen 7, with
+different texts) takes the first one's header.</p>
+<h3 id="how-pokeldn-does-it-and-what-that-suggests">How pokeldn does it, and what that suggests</h3>
+<p>pokeldn has local Mystery Gift working for Sword/Shield (and FireRed/LeafGreen's Mystery Gift over Friend
+on the Switch's GBA releases), and simulated gifts for the Switch games that have none (<a href="https://github.com/Decryptu/pokeldn">pokeldn's
+docs</a>: <code>swsh_gift.md</code>, <code>gift_simulated.md</code>, <code>gifts.md</code>):</p>
+<ul>
+<li><strong>Sword/Shield: the card travels in beacons.</strong> The distributor joins nothing and opens no session. It
+advertises an LDN network whose 384 bytes of advertise data carry the card in fragments (a CRC-16/ARC
+framed body, a ten-byte header with the message length, fragment count and index and a CRC of the
+whole message, 300 bytes of card per fragment: a 720-byte WC8 is three). The receiving game only scans
+(<code>nn::ldn::Scan</code> about forty times a minute, never <code>Connect</code>), reassembles, checks the CRCs and the
+card's own fields, and stores it. <strong>No signature</strong>: CRCs only, so a card built by pokeldn is accepted.
+The beacon side lives in Game Freak's network library (<code>BeaconCommunication</code>).</li>
+<li><strong>Simulated gifts</strong> for Let's Go, BDSP, Legends Arceus, Scarlet/Violet and Legends Z-A, which take no
+local card: the trade host offers a fresh legal copy of an event Pokemon from PKHeX.Core's embedded
+event database, made for the receiving trainer where the card leaves the OT open (&quot;Your OT&quot;).</li>
+<li><strong>Custom gifts</strong>: a form builds a WC8 (Pokemon, egg, items, clothing, BP, money) or an FRLG card, saved
+in pokeldn's <code>.pokegift</code> container or as the native file.</li>
+</ul>
+<p>The 3DS games are by the same developer, on an earlier version of the same library family, so the same
+design is a fair first guess for Gen 6/7: <strong>cards in beacon application data, the receiver scanning
+only.</strong> A UDS beacon carries at most 200 (0xC8) bytes of application data, so a 784-byte full file would
+take at least four fragments. The guess is cheap to test (next sections) and, if it holds, a distributor
+in PokeUDS is mostly beacons, which both radios already send.</p>
+<h3 id="the-gen-6-distribution-on-the-air">The Gen 6 distribution, on the air</h3>
+<p>Read off a real local distribution of card 165 (an Omega Ruby / Alpha Sapphire card); the reassembled message
+matched that event's <code>.wc6full</code> byte for byte. <code>pokeuds/games/gen6/delivery.py</code> has it, with the capture as its test.</p>
+<ul>
+<li>
+<p><strong>The network.</strong> The distributor hosts a UDS network of the Gen 6 comm id <strong>0x00055D10</strong> (X/Y and ORAS alike),
+network id <strong>2</strong>, room for 2, on channel 11, and never needs anyone to join: the game scans. The gift is in the
+beacons' <strong>184 bytes of application data</strong>, one fragment per beacon, the fragments taking turns.</p>
+</li>
+<li>
+<p><strong>A fragment:</strong></p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">Offset</th>
+<th scope="col" role="columnheader">Size</th>
+<th scope="col" role="columnheader">Holds</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">0x00</th>
+<td role="cell" data-label="Size"><span>2</span></td>
+<td role="cell" data-label="Holds"><span>CRC-16/CCITT-FALSE (init 0xFFFF) of bytes 0x02-0xB7, little-endian</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x02</th>
+<td role="cell" data-label="Size"><span>6</span></td>
+<td role="cell" data-label="Holds"><span><code>07 01 18 01 02 41</code> (0x18: the header's size)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x08</th>
+<td role="cell" data-label="Size"><span>8</span></td>
+<td role="cell" data-label="Holds"><span>a distribution id (meaning unknown; PokeUDS sends the one seen)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x10</th>
+<td role="cell" data-label="Size"><span>4</span></td>
+<td role="cell" data-label="Holds"><span>0x5A8 (meaning unknown; the same)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x14</th>
+<td role="cell" data-label="Size"><span>2</span></td>
+<td role="cell" data-label="Holds"><span>the card's id</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x16</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>the number of fragments</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x17</th>
+<td role="cell" data-label="Size"><span>1</span></td>
+<td role="cell" data-label="Holds"><span>this fragment's index</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x18</th>
+<td role="cell" data-label="Size"><span>160</span></td>
+<td role="cell" data-label="Holds"><span>this fragment's slice of the message, the last one padded with zeros</span></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p><strong>The message:</strong> u32 the full file's size (784), u32 the compressed size, then the <code>.wc6full</code> compressed with
+Nintendo's <strong>LZ10</strong> (0x10, a 24-bit size, flag bytes most significant bit first; a reference is a 4-bit length
+less 3 and a 12-bit distance less 1). A typical card compresses to about 300 bytes: two fragments.</p>
+</li>
+<li>
+<p><strong>No signature.</strong> CRCs only, as on the Switch. Whether the game also checks the two unknown header words is
+for a live test to show. The gift data is not encrypted either: the UDS link has AES-CCMP (the keyslot
+0x2D key), but the beacon's application data is the plain LZ10 message, which is why PokeUDS can send a
+Gen 6 gift without any extra key.</p>
+</li>
+</ul>
+<p><code>pokeuds gift distribute xy CARD</code> (or <code>oras</code>) sends a gift this way: a <code>.wc6full</code>, a <code>.wc6</code>, or a card from
+<code>gift list</code>. On the 3DS: Mystery Gift, Receive Gift, Get via Local Wireless.</p>
+<h3 id="the-gen-7-distribution-on-the-air">The Gen 7 distribution, on the air</h3>
+<p>Read off a real Gen 7 distributor (title 00040000001A8900, &quot;Gen 7 Local Distributor&quot;, a modified Sun/Moon)
+in Azahar while it broadcast card 289, the 20th-anniversary Shaymin; two separate runs produced the same
+bytes. <code>pokeuds/games/gen7/delivery.py</code> has it; the capture verified the format during development, and the
+unit-test vector is synthetic (the Python signer reproduces the captured signature byte for byte).</p>
+<ul>
+<li>
+<p><strong>The network.</strong> The distributor hosts a UDS network of the Gen 7 comm id <strong>0x00164810</strong> (Sun/Moon's and
+USUM's, the Festival Plaza's own), network id <strong>2</strong>, room for <strong>2</strong>, on channel <strong>11</strong>, with <strong>200 bytes</strong>
+of application data. The receiving game scans; it never joins.</p>
+</li>
+<li>
+<p><strong>A fragment (200 bytes):</strong></p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">Offset</th>
+<th scope="col" role="columnheader">Size</th>
+<th scope="col" role="columnheader">Holds</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">0x00</th>
+<td role="cell" data-label="Size"><span>2</span></td>
+<td role="cell" data-label="Holds"><span>CRC-16/USB (reflected 0x8005, init 0xFFFF, xorout 0xFFFF) of bytes 0x02-0xC7</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x02</th>
+<td role="cell" data-label="Size"><span>6</span></td>
+<td role="cell" data-label="Holds"><span><code>78 01 02 1E 02 41</code> (constant)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x08</th>
+<td role="cell" data-label="Size"><span>8</span></td>
+<td role="cell" data-label="Holds"><span>a distribution id (the captured distributor's; the same in both runs)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x10</th>
+<td role="cell" data-label="Size"><span>4</span></td>
+<td role="cell" data-label="Holds"><span>0xBA8 (constant in the capture; Gen 6's word was 0x5A8)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x14</th>
+<td role="cell" data-label="Size"><span>4</span></td>
+<td role="cell" data-label="Holds"><span>the card's id (u16), the fragment count (u8), this fragment's index (u8)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x18</th>
+<td role="cell" data-label="Size"><span>160</span></td>
+<td role="cell" data-label="Holds"><span>this fragment's slice of the message, the last one zero-padded</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0xB8</th>
+<td role="cell" data-label="Size"><span>16</span></td>
+<td role="cell" data-label="Holds"><span>zero padding (part of the CRC)</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>The tag is the distributor's own checksum function (0x36D9CC; CRC-16/USB over 198 bytes) and both
+captured fragments matched it during development. PokeUDS computed a different CRC before this, which is
+the likely reason a retail 3DS did not list its distributions at all.</p>
+</li>
+<li>
+<p><strong>The message:</strong> u32 the full file's size (784), u32 the compressed size, then the <code>.wc7full</code> compressed
+with LZ10 and <strong>OPSSR-signed</strong>. Two fragments carry a typical card.</p>
+</li>
+<li>
+<p><strong>The date, corrected by the GDB trace.</strong> The extdata's <code>haishin/1</code> carries date <code>00 00 00</code>, but that is
+not what goes on the air: at split time the app stamps the <strong>event's date</strong> into the card. For card 289
+the runtime full file (captured at <code>0x41D2F0</code>) has date <code>23 c1 02</code> = <strong>2018-05-15</strong> and CRC <code>d2 56</code>,
+differing from the extdata file only at those five bytes. PokeUDS therefore keeps the card's own date and
+CRC by default; <code>gen7.delivery.sanitized</code> remains available for callers that want the date cleared.</p>
+</li>
+<li>
+<p><strong>Game restrictions still apply.</strong> The extdata's Searing Groudon card is version byte <code>2</code> (Moon only);
+a Sun game will not show it, however the date is set. The Chinese Greninja is version <code>15</code> (all games)
+and dated 2016-06-06, which PokeUDS keeps.</p>
+</li>
+<li>
+<p><strong>PokeUDS's beacon:</strong> <code>pokeuds gift distribute sm CARD</code> (or <code>usum</code>) hosts the Gen 7 network, signs the
+compressed message and cycles the fragments; the fragment header (0x02-0x17) matches the capture byte for
+byte.</p>
+</li>
+</ul>
+<p><strong>The signature, solved from the game source.</strong> The source of the Gen 7 game (the <code>niji_project</code> in the
+<code>git_program170525momiji</code> tree) contains <code>NetStatic/NetLib/source/Delivery/Wireless/</code>: the splitter
+(<code>DeliveryWirelessBeaconSplitter.cpp</code>) and the receiver (<code>DeliveryWirelessBeaconBinder.cpp</code>). The splitter
+signs the compressed stream with <code>mw::zorro::OpssrCmcSha1_Sign</code>, overhead 8, RSA-768, using the public key
+<code>0x66B279</code> and the private key <code>0x66B2F7</code>; Nintendo's Zorro readme describes it as <strong>OPSSR with an AES-CMC
+keyed permutation and SHA-1</strong>, and <code>extlib/ctr/CTR_MW-Zorro/tools/sign.pl</code> is the reference implementation.
+The signer keeps the first <code>len(compressed) - 88</code> bytes clear and replaces the last 88 with a <strong>96-byte RSA
+block</strong> that recovers them (the digest's first 8 bytes are part of the signed block), so the signed stream
+is <code>compressed + 8</code> bytes. That is the &quot;8-byte tail&quot;: not a checksum, but the end of the RSA block.</p>
+<p><code>gen7.delivery.opssr_sign</code> is a faithful Python port (AES-CMC, SHA-1, raw RSA-768). It reproduces the real
+distributor's captured message <strong>byte for byte</strong>, including the tail <code>66 33 d7 72 f5 65 00 c5</code>, and
+<code>opssr_verify</code> recovers the compressed stream. The retail game verifies/recoveres the block with the public
+key before decompressing, so PokeUDS now signs every Gen 7 message.</p>
+<p><strong>Where the private key lives.</strong> The 126-byte public key is embedded in <code>gen7/keys.py</code> (it is public).
+The RSA private exponent is <strong>not</strong> in the repository: it is the distributor app's own key, kept in a
+gitignored local file — <code>rsa_d_key.txt</code> next to your <code>aes_keys.txt</code>, or the legacy
+<code>pokeuds/games/gen7/delivery_key.py</code>. Without it the verifier still works, but <code>fragments</code> raises a clear
+error instead of sending an unsigned message.</p>
+<ul>
+<li><strong>Easiest:</strong> run <code>python scripts/extract_gen7_key.py &quot;Gen 7 Local Distributor.cxi&quot; --keys aes_keys.txt</code>
+(a decrypted CCI, <code>.cci</code> or <code>.3ds</code>, or the extracted <code>code.bin</code> work too: the key is found wherever it sits).
+It writes <code>rsa_d_key.txt</code> next to <code>aes_keys.txt</code> (or <code>--out</code>), and PokeUDS reads it there. The GUI's
+Settings page has a <strong>Gen 7 Mystery Gift Key</strong> section below Console keys that asks for the distributor,
+runs the same extraction, lets you choose where to save <code>rsa_d_key.txt</code>, and remembers it. Retail
+Sun/Moon/USUM (and their CIAs/CCIs) contain only the public key — point the script at the distributor
+(00040000001A8900), not at a retail game.</li>
+<li><strong>It is not in <code>aes_keys.txt</code>.</strong> That file holds the console's UDS AES key (keyslot 0x2D) for the
+local-wireless encryption. The OPSSR key is data inside the distributor app.</li>
+<li><strong>In the app:</strong> the private key is the 461-byte PKCS#1 <code>RSAPrivateKey</code> DER at VA <code>0x66B2F7</code> in the app's <code>.code</code>
+(00040000001A8900); the public key is the 126-byte DER at <code>0x66B279</code>. In the decrypted CXI, <code>.code</code>
+starts at file offset <code>0x3000</code> and maps at VA <code>0x100000</code>, so the private DER is at
+<code>0x3000 + (0x66B2F7 - 0x100000) = 0x56E2F7</code>.</li>
+<li><strong>With GodMode9:</strong> dump the installed title's decrypted ExeFS/<code>code.bin</code> (title 00040000001A8900) and
+read <code>0x56B2F7..0x56B4C4</code>; GM9 has no named &quot;extract RSA key&quot; function. The public key is
+<code>0x56B279..0x56B2F7</code>. If you already have the decrypted CXI, reading those offsets is enough.</li>
+<li><strong>Install it:</strong> the extractor writes <code>d=&lt;hex&gt;</code> to <code>rsa_d_key.txt</code>; PokeUDS loads that file
+automatically from beside <code>aes_keys.txt</code>, from the working directory, or from <code>POKEUDS_GEN7_KEY</code>. The
+legacy <code>delivery_key.py</code> (a module with <code>RSA_D</code>) still works if you prefer it.</li>
+</ul>
+<p><strong>Verified on a retail 3DS</strong> (Sun): the real distributor's captured Shaymin message, replayed through
+PokeUDS's own beacons, completes and shows the card. PokeUDS's own message for the same card is now the
+same 314 bytes, signature included.</p>
+<h3 id="what-is-not-known">What is not known</h3>
+<ol>
+<li>Nothing about the signature: the source and the reference tool pin it down, and PokeUDS's output matches
+the real distributor's. The only open point is the game's own <code>bDoVerifySign</code> setting on a retail build
+(it verifies, since the retail receiver recovers the signature before decompressing).</li>
+</ol>
+<p>PokeUDS will not use or point to leaked copies of Nintendo's distribution software.</p>
+<h2 id="gen-4-and-5-ds-the-gift-files">Gen 4 and 5 (DS): the gift files</h2>
+<p>The DS games' Wi-Fi Mystery Gift (&quot;Receive via Wi-Fi&quot;, &quot;Receive via Nintendo WFC&quot;) downloaded a gift file from
+Nintendo's <code>dls1.nintendowifi.net</code>, which closed in 2014. PokeUDS does not stand in for that server (an earlier
+version did; it needed a Wii certificate dump and an open access point, and was never tried on a DS). The files
+matter anyway: DS local wireless (below) carries exactly the same bytes.</p>
+<h3 id="ds-wi-fi-gift-files">DS Wi-Fi gift files</h3>
+<p>The helper makes each official Gen 4/5 card PKHeX.Core embeds (<code>MGDB_G4</code>, <code>MGDB_G5</code>) into the file the game
+downloads, and opens such files again (<code>gift</code> with game <code>dp</code>, <code>pt</code>, <code>hgss</code>, <code>bw</code> or <code>b2w2</code>; its <code>wifi_data</code>).
+Both layouts were worked out by comparing PKHeX's cards with the files dwc_network_server_emulator serves
+(2026-11-12). Of the files PKHeX has the card for, 238 of 240 Gen 4 files and all 52 Gen 5 files match the
+layouts below byte for byte. The two Gen 4 files that differ are both card 153 (one byte in the PGT's
+unencrypted head). All 339 files the helper opened came back byte for byte, including the 47 whose cards PKHeX
+lacks.</p>
+<p><strong>Gen 4 <code>.myg</code>, 936 bytes.</strong></p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">offset</th>
+<th scope="col" role="columnheader">what</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">0x000</th>
+<td role="cell" data-label="what"><span>the card information's first 0x50 bytes (the PCD's 0x104-0x153: its title onward)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x050</th>
+<td role="cell" data-label="what"><span>the 856-byte <code>.pcd</code> as PKHeX writes it, the PGT's Pokemon encrypted as the game keeps it</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>There is no checksum of its own. A card's games are its <code>CardCompatibility</code>, a bit per game id (HeartGold 7,
+SoulSilver 8, Diamond 10, Pearl 11, Platinum 12): <code>0xC00</code> is Diamond and Pearl, <code>0x1D80</code> all five. PKHeX.Core
+26.10.18's <code>PCD.CanBeReceivedByVersion</code> reads it otherwise (no card for Pearl, Platinum or SoulSilver), so the
+helper reads the bits itself.</p>
+<p><strong>Gen 5 <code>.bin</code>, 720 bytes.</strong></p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">offset</th>
+<th scope="col" role="columnheader">what</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">0x000</th>
+<td role="cell" data-label="what"><span>the 204-byte <code>.pgf</code>, its received date (0xAC, four bytes) zero</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x0CC</th>
+<td role="cell" data-label="what"><span>the games that may receive it, u32: the card's <code>RestrictVersion</code> &lt;&lt; 20 (<code>0x300000</code> Black and White, <code>0xC00000</code> Black 2 and White 2; written <code>0xF00000</code> for a card with none). 50 of the 52 files match; the other two are French re-releases sent to all four games</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x0D0</th>
+<td role="cell" data-label="what"><span>the distribution text, 0x1FA bytes: UTF-16, <code>0xFFFE</code> a line break, <code>0xFFFF</code> its end and the fill after it</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x2CA</th>
+<td role="cell" data-label="what"><span>zero in every file seen (as are 0x2CC and 0x2CD); meaning unknown</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x2CB</th>
+<td role="cell" data-label="what"><span>the language it is for: the card's <code>RestrictLanguage</code> (every file); for a card with none, the trainer's</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">0x2CE</th>
+<td role="cell" data-label="what"><span>CRC-16/CCITT-FALSE of bytes 0x000-0x2CD, little-endian (every file)</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>PKHeX keeps a <code>.pgf</code>'s <code>RestrictVersion</code> and <code>RestrictLanguage</code> beside its 204 bytes, not in them: a <code>.bin</code> carries
+both, and a bare <code>.pgf</code> takes them from PKHeX's copy of the same card. A made <code>.bin</code>'s text is what the card gives
+(&quot;Darkrai\nwill be given to you as a gift!&quot;) unless <code>distribution_text</code> is given. The official texts are not in
+PKHeX. A Gen 5 card opened from a <code>.bin</code> is undated, as the file holds it.</p>
+<p>The event galleries keep the same files under other names: a <strong><code>.wc4</code></strong> is a <code>.pcd</code> (856 bytes), sometimes with its
+Pokemon stored unencrypted, which PokeUDS reads either way (all 247 of PKHeX's Gen 4 Pokemon cards read alike both
+ways); a <strong><code>.wc5full</code></strong> is a <code>.bin</code> (720 bytes). Of 100 <code>.wc5full</code> files from Shinygati's collection, 63 are exactly
+what PokeUDS makes; the other 37 were kept after receiving, with a received date and a checksum not renewed, both of
+which PokeUDS puts right before sending.</p>
+<p>Unmeasured: whether the games check anything these files don't show (the three zero bytes), and the gender signs
+and other characters the game draws from its own code points, which the text writer doesn't map.</p>
+<h2 id="gen-4-and-5-ds-local-wireless">Gen 4 and 5 (DS): local wireless</h2>
+<p>The DS games also took gifts from a nearby distributor, as stores and events sent them (Mystery Gift, Receive Gift,
+the wireless option rather than Wi-Fi). The distributor broadcasts 802.11 beacons with Nintendo's DS vendor element
+(OUI <code>00:09:BF</code>); each carries one 112-byte fragment of the gift and the game collects them. Nobody joins.</p>
+<p>PokeUDS's sender (<code>pokeuds/games/ds/delivery.py</code>, <code>pokeuds gift distribute dp|pt|hgss|bw|b2w2</code>, and the Gifts page's
+fifth game, <strong>Nintendo DS</strong>) is ported from Shinygati's
+<a href="https://github.com/Shinygati/PokeLDN-Bluetooth">PokeLDN-Bluetooth</a> fork of pokeldn (AGPL-3.0): <code>Gen4.java</code> and
+<code>Gen5.java</code> for the encoders, <code>firmware/esp32/main/ds_compat.c</code> for the beacon. Those credit an unpublished DS sender.
+<strong>Working</strong> (2026-11-17):</p>
+<ul>
+<li><strong>Gen 4</strong>, PokeUDS's port on a retail DS (an ESP32 on firmware 2.0-uds, sent from the Gifts page): official cards,
+and a custom Gen 4 item card made with PokeUDS's own builder.</li>
+<li><strong>Gen 5</strong>, confirmed by Shinygati, whose sender PokeUDS's is ported from, and with PokeUDS itself by a user in Black
+and Black 2 (reported 2026-11-20).</li>
+<li><strong>Custom cards of both generations</strong>, confirmed by Shinygati with cards made by their own tools, not PokeUDS's
+builder. PokeUDS's own Gen 4 Pokemon cards and custom Gen 5 cards are not yet tried on a DS.</li>
+</ul>
+<p><strong>The gift is the Wi-Fi gift file above</strong>, byte for byte: Gen 4's 936-byte <code>.myg</code>, Gen 5's 720-byte <code>.bin</code>. So every
+card the helper makes for Wi-Fi can go over local wireless too.</p>
+<ul>
+<li><strong>Gen 4:</strong> the <code>.myg</code>'s 16-bit add-and-rotate checksum and the sender's MAC (<code>02:00:00:00:00:01</code>, fixed) make an
+8-byte RC4 key; the encrypted file goes in nine fragments of 104 bytes, and a tenth (index <code>0xFFFF</code>) carries its
+first 0x50 bytes in the clear. Each fragment starts with the checksum, its index and <code>0x3A8</code>. The beacon's GGID
+depends on the cartridge's language: English <code>0x00400318</code>, Japanese <code>0x00000345</code>, Korean <code>0x00C00018</code>; French,
+German, Italian and Spanish <code>0x008000CD</code> to <code>0x008000D0</code>, which the source marks as provisional.</li>
+<li><strong>Gen 5:</strong> the <code>.bin</code> with its received date and used flag cleared, the cartridge's language at 0x2CB and its CRC
+renewed; nine fragments of 84 bytes, each XORed with the LCG stream (0x41C64E6D, 0x6073) under its own key (from
+0x13579BDF by 0x6C078965, +1). Each carries a CRC-16 of the whole fragment and of its data, its index, the
+language and the game mask. GGID <code>0x1380</code>. The fork numbers German 4 and Italian 5; PokeUDS uses PKHeX's numbers
+(Italian 4, German 5), as its <code>.bin</code> does.</li>
+<li><strong>The beacon:</strong> 164 bytes of body, broadcast from and with BSSID the sender's MAC, on channel 7: rates 1 and 2 Mbps,
+the DS parameter set, a TIM, and the vendor element (<code>DD 88 00 09 BF 00</code>, then the GGID, payload size 112, type 0
+for Gen 4 and 1 for Gen 5). The layout is in the module's docstring.</li>
+<li><strong>The pace:</strong> one beacon, one fragment, every 10 ms (Gen 4) or 21 ms (Gen 5), as the fork's firmware sends them.</li>
+</ul>
+<p><strong>No firmware change.</strong> PokeUDS builds each beacon and sends it through the firmware's raw transmit (2.0-uds and 2.1-uds alike)
+(<code>TX_FRAME</code>, at 1 Mbps), paced from the PC. The board's own beacon timer (<code>SET_BEACON</code>) is a fixed 102.4 ms and
+holds one frame, so it is not used. The PC's pace was good enough for the Gen 4 test, so no firmware that cycles
+the fragments itself is planned.</p>
+<p>Still to measure on a DS with PokeUDS itself: White and White 2, the other Gen 4 games, and the European Gen 4 GGIDs.</p>
+<h2 id="what-works-today">What works today</h2>
+<h3 id="cards">Cards</h3>
+<p>The PKHeX helper reads, makes and checks Gen 6/7 cards (<code>services/pkhex/Gifts.cs</code>, docs/pkhex.md):</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">request</th>
+<th scope="col" role="columnheader">what it does</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader"><code>gifts</code></th>
+<td role="cell" data-label="what it does"><span>the official cards PKHeX.Core embeds for a game (one per card, species and form; <code>all</code> for every card, items and revisions too, with their bytes)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader"><code>gift</code></th>
+<td role="cell" data-label="what it does"><span>an official card (by key) or a <code>.wc6</code>/<code>.wc7</code>/full file, made into its Pokemon for the trainer and checked</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader"><code>card</code></th>
+<td role="cell" data-label="what it does"><span>a card from the editor's fields, and the Pokemon it gives</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader"><code>card_fields</code></th>
+<td role="cell" data-label="what it does"><span>any card (official or a file) as the editor's fields, which rebuild it byte for byte</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>PKHeX.Core 26.10.18 carries 838 Gen 6 and 937 Gen 7 cards. A card that names its own OT gives a Pokemon
+traded from that trainer; one that leaves it open makes the receiver the OT (in Gen 7 the card marks this
+with OT gender 3; in Gen 6 only eggs do it). The card reaches the versions in <code>RestrictVersion</code>, a bit
+mask: 1 X / Sun, 2 Y / Moon, 4 Alpha Sapphire / Ultra Sun, 8 Omega Ruby / Ultra Moon, 0 all.</p>
+<h3 id="official-events">Official events</h3>
+<p>The Gifts page lists every card PKHeX.Core carries for the game: Pokemon and eggs, items (the Eon Ticket, the Liberty
+Pass, the Enigma Stone), Battle Points, and Gen 4's other gifts (the Secret Key, Member Card and Oak's Letter,
+Pokéwalker courses, a Pokétch app). Each copy of an event in another language is its own entry. The Azure Flute is not
+in PKHeX's database, so it is not listed; a card file of it opens with <strong>Open a card</strong>.</p>
+<ul>
+<li><strong>Keys:</strong> a Pokemon card keeps the key every PokeUDS has used (card id, species, form: <code>0547-384-0</code>); another
+language's copy of it is <code>-2</code>, <code>-3</code>..., and other cards are named by what they give (<code>0017-secretkey0</code>,
+<code>2046-item574-3</code>). A copy with a title already listed is a revision and is left out (<code>gift list --all</code> shows them).</li>
+<li><strong>Filters</strong>, on one row with the search box: languages (tick several; the list follows each tick), what it gives (<strong>Pokemon/Eggs</strong> or <strong>Items/Key Items</strong>), and for Pokemon, shininess (always, never, may
+be; a fixed PID counts as shiny or not for the card's own OT) and <strong>Non-legendary</strong> or <strong>Legendary/Mythical</strong> (PKHeX's
+lists; sub-legendaries count as legendary). The Pokemon filters go away with Items/Key Items chosen.</li>
+<li><strong>Language</strong> (<code>pokeuds/app/giftlang.py</code>), the first that knows:
+<ol>
+<li><strong>The event archive.</strong> Project Pokemon's <a href="https://github.com/projectpokemon/EventsGallery">EventsGallery</a> keeps
+every Wonder Card in a folder per language. <code>scripts/event_languages.py</code> matches its files to PKHeX's cards by
+fingerprint (the card's bytes less what receiving it changes) and writes only the languages to
+<code>pokeuds/app/data/event_languages.json</code>: 3,035 of the 3,043 cards PKHeX lists (2026-11-19, EventsGallery
+f1f3095). Every real event went out in one language; the few filed under several are PKHeX's placeholders.</li>
+<li><strong>The card</strong>: every Gen 5 card states it, a Gen 4 card through its Pokemon.</li>
+<li><strong>The title</strong>: Japanese, Korean and Chinese by their writing, the European languages by their words (910 right
+of the 956 cards whose language is known, 29 not placed).
+A card none of them places (PKHeX's own &quot;Simulated Pokemon Bank&quot; stand-ins) is listed only with no language ticked.</li>
+</ol>
+</li>
+</ul>
+<p>The list (or the editor) scrolls on its own; the gift panel beside it, with Start sending, stays in view.</p>
+<h3 id="the-gift-pokemon-by-trade-simulated-gifts">The gift Pokemon by trade (simulated gifts)</h3>
+<p>As pokeldn does for the Switch games without local gifts: the card's Pokemon, made as the builder's
+trainer (Trade page, Build one) would receive it, goes into the bank and from there into a trade. The Gifts page has three ways
+in: <strong>Official events</strong> (searchable and filtered, below), <strong>Open a card</strong> (<code>.wc6</code>/<code>.wc7</code>/<code>.wc6full</code>/<code>.wc7full</code>; for the
+DS games <code>.pcd</code>/<code>.wc4</code>/<code>.myg</code> and <code>.pgf</code>/<code>.wc5full</code>/<code>.bin</code>) and <strong>Build your own</strong>; each shows what the card gives, PKHeX's verdict, Keep its Pokemon in the bank, Offer in a trade,
+and Save the card (264 bytes) or the full file (784 bytes). From the command line:</p>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds gift list oras --search rayquaza
+</code></pre>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds gift make oras 0547-384-0 --save-card rayquaza.wc6
+</code></pre>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds gift show sm &quot;Munchlax.wc7&quot; --ot DANA --tid 2468 --sid 1357
+</code></pre>
+<p>What a trade cannot give: items, Festival Coins, Poke Beans and BP, and the card in the game's album.</p>
+<h3 id="custom-cards">Custom cards</h3>
+<p><strong>Build your own</strong> on the Gifts page edits every field a card holds: the title, the card text, the date, the
+games, how often it can be received, and a Pokemon down to its nature, ability, ball, held item (and Gen 7's
+second item), moves and relearn moves, IVs (or a number of perfect ones), EVs, ribbons, OT, met place,
+language, PID and contest stats; or up to six items (Gen 7; one in Gen 6) with their amounts, Battle Points,
+or Poke Beans. Preview shows the Pokemon it gives, with the stats the game will work out. <strong>Customize</strong> opens
+any official card or card file in the editor. A gift is saved as a <code>.udsgift</code> (to open and change later) and
+exported as the card itself (<code>.wc6</code>/<code>.wc7</code>, or the 784-byte full file). The whole format, byte by byte, and
+what a card cannot hold (stats, a message of your own, a background) are in
+<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/wonder_cards.md">docs/wonder_cards.md</a>.</p>
+<p>The DS games' cards are built the same way, under the Gifts page's <strong>Nintendo DS</strong> game: a Gen 4 or Gen 5 card
+giving a Pokemon (Gen 5 also an egg) or an item, sent to a DS from the page. What each holds is in
+<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/wonder_cards.md">docs/wonder_cards.md</a>, &quot;The DS games' cards&quot;.</p>
+<p>A custom card's Pokemon can go by trade today, but <strong>PKHeX flags it</strong> (&quot;Unable to match to a Mystery Gift in
+the database&quot;): no such event existed, and a check such as the GTS's, or a future one, would refuse it.
+Whether a game accepts a custom card over local wireless is the signature question above. If it does (as
+Sword/Shield do), these files are what a PokeUDS distributor would send.</p>
+<h3 id="testing">Testing</h3>
+<p><code>tests/test_gifts.py</code> runs a sample of each game's official cards through every path (card file, full
+file, conversion, legality, the bank) whenever the helper is built. <code>scripts/check_gifts.py OUT_DIR</code> runs
+all of them and writes each as a file, about a minute; it also rebuilds each from the editor's fields:</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">game</th>
+<th scope="col" role="columnheader">cards</th>
+<th scope="col" role="columnheader">Pokemon and eggs legal</th>
+<th scope="col" role="columnheader">items</th>
+<th scope="col" role="columnheader">BP</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">X / Y</th>
+<td role="cell" data-label="cards"><span>704</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all</span></td>
+<td role="cell" data-label="items"><span></span></td>
+<td role="cell" data-label="BP"><span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Omega Ruby / Alpha Sapphire</th>
+<td role="cell" data-label="cards"><span>771</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all</span></td>
+<td role="cell" data-label="items"><span></span></td>
+<td role="cell" data-label="BP"><span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Sun / Moon</th>
+<td role="cell" data-label="cards"><span>668</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all</span></td>
+<td role="cell" data-label="items"><span></span></td>
+<td role="cell" data-label="BP"><span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Ultra Sun / Ultra Moon</th>
+<td role="cell" data-label="cards"><span>484</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all</span></td>
+<td role="cell" data-label="items"><span></span></td>
+<td role="cell" data-label="BP"><span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">total</th>
+<td role="cell" data-label="cards"><span>2,627</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>2,132</span></td>
+<td role="cell" data-label="items"><span>454</span></td>
+<td role="cell" data-label="BP"><span>41</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>The DS games' cards, each made into its Wi-Fi file and opened again (2026-11-12; the trainer in the card's own
+language where it has one; not part of <code>scripts/check_gifts.py</code> yet):</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">game</th>
+<th scope="col" role="columnheader">cards</th>
+<th scope="col" role="columnheader">Pokemon and eggs legal</th>
+<th scope="col" role="columnheader">items and other</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Diamond / Pearl</th>
+<td role="cell" data-label="cards"><span>529</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all 233</span></td>
+<td role="cell" data-label="items and other"><span>296</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Platinum</th>
+<td role="cell" data-label="cards"><span>161</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all 139</span></td>
+<td role="cell" data-label="items and other"><span>22</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">HeartGold / SoulSilver</th>
+<td role="cell" data-label="cards"><span>154</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all 128</span></td>
+<td role="cell" data-label="items and other"><span>26</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Black / White</th>
+<td role="cell" data-label="cards"><span>613</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all 604</span></td>
+<td role="cell" data-label="items and other"><span>9</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Black 2 / White 2</th>
+<td role="cell" data-label="cards"><span>224</span></td>
+<td role="cell" data-label="Pokemon and eggs legal"><span>all 224</span></td>
+<td role="cell" data-label="items and other"><span></span></td>
+</tr>
+</tbody>
+</table></div>
+<p>Every one comes back byte for byte from its Wi-Fi file. <code>tests/test_gifts.py</code> also pins the SHA-256 of three real
+files (Diamond/Pearl card 10, HeartGold/SoulSilver card 24, Black/White card 28) and makes each from PKHeX's card.</p>
+<p>Every card comes back byte for byte from its <code>.wc6</code>/<code>.wc7</code> and from its full file. Three things the run
+found and PokeUDS now handles:</p>
+<ul>
+<li>PKHeX gives the unhatched eggs of card 142 (Japanese Mega Evolution eggs, 2016) a met date its own check
+refuses; an unhatched egg's met date is cleared.</li>
+<li>PKHeX stamps today's date into its embedded cards that carry none (355 of ORAS's): such a card lists with
+no date, and a card exported from PKHeX's database carries the stamped date, not the event's.</li>
+<li>PKHeX's &quot;Simulated Pokemon Bank&quot; entries (card 0000) are its own stand-ins for Pokemon Bank gifts, not
+distributions; they are listed last.</li>
+</ul>
+<p>In Gen 1 and 2 the event Pokemon come from the builder (Build one), which falls back to PKHeX's event encounters
+(<code>pokeuds build rby mew --level 5</code>: &quot;Event Gift (Mew)&quot;, legal; Crystal's Celebi is the GS Ball's, in
+Ilex Forest), and go by trade.</p>
+
+    <p class="aside">Something wrong on this page? <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/mystery_gift.md">See its source on GitHub</a>.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-brand"><img src="/assets/icon.png" alt="" width="22" height="22"> PokeUDS</div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/releases">Releases</a>
+      <a href="/docs/">Docs</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/issues">Issues</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/LICENSE">AGPL-3.0</a>
+    </nav>
+    <p class="legal">PokeUDS is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by
+      Nintendo, The Pokémon Company, Game Freak or Creatures. Pokémon, Nintendo 3DS, Nintendo DS and the related names
+      are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>

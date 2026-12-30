@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<!-- Generated from docs/hardware.md by scripts/build_docs.py: edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware: ESP32 boards, firmware and keys · PokeUDS</title>
+<meta name="description" content="Which ESP32 boards work with PokeUDS, what each one has been tested with, how to install the firmware, and the experimental USB Wi-Fi adapter.">
+<link rel="canonical" href="https://pokeuds.com/docs/hardware">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PokeUDS">
+<meta property="og:title" content="Hardware: ESP32 boards, firmware and keys · PokeUDS">
+<meta property="og:description" content="Which ESP32 boards work with PokeUDS, what each one has been tested with, how to install the firmware, and the experimental USB Wi-Fi adapter.">
+<meta property="og:url" content="https://pokeuds.com/docs/hardware">
+<meta property="og:image" content="https://pokeuds.com/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101318">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="bar-inner">
+    <a class="brand" href="/" aria-label="PokeUDS home">
+      <img src="/assets/icon.png" alt="" width="28" height="28">
+      <span>PokeUDS</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="/#games">Games</a>
+      <a href="/#features">Features</a>
+      <a href="/#boards">Boards</a>
+      <a href="/docs/">Docs</a>
+    </nav>
+    <a class="icon-link" href="https://github.com/Gr3nSkyDragon/PokeUDS" aria-label="PokeUDS on GitHub">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <a class="btn btn-primary btn-small" href="/#download">Download</a>
+    <details class="menu" data-menu>
+      <summary>Menu</summary>
+      <nav aria-label="Sections">
+        <a href="/#games">Games</a>
+        <a href="/#features">Features</a>
+        <a href="/#boards">Boards</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="wrap docs">
+  <nav class="docs-nav" aria-label="Documentation">
+      <a href="/docs/">Setup guide</a>
+      <a href="/docs/hardware" aria-current="page">Hardware</a>
+      <a href="/docs/mystery-gift">Mystery Gifts</a>
+      <a href="/docs/troubleshooting">Troubleshooting</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/tree/main/docs">More on GitHub</a>
+  </nav>
+  <article class="doc">
+    <h1>Hardware</h1>
+    <details class="toc">
+      <summary>On this page</summary>
+      <ul>
+      <li><a href="#esp32-boards">ESP32 boards</a></li>
+      <li><a href="#usb-wi-fi-adapter-windows">USB Wi-Fi adapter (Windows)</a></li>
+      <li><a href="#keys">Keys</a></li>
+      </ul>
+    </details>
+<h2 id="esp32-boards">ESP32 boards</h2>
+<p>PokeUDS runs VC-Adapter's <a href="https://github.com/Gr3nSkyDragon/VC-Adapter/tree/main/firmware/esp32-uds-bridge">esp32-uds-bridge</a>
+unchanged, firmware <strong>2.1-uds</strong>, on five chips:</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">chip</th>
+<th scope="col" role="columnheader">connect by</th>
+<th scope="col" role="columnheader">PokeUDS finds it by</th>
+<th scope="col" role="columnheader">state</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">ESP32-S3</th>
+<td role="cell" data-label="connect by"><span>its <strong>native</strong> USB port (often marked USB, not UART)</span></td>
+<td role="cell" data-label="PokeUDS finds it by"><span>Espressif USB Serial/JTAG, <code>303A:1001</code></span></td>
+<td role="cell" data-label="state"><span>traded on with 1.8 and with 2.1-ldn (2.1-uds's twin with the Switch side); 2.1-uds traded Gen 4 with a retail DS (an earlier build) and Gen 5 with a retail Black (2026-12-02, the build 0.2.6 includes, less unused experiments)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">ESP32-C3, ESP32-C6</th>
+<td role="cell" data-label="connect by"><span>its native USB port</span></td>
+<td role="cell" data-label="PokeUDS finds it by"><span><code>303A:1001</code> (the same id)</span></td>
+<td role="cell" data-label="state"><span>traded on: X/Y both ways, the 3DS asking and PokeUDS asking (PokeUDS hosting); other games not yet</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">ESP32 (classic)</th>
+<td role="cell" data-label="connect by"><span>its board's only USB port, a USB-UART bridge (CP210x <code>10C4:EA60</code>, CH340 <code>1A86:7523</code>...)</span></td>
+<td role="cell" data-label="PokeUDS finds it by"><span>the bridge's id, after any native port</span></td>
+<td role="cell" data-label="state"><span><strong>alpha</strong>: builds and installs, not yet traded on a real board</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">ESP32-S2 (a Flipper Wi-Fi Developer Board, a Lolin S2 Mini...)</th>
+<td role="cell" data-label="connect by"><span>its only USB port, the chip's own</span></td>
+<td role="cell" data-label="PokeUDS finds it by"><span>TinyUSB CDC, <code>303A:4001</code> (installed from its ROM's download mode, <code>303A:0002</code>)</span></td>
+<td role="cell" data-label="state"><span>traded on: Gen 6 on a Lolin S2 Mini with 2.1-uds (2026-11-20; no longer alpha after 0.2.2); a 2.0 build answered HELLO and scanned on a Flipper board; other games not yet tried</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>Or pass <code>--radio esp32:COM4</code> / <code>--radio esp32:/dev/ttyACM0</code>.</p>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds probe --radio esp32
+</code></pre>
+<p>prints the firmware version. On Linux, add yourself to the <code>dialout</code> group if the port is refused.</p>
+<p><strong>A classic ESP32</strong> talks over its UART: PokeUDS opens the bridge at <strong>921600</strong> baud (the firmware's rate from boot;
+native USB ignores the rate) and holds DTR and RTS low before it opens the port, since bridge boards wire them to
+the chip's EN and GPIO0 (auto-reset): opening would otherwise reset the board. The boot ROM's 115200-baud banner
+before the firmware starts is skipped as noise. At 921600 the link carries about 92 KB/s each way, enough for a
+trade; whether it keeps up under a busy room is unmeasured. On an S3, C3 or C6 board with a second, UART port,
+that port is not where the firmware listens: use the native USB one.</p>
+<p>The firmware is a dumb radio: it captures, injects, replays the beacon template and forwards frames
+for our MAC and for one watched peer. PokeUDS starts it with a twin hardware address (as azahar_uds
+does), because the chip does not pass unicast data for its own MAC to the capture path. The cost is
+that our unicast frames are not hardware-ACKed, so the console retransmits some of them; the UDS layer
+drops the duplicates.</p>
+<h3 id="esp32-s2-flipper-wi-fi-developer-board-s2-mini">ESP32-S2 (Flipper Wi-Fi Developer Board, S2 Mini)</h3>
+<p>Use a USB data cable. Hold BOOT, press and release RESET, then release BOOT. On the <strong>Board</strong> page,
+choose <strong>Look again</strong> and then <strong>Install 2.1-uds</strong> on the ESP32-S2 download port (<code>303A:0002</code>).
+After the installer finishes, press RESET if the board stays in download mode. Click <strong>Look again</strong>
+and <strong>Check</strong> on the new runtime port. A successful check selects the runtime port for trades when
+the app already uses an ESP32 connection.</p>
+<p>This is a 3DS-only image. It boots straight into UDS and does not include VC-Adapter's Switch mode,
+an OLED profile, or an on-board Game Boy wrapper. PokeUDS runs the Game Boy protocol on the computer. TinyUSB uses slave mode to work around
+Espressif's <a href="https://docs.espressif.com/projects/esp-chip-errata/en/latest/esp32s2/03-errata-description/esp32s2/usb-otg-abnormal-data-ahb-arbitration.html">USB-105 DMA erratum</a>.
+The S2 uses separate images for pokeldn and PokeUDS.</p>
+<h4 id="build-and-verify">Build and verify</h4>
+<p>PokeUDS includes <code>esp32-uds-bridge-2.1-uds-esp32s2.bin</code>, pinned by its SHA-256 like the other chips'. From the
+command line, with the board in download mode and its download port in place of <code>PORT</code>:</p>
+<pre tabindex="0"><code class="language-sh">python -m pokeuds board flash --port PORT
+</code></pre>
+<p>The S2's firmware port does not take esptool's reset, so every install starts from download mode and ends with
+RESET. Its USB serial number is TinyUSB's default, <code>123456</code>, on every S2, so PokeUDS does not use it to find the board
+again (2.1-uds never restarts, so it has no need to).</p>
+<p>With PokeUDS firmware installed and other serial users closed, run these from the PokeUDS checkout:</p>
+<pre tabindex="0"><code class="language-sh">python -m pokeuds board list
+python -m pokeuds board check --port PORT
+python -m pokeuds scan --radio esp32:PORT --seconds 20
+</code></pre>
+<p>Replace <code>PORT</code> with the actual runtime port. On a Flipper Wi-Fi Developer Board (ESP32-S2
+rev 0.0) with arm64 macOS, the contributor's standalone <code>2.0-uds</code> build answered USB HELLO before and
+after a physical cable replug. Wi-Fi initialized and completed a 20-second scan on channels
+1, 6, and 11. The driver counted 1,781 incoming Wi-Fi frames with no USB drops or malformed
+USB frames. No 3DS hosts were heard, and the board answered a fresh HELLO after the scan.</p>
+<p>Real 2DS/3DS discovery, encrypted communication, and retail trading remain untested.</p>
+<h4 id="restore-the-previous-firmware">Restore the previous firmware</h4>
+<p>Verify the checksum of your saved firmware, put the board back into download mode, and write
+the saved merged pokeldn image at offset <code>0x0</code>. Replace <code>PORT</code> with the download port:</p>
+<pre tabindex="0"><code class="language-sh">python -m esptool --chip esp32s2 --port PORT --before no-reset write-flash 0x0 /path/to/pokeldn-radio-s2.bin
+</code></pre>
+<p>A verified full stock flash backup can likewise be restored at <code>0x0</code>. Use the saved image for this
+board and keep the backup outside source control. Press RESET after the write if needed.</p>
+<h3 id="which-firmware">Which firmware</h3>
+<p>PokeUDS comes with the firmware it uses, as pokeldn does: <code>esp32-uds-bridge-2.1-uds-&lt;chip&gt;.bin</code> for <code>esp32s3</code>,
+<code>esp32c3</code>, <code>esp32c6</code>, <code>esp32</code> and <code>esp32s2</code> (<code>pokeuds/app/data/firmware/</code>, each pinned by its SHA-256), built from VC-Adapter's
+<code>firmware/esp32-uds-bridge</code>, where the source is for anyone who wants to build or study it. Nothing is downloaded:
+a new PokeUDS (which updates itself) brings new images.</p>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">firmware</th>
+<th scope="col" role="columnheader">what it is</th>
+<th scope="col" role="columnheader">with PokeUDS</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">2.1-uds</th>
+<td role="cell" data-label="what it is"><span>the 3DS side alone, for PokeUDS and Azahar: the raw radio every 3DS generation trades over, the DS host mode the DS trades and gifts use, and the optional screen. It boots in 3DS mode, so connecting never restarts it. PokeUDS 0.2.6 brought a newer build with what the DS trades need (TSF mode, below); the Board page says when a board has the older one</span></td>
+<td role="cell" data-label="with PokeUDS"><span><strong>included</strong>: the one to install</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">2.1-ble</th>
+<td role="cell" data-label="what it is"><span>2.1-uds plus a Bluetooth LE link to the host, for the iPhone app (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/examples/ios/README.md">examples/ios</a>); it still answers over USB. It has the DS side and TSF mode too; DS trades over Bluetooth are untried. S3, C3, C6 and classic ESP32: the S2 has no Bluetooth</span></td>
+<td role="cell" data-label="with PokeUDS"><span><strong>included</strong>, alpha: the Board page's <strong>Install 2.1-ble (Bluetooth, for iPhone)</strong>, or <code>pokeuds board flash --line ble</code></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">2.1-ldn, 2.0-uds (was 1.8, the GB-Link build)</th>
+<td role="cell" data-label="what it is"><span>the 3DS side and GB-Link Switch LDN's Switch side, for mGBA-LDN</span></td>
+<td role="cell" data-label="with PokeUDS"><span>work, restarting into 3DS mode when PokeUDS connects; the Board page offers 2.1-uds as optional (keep it if mGBA-LDN uses the board's Switch side)</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">1.8, 1.7 and older</th>
+<td role="cell" data-label="what it is"><span>the earlier S3 builds</span></td>
+<td role="cell" data-label="with PokeUDS"><span>work; the Board page offers 2.1-uds</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">2.1-aio, 2.0-aio (was 1.9, the standalone build)</th>
+<td role="cell" data-label="what it is"><span>VC-Adapter's standalone firmware, for that board on a console's link port</span></td>
+<td role="cell" data-label="with PokeUDS"><span>not for a board on a computer; the Board page offers 2.1-uds in its place</span></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The names changed in 2.1</strong>: 2.0's uds line had both sides and is called ldn from 2.1, and 2.1-uds is the 3DS side
+alone. The Board page names a 2.0-uds board &quot;uds line, 3DS and Switch sides (2.1 calls it ldn)&quot;.</p>
+<p>For the 3DS games PokeUDS only uses the raw radio (START with a twin address, TX_FRAME, SET_BEACON, SET_WATCH, PING),
+never the board-side Game Boy wrapper (<code>GB_*</code>) or the key store (<code>SET_KEY</code>), since CCMP runs on the PC with the key
+from your <code>aes_keys.txt</code>. 2.0 speaks the same protocol as 1.8.</p>
+<p>The DS games need two things from the firmware itself (<code>pokeuds/games/ds/union.py</code>):</p>
+<ul>
+<li><strong>NiFi host mode</strong> (<code>CMD_NIFI_HOST</code>, feature bit <code>0x10</code>): the board hosts DS multiplayer, polling the DS (CMDs) and
+reporting each frame with its timing (<code>EVT_NIFI_RX</code>).</li>
+<li><strong>TSF mode</strong> (feature bit <code>0x40</code>, in the images PokeUDS includes from 0.2.6 on): the radio writes its own TSF counter
+into every beacon, as a DS times its wake-ups from it, and holds a CMD for the right moment after the counter's
+vblank; each beacon is reported as <code>EVT_NIFI_BEACON</code> (<code>0xA5</code>). The Gen 5 trade turns it on; a board without NiFi
+host mode is refused for any DS trade, with a pointer to the Board page.</li>
+</ul>
+<p>Two things PokeUDS handles since 1.8:</p>
+<ul>
+<li><strong>Two modes.</strong> The firmware boots in Switch mode (GB-Link Switch LDN's bridge) until a HELLO from this protocol
+restarts it in 3DS mode, and remembers the mode in flash. The first connection after a Switch session
+therefore drops while the board restarts; PokeUDS closes the port, finds the board again by its USB serial
+number (the chip's MAC: macOS can bring the port back under another <code>/dev/cu.usbmodem...</code> name, even when the
+port was chosen by hand) and repeats HELLO for up to 25 s. It never moves to another board this way.
+2.1-uds has no Switch side and never restarts.</li>
+<li><strong>The features byte.</strong> HELLO_ACK has a tenth byte from 1.8 on; bit 0 marks the standalone board's line
+(aio, 1.9 before it), bit 2 (2.1 on) an image with no Switch side (uds and aio), bit 4 (<code>0x10</code>) NiFi host mode and
+bit 6 (<code>0x40</code>) TSF mode, both for the DS games, and bit 7 (<code>0x80</code>) the DISPLAY command the Sprites board screen
+uses (below). 2.1-ble adds an 11th byte, a second features byte, and sets its bit 0 (<code>0x01</code>) for the Bluetooth
+line. <code>probe</code> and the Board page name the line.</li>
+</ul>
+<p><strong>The screen.</strong> A 128x64 SSD1306 I2C OLED (on the S3: SDA GPIO8, SCL GPIO9, 3V3, GND; connect it before powering
+the board; the other chips' pins are in VC-Adapter's <code>FIRMWARE.md</code>) shows the firmware, whether a host has said
+HELLO, and the raw radio's channel and frame counts while PokeUDS drives it, as it does for Azahar. On the ideaspark
+ESP32 board with its built-in 1.9-inch ST7789 TFT, the same picture, in either style below, goes to the TFT instead
+(VC-Adapter's <code>UDS_DISPLAY_IDEASPARK19</code>, built with <code>sdkconfig.ideaspark19</code>; PokeUDS bundles no image for it). It dims
+after a minute idle and turns off after ten; BOOT wakes it.</p>
+<p>Settings, <strong>Board screen</strong>, picks what it shows:</p>
+<ul>
+<li><strong>Classic</strong> (the default): the board's own scenes above. PokeUDS only tells the board the style.</li>
+<li><strong>Sprites</strong>: pokeldn's screen animations, ported to the firmware (<code>main/scene_sprite.c</code>). PokeUDS describes each
+trade with VC-Adapter's DISPLAY command (<code>0x0E</code>, pokeldn's numbering and bytes) from <code>pokeuds/screen.py</code>: the
+Pokemon on offer as a one-bit copy of its sprite, then the trade sealed: ours is recalled into its ball and sent,
+theirs drops in, wobbles and opens as the console shows it, and the screen names it. Virtual Console, Gen 4 to 7
+local trades and Mystery Gift distributions (the card) are shown; Virtual Console online trades are not. Sprites
+up to #386 are the FireRed/LeafGreen ones, later ones the app's own (both from PokeAPI, kept in the data folder;
+Settings' Pokemon sprites switch decides whether missing ones download); without one the screen draws a Poke Ball.
+The console's trade animation is not on the wire, so the moment theirs opens is an estimate per game
+(<code>ARRIVAL_S</code>), cut short where the protocol shows the animation is over (Gen 6 and 7).</li>
+</ul>
+<p>Sprites needs a board image with bit 7, which PokeUDS includes from this version on: the Board page offers it when
+Sprites is chosen and the board's image is older. The ESP32-S2 builds have no screen support. A board without the
+command, or Azahar, keeps the classic scenes.</p>
+<h3 id="installing-the-firmware">Installing the firmware</h3>
+<p>The app's <strong>Board</strong> page lists boards, reads their firmware and installs the included 2.1-uds. It says only what to
+do next (which port, BOOT and RESET on an S2, that installing erases keys on the board); the background is here. The
+same steps from the command line:</p>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds board list
+</code></pre>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds board check
+</code></pre>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds board flash --port COM4
+</code></pre>
+<p><code>flash</code> asks the board which chip it is (esptool) and takes that chip's included image (checked against its
+SHA-256; <code>--firmware FILE.bin</code> writes another image, for firmware development). It checks the image is a merged
+image for that chip (its bootloader with the chip's id, at 0x0, or at 0x1000 inside a classic ESP32's image, and
+esptool's checksum and digest) and writes it at <code>0x0</code> with esptool 5.6.0 (<code>pip install -r requirements-gui.txt</code>),
+at 460800 baud. A chip esp32-uds-bridge has no build for (an ESP32-H2, for example) is refused by name. Writing at 0x0
+erases the keys a board stores; PokeUDS stores none there, Azahar users store theirs again. If the board is not
+detected, hold <strong>BOOT</strong> while plugging it in, then release it.</p>
+<h3 id="still-to-check-on-a-board-classic-esp32-c3-and-c6-beyond-xy">Still to check on a board (classic ESP32; C3 and C6 beyond X/Y)</h3>
+<p>From VC-Adapter's <code>FIRMWARE.md</code>: that each chip's Wi-Fi library still lets the bridge's raw frames out, that the
+twin-MAC receive trick works on the C6, the beacon's steadiness on a single core (C3, C6), the classic ESP32's UART
+throughput during a trade, and then a scan, a Gen 6 and a Gen 7 trade on each.</p>
+<h3 id="the-gba-pages-firmware">The GBA page's firmware</h3>
+<p>The GBA page (experimental, <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/wmb.md">The GBA page</a>) flashes a different firmware, a DS Download Play sender, in place of
+2.1-uds. A board running it does not trade or send Mystery Gifts: install 2.1-uds again on the Board page first.</p>
+<h2 id="usb-wi-fi-adapter-windows">USB Wi-Fi adapter (Windows)</h2>
+<p>The DS trades and the GBA page need the ESP32 board: the adapter cannot host a DS (the Trade page says so when it is
+the radio in use).</p>
+<p>Use the legacy <strong>ldnd.exe 0.0.5</strong> from unlimitedcoder2's gist
+(<a href="https://github.com/unlimitedcoder2/ldnd/releases">https://github.com/unlimitedcoder2/ldnd/releases</a>). The newer ldnrs build speaks a different protocol and does
+not work. Three downloads are all it takes: ldnd.exe, <a href="https://zadig.akeo.ie/">Zadig</a> and
+<a href="https://gitlab.com/kernel-firmware/linux-firmware/-/tags">linux-firmware</a>.</p>
+<ol>
+<li>Put ldnd.exe in the <code>plugins</code> folder beside PokeUDS.exe (beside the checkout from source), and unzip
+linux-firmware there, so it holds a <code>linux-firmware-YYYYMMDD</code> folder with the firmware files (and <code>WHENCE</code>) right
+inside it. Updates and rebuilds never touch this folder. They can live elsewhere: the Plugins page takes any path.</li>
+<li>In Zadig, Options &gt; List All Devices, pick the adapter (unplug it to see which entry goes), note its USB ID
+(VID:PID) and Replace Driver with WinUSB, then unplug and replug it. Windows cannot use it for Wi-Fi until its
+own driver is put back in Device Manager (Universal Serial Bus Devices).</li>
+<li>On the Plugins page's <strong>Radio: USB Wi-Fi adapter</strong> section, pick the adapter (it lists the devices on Zadig's
+drivers, and Wi-Fi adapters still on Windows' driver) or type its USB ID, and turn on <strong>Use the USB Wi-Fi adapter
+for trades</strong> (off: the ESP32 board). The Trade page's session panel then shows the adapter as the radio.</li>
+</ol>
+<p>A run on the adapter (a trade, Check, a gift) then starts ldnd.exe when its pipe is not open:
+<code>ldnd.exe --usb VID:PID --firmware linux-firmware-YYYYMMDD</code> from the firmware's folder, plus <code>--socket PIPE</code> for a
+pipe other than <code>\\.\pipe\ldnd</code> (<code>pokeuds/radio/ldnd_daemon.py</code>). ldnd makes its pipe only once the adapter is
+open, so the run waits up to 30 s for it (<code>POKEUDS_LDND_WAIT</code>); ldnd's output goes into the run's log and
+<code>Data/logs/ldnd.log</code>. It keeps running for the next run and stops when the app closes. One started by hand is used
+as it is. From the command line:</p>
+<pre tabindex="0"><code class="language-bash">python -m pokeuds ldnd --list          # the adapters ldnd could use, and their drivers
+python -m pokeuds ldnd                 # ldnd.exe with the app's paths, in this window until Ctrl+C
+python -m pokeuds probe --radio ldnd
+</code></pre>
+<p>PokeUDS removes any stale <code>udsmon0</code>/<code>udsap0</code> interface, creates an <strong>active</strong> monitor interface
+<code>udsmon0</code> with its own MAC (so the adapter ACKs frames sent to us), brings it up and tunes it. If the
+driver refuses active monitor mode it falls back to a passive monitor and logs a warning; in that case
+the console will retransmit to us and may give up on joining. azahar_uds solves this on such adapters
+with a companion AP interface used as an &quot;ACK shell&quot;; that is not ported yet and will be if active
+monitor mode turns out not to be enough on the adapters we test.</p>
+<p>azahar_uds was tested with a generic AC1300 adapter.</p>
+<h2 id="keys">Keys</h2>
+<p><code>aes_keys.txt</code>, the file Azahar reads, with the keyslot 0x2D key. Keys are console secrets: keep the
+file outside the repository (<code>.gitignore</code> already excludes <code>aes_keys.txt</code>).</p>
+
+    <p class="aside">Something wrong on this page? <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/hardware.md">See its source on GitHub</a>.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-brand"><img src="/assets/icon.png" alt="" width="22" height="22"> PokeUDS</div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/releases">Releases</a>
+      <a href="/docs/">Docs</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/issues">Issues</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/LICENSE">AGPL-3.0</a>
+    </nav>
+    <p class="legal">PokeUDS is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by
+      Nintendo, The Pokémon Company, Game Freak or Creatures. Pokémon, Nintendo 3DS, Nintendo DS and the related names
+      are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>

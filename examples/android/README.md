@@ -5,8 +5,8 @@ ESP32-S3, C3, C6 or S2 by its native USB port, or a classic ESP32 on a CP210x US
 trade is the code in `gui/` and `pokeuds/`; only the shell in this folder is Android's. It is adapted from
 [pokeldn](https://github.com/Decryptu/pokeldn)'s Android app (AGPL-3.0), which works the same way.
 
-Status: experimental. The APK builds and the Python side's tests pass off Android (`tests/test_android.py`); it has
-not yet run on a phone or traded.
+Status: experimental. The APK builds and the Python side's tests pass off Android (`tests/test_android.py`); it is
+still being tested on real phones.
 
 ## How it works
 

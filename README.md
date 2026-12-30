@@ -42,7 +42,7 @@ Gen 7. The GTS lists and trades banked Pokemon over public Nostr relays ([Online
 
 ## Get started
 
-You need a [supported ESP32 board](docs/hardware.md) (S3, C3, C6 or S2; the classic ESP32 is an alpha), a USB data
+You need a [supported ESP32 board](https://pokeuds.com/docs/hardware) (S3, C3, C6 or S2; the classic ESP32 is an alpha), a USB data
 cable, a 3DS or DS with a supported game and, for the 3DS games, an `aes_keys.txt` holding the keyslot 0x2D key: the
 same file Azahar uses. Dump it from your own 3DS
 ([how to dump your AES keys](https://codeberg.org/oob/citra/wiki/AES-Keys.md)), or let **Import Azahar Keys** in
@@ -57,26 +57,27 @@ Settings take it from an installed Azahar. The DS games need no keys.
 On a phone (experimental):
 
 - **Android**: install `PokeUDS-android-arm64.apk` from Releases and plug the board into the phone's USB-C port
-  ([Android](docs/guide.md#android-experimental)).
+  ([Android](https://pokeuds.com/docs/#android-experimental)).
 - **iPhone and iPad**: install `PokeUDS-ios.ipa` with AltStore or SideStore (the
   [AltStore source](https://gr3nskydragon.github.io/PokeUDS/altstore.json)). Flash the board once with the
   **2.1-ble** Bluetooth firmware from the desktop app's Board page; it then needs USB only for power
-  ([iOS](docs/guide.md#iphone-and-ipad-experimental-not-yet-tried)).
+  ([iOS](https://pokeuds.com/docs/#iphone-and-ipad-experimental)).
 
-Platform notes: [Windows folders and updates](docs/guide.md#windows), [macOS first launch](docs/guide.md#mac),
-[Linux and running from source](docs/guide.md#linux-and-from-source).
+Platform notes: [Windows folders and updates](https://pokeuds.com/docs/#windows), [macOS first launch](https://pokeuds.com/docs/#mac),
+[Linux and running from source](https://pokeuds.com/docs/#linux-and-from-source).
 
 ## Documentation
 
-The app's **Docs** page shows all of these, with a search. New to PokeUDS? Read [Start here](docs/guide.md).
+The app's **Docs** page shows all of these, with a search. New to PokeUDS? Read [Start here](https://pokeuds.com/docs/).
 
 | Topic | Guide |
 |---|---|
-| What you need, installing, a first trade | [Start here](docs/guide.md) |
+| What you need, installing, a first trade | [Start here](https://pokeuds.com/docs/) |
 | Every page of the app, the Bank and migration, updates | [The app](docs/gui.md) |
-| Boards, firmware and USB Wi-Fi adapters | [Hardware](docs/hardware.md) |
+| Boards, firmware and USB Wi-Fi adapters | [Hardware](https://pokeuds.com/docs/hardware) |
+| Common problems, known issues, reporting one | [Troubleshooting](https://pokeuds.com/docs/troubleshooting) |
 | Building Pokemon, legality, Showdown sets | [PKHeX](docs/pkhex.md) |
-| Mystery Gift cards, distributions and the Gen 7 signing key | [Mystery Gift](docs/mystery_gift.md), [Wonder Cards](docs/wonder_cards.md) |
+| Mystery Gift cards, distributions and the Gen 7 signing key | [Mystery Gift](https://pokeuds.com/docs/mystery-gift), [Wonder Cards](docs/wonder_cards.md) |
 | The GTS and online trades | [Online and the GTS](docs/online.md) |
 | Plugins, language packs, the USB Wi-Fi adapter's setup | [Plugins](docs/plugins.md) |
 | The GBA page (experimental groundwork, does not work yet) | [The GBA page](docs/wmb.md) |

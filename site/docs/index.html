@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<!-- Generated from docs/guide.md by scripts/build_docs.py: edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup guide: install PokeUDS and make a first trade</title>
+<meta name="description" content="Install PokeUDS on Windows, Mac, Linux, Android or iPhone, set up an ESP32 board, add your keys, and trade Pokémon with a real 3DS or DS.">
+<link rel="canonical" href="https://pokeuds.com/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PokeUDS">
+<meta property="og:title" content="Setup guide: install PokeUDS and make a first trade">
+<meta property="og:description" content="Install PokeUDS on Windows, Mac, Linux, Android or iPhone, set up an ESP32 board, add your keys, and trade Pokémon with a real 3DS or DS.">
+<meta property="og:url" content="https://pokeuds.com/docs/">
+<meta property="og:image" content="https://pokeuds.com/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101318">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="bar-inner">
+    <a class="brand" href="/" aria-label="PokeUDS home">
+      <img src="/assets/icon.png" alt="" width="28" height="28">
+      <span>PokeUDS</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="/#games">Games</a>
+      <a href="/#features">Features</a>
+      <a href="/#boards">Boards</a>
+      <a href="/docs/">Docs</a>
+    </nav>
+    <a class="icon-link" href="https://github.com/Gr3nSkyDragon/PokeUDS" aria-label="PokeUDS on GitHub">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <a class="btn btn-primary btn-small" href="/#download">Download</a>
+    <details class="menu" data-menu>
+      <summary>Menu</summary>
+      <nav aria-label="Sections">
+        <a href="/#games">Games</a>
+        <a href="/#features">Features</a>
+        <a href="/#boards">Boards</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="wrap docs">
+  <nav class="docs-nav" aria-label="Documentation">
+      <a href="/docs/" aria-current="page">Setup guide</a>
+      <a href="/docs/hardware">Hardware</a>
+      <a href="/docs/mystery-gift">Mystery Gifts</a>
+      <a href="/docs/troubleshooting">Troubleshooting</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/tree/main/docs">More on GitHub</a>
+  </nav>
+  <article class="doc">
+    <h1>Start here</h1>
+    <details class="toc">
+      <summary>On this page</summary>
+      <ul>
+      <li><a href="#what-you-need">What you need</a></li>
+      <li><a href="#installing">Installing</a></li>
+      <li><a href="#first-start">First start</a></li>
+      <li><a href="#your-first-trade">Your first trade</a></li>
+      <li><a href="#the-other-pages">The other pages</a></li>
+      <li><a href="#when-something-goes-wrong">When something goes wrong</a></li>
+      <li><a href="#updates">Updates</a></li>
+      </ul>
+    </details>
+<p>PokeUDS trades with the Pokemon games on a real Nintendo 3DS or DS over local wireless. Your computer, with an ESP32
+board plugged in, stands in for a second console: the 3DS or DS sees another player and trades with it. Nothing is
+installed on the console. PokeUDS can also send Mystery Gifts the way an event distribution did, and keeps every Pokemon
+it receives in a bank.</p>
+<p>PokeUDS is an <strong>alpha</strong>: keep backups of anything you trade away.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>A radio.</strong> An ESP32-S3 board is the one tested most; the C3, C6 and S2 work too, and the classic ESP32 is an
+alpha. PokeUDS includes the board's firmware, so there is nothing else to download. Trading through a USB Wi-Fi
+adapter instead is experimental and Windows only: see <a href="/docs/hardware#usb-wi-fi-adapter-windows">Hardware</a>.</li>
+<li><strong><code>aes_keys.txt</code></strong>, the same file Azahar uses, for the 3DS games. It needs the keyslot 0x2D key (<code>slot0x2DKeyN</code>,
+or <code>slot0x2DKeyX</code>, <code>slot0x2DKeyY</code> and <code>generatorConstant</code>). Dump it from your own 3DS
+(<a href="https://codeberg.org/oob/citra/wiki/AES-Keys.md">how to dump your AES keys</a>), or use <strong>Import Azahar Keys</strong> in
+Settings to take it from an installed Azahar. Without it PokeUDS can only scan. The DS games do not need it.</li>
+<li><strong>For Gen 7 Mystery Gifts only:</strong> your own dump of the Gen 7 Local Distributor (00040000001A8900), as a CXI, a CCI
+(<code>.cci</code>/<code>.3ds</code>) or its <code>code.bin</code>, from which Settings takes the signing key once (<a href="/docs/mystery-gift">Mystery Gift</a>).</li>
+</ul>
+<h2 id="installing">Installing</h2>
+<p>Download the app from the <a href="https://github.com/Gr3nSkyDragon/PokeUDS/releases">releases</a>. It carries everything,
+PKHeX included: nothing else to install or download.</p>
+<h3 id="windows">Windows</h3>
+<p>Download <code>PokeUDS-windows.zip</code>, unzip it anywhere you can write (Documents, the Desktop, a USB drive) and run
+<code>PokeUDS/PokeUDS.exe</code>. Keep <code>PokeUDS.exe</code> in that folder, beside <code>_internal</code>; to start it from the Desktop, use the
+app's <strong>Create desktop shortcut</strong> (or make a shortcut yourself). A <code>PokeUDS.exe</code> moved out of the folder anyway
+still finds it: it opens the folder the app last ran from, or looks for it and asks.</p>
+<p>Everything the app keeps stays in its own folder: your Pokemon in <code>PokeUDS/Bank</code>, received files in
+<code>PokeUDS/received</code>, and its settings, sprites and plugins in <code>PokeUDS/Data</code> (hidden). Nothing is written to your
+user profile, and the app will not write outside its folder: if it cannot write there, it says so and asks you to
+move the folder. An earlier version's files in <code>%APPDATA%\PokeUDS</code> are copied over on the first start and left
+where they were. The <code>plugins</code> folder beside <code>PokeUDS.exe</code> holds what the USB Wi-Fi adapter needs, if you use one.</p>
+<p>The zip holds none of these folders, so to update, use the green <strong>Update</strong> entry at the foot of the app's rail, or
+unzip the new version over the old <code>PokeUDS</code> folder: the app is replaced and your <code>Bank</code>, <code>Data</code>, <code>received</code> and
+<code>plugins</code> are left as they are. If you delete the old folder instead, move them into the new one first. Two copies
+of the folder are two separate players (each with its own bank, settings and GTS listings).</p>
+<p>The app is not code-signed yet, so Windows may warn on the first start (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/code_signing.md">Code signing</a>).</p>
+<h3 id="mac">Mac</h3>
+<p>Download <code>PokeUDS-macos-arm64.zip</code> for Apple Silicon (M1 or newer) or <code>PokeUDS-macos-x64.zip</code> for an Intel Mac
+(Apple menu, About This Mac, says which), unzip it and move <code>PokeUDS.app</code> to Applications. The app is not notarized
+by Apple, so the first time it is refused: open it once, then System Settings, Privacy &amp; Security, <strong>Open Anyway</strong>.
+Your Pokemon are kept in <code>~/Library/Application Support/PokeUDS/bank</code>, outside the app, so replacing <code>PokeUDS.app</code>
+with a newer one leaves them alone (Settings can point the bank somewhere else).</p>
+<h3 id="android-experimental">Android (experimental)</h3>
+<p>Download <code>PokeUDS-android-arm64.apk</code> on the phone, open it and allow installing from that app when Android asks. The
+board plugs into the phone's USB-C port (a USB-C to USB-C cable, or an OTG adapter; some phones need OTG turned on in
+Settings first). The app asks for USB access when the board is plugged in; tap <strong>Allow</strong>. It is the same app with the
+pages one at a time: a tab bar at the bottom (Trade, Gifts, GTS, Bank, and More for the rest). The GBA page and the
+USB Wi-Fi adapter are not in it. It does not update itself: when a new version is out, More shows <strong>Update</strong>, which
+opens the release page; install the new APK over the old one, which keeps your bank and settings. It is still
+being tested on real phones (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/gui.md#phones">Phones</a>, <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/examples/android/README.md">the Android app</a>).</p>
+<h3 id="iphone-and-ipad-experimental">iPhone and iPad (experimental)</h3>
+<p><code>PokeUDS-ios.ipa</code> is unsigned: install it with AltStore or SideStore, which sign it with your own Apple ID. To be
+told of updates, add the source <code>https://gr3nskydragon.github.io/PokeUDS/altstore.json</code> in AltStore or SideStore
+(Sources, +) and install from there. An iPhone cannot use a USB serial device, so the app reaches the board over
+<strong>Bluetooth LE</strong>; the board needs USB only for power (a charger or power bank). That needs an ESP32-S3, C3, C6 or
+classic ESP32 (the S2 has no Bluetooth) running the Bluetooth firmware, 2.1-ble: install it once from the desktop
+app's Board page, <strong>Install 2.1-ble (Bluetooth, for iPhone)</strong>. It carries the 3DS and DS sides of 2.1-uds. Only Gen 5
+Mystery Gifts have been tested on an iPhone so far, and one can still stop partway
+(<a href="/docs/troubleshooting#trades-and-gifts">known issue</a>); no trade has been tried over Bluetooth yet (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/examples/ios/README.md">the iOS app</a>).</p>
+<h3 id="linux-and-from-source">Linux and from source</h3>
+<p>There is no packaged Linux app; run it from source (any OS, Python 3.11 or newer):</p>
+<pre tabindex="0"><code class="language-bash">python -m venv .venv
+</code></pre>
+<pre tabindex="0"><code class="language-bash">.venv\Scripts\activate
+</code></pre>
+<pre tabindex="0"><code class="language-bash">pip install -r requirements-gui.txt
+</code></pre>
+<pre tabindex="0"><code class="language-bash">python -m gui
+</code></pre>
+<p>On macOS or Linux, activate with <code>. .venv/bin/activate</code>. To use PokeUDS from a terminal instead, see the
+<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/cli.md">command-line instructions</a>.</p>
+<h2 id="first-start">First start</h2>
+<ol>
+<li><strong>Board</strong> (in the rail, near the bottom): plug the ESP32 into the computer by its native USB port, then
+<strong>Install</strong> the firmware PokeUDS offers for it. Do this once, and again when PokeUDS says there is a newer one.</li>
+<li><strong>Settings</strong>: choose your <code>aes_keys.txt</code>, and set the trainer name the console sees.</li>
+<li>That's it. The <strong>Trade</strong> page's session panel, on the right, says when something is still missing.</li>
+</ol>
+<h2 id="your-first-trade">Your first trade</h2>
+<ol>
+<li><strong>Trade</strong>: pick the game on the left.</li>
+<li>Choose what PokeUDS offers: the <strong>+</strong> row picks from the bank, <strong>Build one</strong> makes a legal Pokemon with PKHeX,
+<strong>Import paste</strong> reads a Showdown set, and <strong>Add a file</strong> takes a <code>.pk1</code> to <code>.pk7</code> file. Add several to trade them
+one after another.</li>
+<li>Choose <strong>Joins</strong> (the console starts the trade) or <strong>Hosts</strong> (PokeUDS starts it). The DS games have Hosts only.
+The page says what to do on the console for the game you picked:
+<ul>
+<li><strong>VC games</strong>: choose Host (or Join) in the VC link menu, then sit at the Trade Center table.</li>
+<li><strong>Diamond to SoulSilver</strong>: go into the Union Room, talk to PokeUDS's trainer and choose Trade.</li>
+<li><strong>Black to White 2</strong>: go into the Union Room and wait: PokeUDS calls your DS and asks for a trade.</li>
+<li><strong>X/Y, ORAS</strong>: open the PSS with local wireless on, then ask PokeUDS for a trade (or accept its request).</li>
+<li><strong>Sun/Moon, USUM</strong>: open the Festival Plaza, then invite PokeUDS to a Link Trade (or accept its invite).</li>
+</ul>
+</li>
+<li>Press <strong>Start</strong> in the session panel and follow the steps on the console. The panel follows the trade, and
+<strong>Output</strong> under it shows everything PokeUDS does.</li>
+</ol>
+<p>What the console sends lands in the <strong>Bank</strong> and in the <code>received</code> folder. The <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/vc.md">VC</a>, <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/ds.md">DS</a>, <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/gen6.md">Gen 6</a> and
+<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/gen7.md">Gen 7</a> pages say more about each game.</p>
+<h2 id="the-other-pages">The other pages</h2>
+<ul>
+<li><strong>Gifts</strong>: official Mystery Gift cards, a card file, or one you make in the editor, sent over local wireless to
+the 3DS games and to the DS games (<a href="/docs/mystery-gift">Mystery Gift</a>, <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/wonder_cards.md">Wonder Cards</a>).</li>
+<li><strong>GBA</strong>: experimental groundwork for booting a GBA cartridge on a DS. It does not work yet
+(<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/wmb.md">The GBA page</a>).</li>
+<li><strong>GTS</strong>: list a banked Pokemon, or answer someone else's listing, over the internet (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/online.md">Online</a>).</li>
+<li><strong>Bank</strong>: every Pokemon you have received, imported or built: legality checks, migration to later games, and
+files to export.</li>
+<li><strong>Plugins</strong>: add plugins and language packs, and set up the USB Wi-Fi adapter (<a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/plugins.md">Plugins</a>).</li>
+<li><strong>Board</strong>: install the firmware and check the board (<a href="/docs/hardware">Hardware</a>).</li>
+<li><strong>Docs</strong>: these pages.</li>
+<li><strong>Settings</strong>: keys, your trainer, the language, the folders PokeUDS uses.</li>
+</ul>
+<p><a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/gui.md">The app</a> describes every page in detail.</p>
+<h2 id="when-something-goes-wrong">When something goes wrong</h2>
+<p>Read the <strong>session panel</strong> first: <strong>Before you start</strong> lists what is missing, and <strong>Radio</strong> says whether the board or
+adapter answers. <a href="/docs/troubleshooting">Troubleshooting</a> has the common problems, the known issues and how to report a
+new one.</p>
+<h2 id="updates">Updates</h2>
+<p>When a newer PokeUDS is out, a green <strong>Update</strong> entry appears at the foot of the rail. Your bank, settings,
+received Pokemon and plugins folder stay as they are.</p>
+
+    <p class="aside">Something wrong on this page? <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/docs/guide.md">See its source on GitHub</a>.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-brand"><img src="/assets/icon.png" alt="" width="22" height="22"> PokeUDS</div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS">GitHub</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/releases">Releases</a>
+      <a href="/docs/">Docs</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/issues">Issues</a>
+      <a href="https://github.com/Gr3nSkyDragon/PokeUDS/blob/main/LICENSE">AGPL-3.0</a>
+    </nav>
+    <p class="legal">PokeUDS is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by
+      Nintendo, The Pokémon Company, Game Freak or Creatures. Pokémon, Nintendo 3DS, Nintendo DS and the related names
+      are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>
