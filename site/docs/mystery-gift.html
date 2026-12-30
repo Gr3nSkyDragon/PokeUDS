@@ -66,6 +66,9 @@
     <details class="toc">
       <summary>On this page</summary>
       <ul>
+      <li><a href="#send-a-gift">Send a gift</a></li>
+      <li><a href="#what-has-been-tested">What has been tested</a></li>
+      <li><a href="#technical-details">Technical details</a></li>
       <li><a href="#summary">Summary</a></li>
       <li><a href="#gen-2-virtual-console-infrared">Gen 2 (Virtual Console): infrared</a></li>
       <li><a href="#gen-6-and-7-local-wireless">Gen 6 and 7: local wireless</a></li>
@@ -74,6 +77,66 @@
       <li><a href="#what-works-today">What works today</a></li>
       </ul>
     </details>
+<p>PokeUDS can send a Mystery Gift to a Gen 4, 5, 6 or 7 game over local wireless, the way a store or event did. The
+Virtual Console games cannot take one this way. This page starts with how to send a gift; the technical details follow.</p>
+<h2 id="send-a-gift">Send a gift</h2>
+<p>You need an ESP32 board with PokeUDS's firmware on it (<a href="/docs/#first-start">First start</a>), and:</p>
+<ul>
+<li><strong>DS games:</strong> no keys.</li>
+<li><strong>X/Y and ORAS:</strong> your <code>aes_keys.txt</code>, chosen in Settings.</li>
+<li><strong>Sun/Moon and USUM:</strong> your <code>aes_keys.txt</code>, and the signing key from your own dump of the Gen 7 Local Distributor.
+In Settings, under <strong>Gen 7 Mystery Gift Key</strong>, press <strong>Choose distributor</strong> and pick the dump. You do this once.</li>
+</ul>
+<p>Then:</p>
+<ol>
+<li>Open <strong>Gifts</strong> and pick the game. For a DS game, pick <strong>Nintendo DS</strong>, then the DS game.</li>
+<li>Choose a card: <strong>Official events</strong> lists real event cards, <strong>Open a card</strong> takes a card file, and <strong>Build your own</strong>
+makes a custom one.</li>
+<li>For a DS game, set <strong>The DS game's language</strong> to the cartridge's: the game ignores a gift for another language.</li>
+<li>Under <strong>Send over local wireless</strong>, press <strong>Start sending</strong>.</li>
+<li>On the console, open <strong>Mystery Gift</strong>, then <strong>Receive Gift</strong>:
+<ul>
+<li><strong>3DS games:</strong> choose <strong>Get via Local Wireless</strong>.</li>
+<li><strong>DS games:</strong> choose the wireless option, not Wi-Fi.</li>
+</ul>
+</li>
+<li>When the game has the gift, press <strong>Stop sending</strong>. Any number of consoles can take it before then.</li>
+</ol>
+<p>If the card gives a Pokemon, you can also keep it in the bank or offer it in a trade from the same page. Items and
+Battle Points can only go as a gift. If something fails, see <a href="/docs/troubleshooting#trades-and-gifts">Troubleshooting</a>.</p>
+<h2 id="what-has-been-tested">What has been tested</h2>
+<div class="table-scroll"><table class="plain" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">games</th>
+<th scope="col" role="columnheader">received on a retail console</th>
+<th scope="col" role="columnheader">not yet tried</th>
+</tr>
+</thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Gen 4 (DS)</th>
+<td role="cell" data-label="received on a retail console"><span>official cards, and a custom item card</span></td>
+<td role="cell" data-label="not yet tried"><span>custom Pokemon cards; some of the games; the French, German, Italian and Spanish versions are unconfirmed</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Gen 5 (DS)</th>
+<td role="cell" data-label="received on a retail console"><span>gifts on Black and Black 2</span></td>
+<td role="cell" data-label="not yet tried"><span>White and White 2; custom cards made in PokeUDS</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Gen 6 (3DS)</th>
+<td role="cell" data-label="received on a retail console"><span>a gift on X</span></td>
+<td role="cell" data-label="not yet tried"><span>ORAS</span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Gen 7 (3DS)</th>
+<td role="cell" data-label="received on a retail console"><span>an official card on Sun, sent as a recording of the real distributor's message; the one PokeUDS makes for that card is identical</span></td>
+<td role="cell" data-label="not yet tried"><span>USUM</span></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="technical-details">Technical details</h2>
 <p>What each game PokeUDS covers can receive as a Mystery Gift, over which link, and whether PokeUDS could
 stand in for the distributor; how pokeldn does it for the Switch; and what PokeUDS does today: cards
 read, made and checked (the Gifts page and <code>pokeuds gift</code>), their Pokemon sent by trade, and Gen 6/7 cards sent over local

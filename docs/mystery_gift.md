@@ -1,5 +1,43 @@
 # Mystery Gift
 
+PokeUDS can send a Mystery Gift to a Gen 4, 5, 6 or 7 game over local wireless, the way a store or event did. The
+Virtual Console games cannot take one this way. This page starts with how to send a gift; the technical details follow.
+
+## Send a gift
+
+You need an ESP32 board with PokeUDS's firmware on it ([First start](guide.md#first-start)), and:
+
+- **DS games:** no keys.
+- **X/Y and ORAS:** your `aes_keys.txt`, chosen in Settings.
+- **Sun/Moon and USUM:** your `aes_keys.txt`, and the signing key from your own dump of the Gen 7 Local Distributor.
+  In Settings, under **Gen 7 Mystery Gift Key**, press **Choose distributor** and pick the dump. You do this once.
+
+Then:
+
+1. Open **Gifts** and pick the game. For a DS game, pick **Nintendo DS**, then the DS game.
+2. Choose a card: **Official events** lists real event cards, **Open a card** takes a card file, and **Build your own**
+   makes a custom one.
+3. For a DS game, set **The DS game's language** to the cartridge's: the game ignores a gift for another language.
+4. Under **Send over local wireless**, press **Start sending**.
+5. On the console, open **Mystery Gift**, then **Receive Gift**:
+   - **3DS games:** choose **Get via Local Wireless**.
+   - **DS games:** choose the wireless option, not Wi-Fi.
+6. When the game has the gift, press **Stop sending**. Any number of consoles can take it before then.
+
+If the card gives a Pokemon, you can also keep it in the bank or offer it in a trade from the same page. Items and
+Battle Points can only go as a gift. If something fails, see [Troubleshooting](troubleshooting.md#trades-and-gifts).
+
+## What has been tested
+
+| games | received on a retail console | not yet tried |
+|---|---|---|
+| Gen 4 (DS) | official cards, and a custom item card | custom Pokemon cards; some of the games; the French, German, Italian and Spanish versions are unconfirmed |
+| Gen 5 (DS) | gifts on Black and Black 2 | White and White 2; custom cards made in PokeUDS |
+| Gen 6 (3DS) | a gift on X | ORAS |
+| Gen 7 (3DS) | an official card on Sun, sent as a recording of the real distributor's message; the one PokeUDS makes for that card is identical | USUM |
+
+## Technical details
+
 What each game PokeUDS covers can receive as a Mystery Gift, over which link, and whether PokeUDS could
 stand in for the distributor; how pokeldn does it for the Switch; and what PokeUDS does today: cards
 read, made and checked (the Gifts page and `pokeuds gift`), their Pokemon sent by trade, and Gen 6/7 cards sent over local
