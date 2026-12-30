@@ -58,6 +58,13 @@ img { max-width: 100%; height: auto; display: block; }
 
 .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
 
+.skip {
+  position: fixed; left: 12px; top: -60px; z-index: 30; padding: 11px 18px; border-radius: 10px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+}
+.skip:focus { top: 12px; }
+main:focus { outline: none; }
+
 /* top bar */
 .bar { position: sticky; top: 0; z-index: 20; padding: 12px var(--gutter) 0; }
 .bar-inner {
@@ -188,7 +195,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* screenshot */
 .shot figure { margin: 0; }
-.shot img { border-radius: 16px; border: 1px solid var(--border); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8); }
+.shot img { border-radius: 16px; border: 1px solid #4a5263; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8); }
 .shot figcaption { text-align: center; color: var(--faint); font-size: 14px; margin-top: 14px; }
 
 /* sections */
@@ -256,8 +263,17 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--accent-soft); color: var(--accent-hover); font-size: 15px; flex: none;
 }
 
+.ic path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the first start's steps */
+.setup { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.setup li { counter-increment: step; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; }
+.setup h3 { font-size: 17px; margin-bottom: 8px; }
+.setup h3::before { content: counter(step) ". "; color: var(--accent-hover); }
+.setup p { margin: 0; font-size: 15px; color: var(--muted); }
+
 /* boards */
-.split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: start; }
+.split { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: start; }
 .plain th, .plain td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--hairline); font-size: 14.5px; vertical-align: top; }
 .plain tbody tr:last-child > * { border-bottom: 0; }
 .plain thead th { color: var(--muted); font-weight: 600; font-size: 13px; }
@@ -269,8 +285,12 @@ table { border-collapse: collapse; width: 100%; }
 .bullets strong { color: var(--text); }
 .cards-3 .card h3 code { font-size: .85em; }
 
-/* downloads */
-.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+/* downloads: three cards, then two */
+.warn { margin: 0 0 18px; padding: 12px 18px; border: 1px solid #6b5a33; border-radius: 12px; background: rgba(229, 180, 84, .08); }
+.warn strong { color: var(--amber); }
+.downloads { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+.dl { grid-column: span 2; }
+.dl:nth-child(n + 4) { grid-column: span 3; }
 .dl { min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; }
 .dl-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .dl-head h3 { font-size: 19px; }
@@ -298,6 +318,9 @@ table { border-collapse: collapse; width: 100%; }
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; padding-top: 48px; gap: 36px; }
   .cards, .downloads { grid-template-columns: 1fr 1fr; }
+  .setup { grid-template-columns: 1fr; }
+  .dl, .dl:nth-child(n + 4) { grid-column: auto; }
+  .dl:last-child { grid-column: 1 / -1; }
   .split { grid-template-columns: 1fr; }
   .oleds { grid-template-columns: 1fr; }
   .matrix th, .matrix td { padding: 12px 6px; }
@@ -315,6 +338,11 @@ table { border-collapse: collapse; width: 100%; }
   .bar-inner .brand { flex: 1; margin-right: 0; }
   .icon-link { display: none; }   /* GitHub is in the menu */
   .cards, .downloads { grid-template-columns: 1fr; }
+  /* room for a finger */
+  .btn-small, .chip, .menu summary, .foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  .promo-inner { padding: 0 0 0 14px; }
+  .promo-close { width: 44px; height: 44px; }
+  .foot nav { gap: 0 22px; }
   .steps { grid-template-columns: 1fr; }
   .section { padding-top: 72px; }
   .foot-inner { grid-template-columns: 1fr; }
