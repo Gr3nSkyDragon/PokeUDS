@@ -166,3 +166,10 @@ A language pack for the same language lays over the built-in one (docs/plugins.m
    on a Mac, after Open Anyway), SHA256SUMS lists every file.
 6. Publish the draft. Publishing starts `.github/workflows/altstore.yml`, which lists the new iOS app in the AltStore
    source ([examples/ios](../examples/ios/README.md#altstore-source)); check that its run is green.
+7. Only now that the release is published, point the website's static HTML at it: its version, date (the day it was
+   published, in UTC) and download links. The script first checks that every linked file can be downloaded, which a
+   draft's cannot. Then commit `site/index.html`.
+
+   ```bash
+   python scripts/site_release.py 0.3.8 2026-12-26
+   ```

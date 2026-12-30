@@ -16,7 +16,6 @@
     gen7: { console: "3DS", top: "Festival Plaza", sub: "Link Trade",
       todo: "On the 3DS, open the Festival Plaza, then invite PokeUDS to a Link Trade, or accept its invite." },
   };
-  const ORDER = Object.keys(GAMES);
   const STATES = ["Ready", "Running", "Running", "Running", "Done"];
 
   // The pokeldn strip: once closed, it stays closed on this browser.
@@ -40,7 +39,10 @@
     const top = demo.querySelector(".screen-text");
     const sub = demo.querySelector(".screen-sub");
     const label = demo.querySelector(".console-label");
-    let game = "gen4", phase = 0, timer = 0, pinned = false;
+    const announce = demo.querySelector("[data-announce]");
+    const DONE = STATES.length - 1;
+    const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let game = "gen4", phase = instant ? DONE : 0, timer = 0;
 
     const show = () => {
       const g = GAMES[game];
@@ -53,30 +55,57 @@
       demo.dataset.phase = String(phase);
       steps.forEach((s, i) => s.classList.toggle("on", i < phase));
       pill.textContent = STATES[phase];
-      pill.className = "pill" + (phase === 4 ? " done" : phase > 0 ? " running" : "");
+      pill.className = "pill" + (phase === DONE ? " done" : phase > 0 ? " running" : "");
     };
 
+    // Plays once, and stays on the finished trade.
     const tick = () => {
       phase += 1;
-      if (phase > 4) {
-        phase = 0;
-        if (!pinned) game = ORDER[(ORDER.indexOf(game) + 1) % ORDER.length];
-      }
       show();
-      timer = setTimeout(tick, phase === 4 ? 3200 : phase === 0 ? 1600 : 1300);
+      if (phase < DONE) timer = setTimeout(tick, 1300);
     };
 
     chips.forEach(c => c.addEventListener("click", () => {
       clearTimeout(timer);
+      seen.disconnect();
       game = c.dataset.game;
-      pinned = true;
-      phase = 0;
+      phase = instant ? DONE : 0;
       show();
-      timer = setTimeout(tick, 900);
+      announce.textContent = `${c.textContent}: ${GAMES[game].todo}`;
+      if (!instant) timer = setTimeout(tick, 900);
     }));
 
+    // On a phone the demo starts below the fold: wait until it is on the screen.
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      seen.disconnect();
+      timer = setTimeout(tick, 1200);
+    }, { threshold: 0.5 });
+
     show();
-    timer = setTimeout(tick, 1200);
+    if (!instant) seen.observe(demo.querySelector(".stage"));
+  }
+
+  // The narrow screens' menu: <details> opens it, with or without this script; this closes it again.
+  const menu = document.querySelector("[data-menu]");
+  if (menu) {
+    menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+    document.addEventListener("click", e => { if (!menu.contains(e.target)) menu.open = false; });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || !menu.open) return;
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    });
+  }
+
+  // The main button downloads the Windows app on Windows, and leads to the choice of downloads everywhere else.
+  // With data-asset set, the release links below keep it on the newest release.
+  const main = document.querySelector("[data-main-download]");
+  const windowsLink = document.querySelector('[data-asset="PokeUDS-windows.zip"]');
+  if (main && windowsLink && /Windows NT/.test(navigator.userAgent)) {
+    main.href = windowsLink.href;
+    main.dataset.asset = windowsLink.dataset.asset;
+    main.querySelector("span").textContent = "Download for Windows";
   }
 
   // The board screen: frames recorded from the firmware's drawing code (oled-frames.js), played 50 ms apart.
@@ -160,7 +189,7 @@
       document.querySelectorAll("[data-release-link]").forEach(e => { e.href = rel.html_url; });
       const when = new Date(rel.published_at || rel.created_at);
       if (!isNaN(when)) {
-        const text = when.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+        const text = when.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
         document.querySelectorAll("[data-date]").forEach(e => { e.textContent = text; });
       }
     })
