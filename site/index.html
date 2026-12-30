@@ -191,11 +191,14 @@
 <section class="wrap shot">
   <figure>
     <a href="/assets/trade.webp" aria-label="Open the Trade page screenshot at full size">
-      <img src="/assets/trade.webp" srcset="/assets/trade-1200.webp 1200w, /assets/trade.webp 2400w"
-           sizes="(max-width: 1160px) 100vw, 1120px" width="2400" height="1500" loading="lazy"
-           alt="The PokeUDS Trade page: the games on the left, the trade's setup in the middle, the session on the right">
+      <picture>
+        <source media="(max-width: 640px)" srcset="/assets/trade-phone.webp" width="916" height="912">
+        <img src="/assets/trade.webp" srcset="/assets/trade-1200.webp 1200w, /assets/trade.webp 2400w"
+             sizes="(max-width: 1160px) 100vw, 1120px" width="2400" height="1500" loading="lazy"
+             alt="The PokeUDS Trade page, with a Red / Blue / Yellow trade being set up">
+      </picture>
     </a>
-    <figcaption>The Trade page: the games on the left, the trade in the middle, the session on the right, always in view.</figcaption>
+    <figcaption>The Trade page, ready to set up a trade. Open the picture to see the whole window.</figcaption>
   </figure>
 </section>
 
@@ -429,7 +432,7 @@
     </article>
     <article class="dl">
       <div class="dl-head"><h3>Android</h3><span class="arch">arm64, experimental</span></div>
-      <p>Download the APK on the phone, open it and allow installing from that app when Android asks. Plug the board
+      <p><strong>Still being tested on real phones.</strong> Download the APK on the phone, open it and allow installing from that app when Android asks. Plug the board
         into the phone's USB-C port with a USB-C cable or an OTG adapter, and tap <strong>Allow</strong> when the app
         asks for USB access. To update, install the new APK over the old one: your bank and settings stay.</p>
       <a class="btn btn-primary btn-small" data-asset="PokeUDS-android-arm64.apk"
@@ -437,7 +440,8 @@
     </article>
     <article class="dl">
       <div class="dl-head"><h3>iPhone and iPad</h3><span class="arch">experimental</span></div>
-      <p><strong>Tested with Gen 5 only so far.</strong> Install it with AltStore or SideStore, which sign it with your own Apple ID. Add the source below to be told
+      <p><strong>Only Gen 5 Mystery Gifts have been tested so far,</strong> and one can still
+        stop partway. Install it with AltStore or SideStore, which sign it with your own Apple ID. Add the source below to be told
         of updates. The app reaches the board over Bluetooth, so flash it once with the <strong>2.1-ble</strong>
         firmware from the desktop app's Board page; it then needs USB only for power. Not the ESP32-S2.</p>
       <div class="dl-buttons">
