@@ -359,7 +359,7 @@ table { border-collapse: collapse; width: 100%; }
   .menu { display: block; }
   .needs ul { grid-template-columns: 1fr; }
   .bar-inner .brand { flex: 1; margin-right: 0; }
-  .icon-link { display: none; }   /* GitHub is in the menu */
+  .icon-link { display: none; }   /* they are in the menu */
   .cards, .downloads { grid-template-columns: 1fr; }
   /* room for a finger */
   .btn-small, .chip, .menu summary, .foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
