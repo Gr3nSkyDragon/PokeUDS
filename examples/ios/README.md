@@ -53,7 +53,7 @@ The desktop app can use the link too, through [bleak](https://pypi.org/project/b
 
 | piece | what it does |
 |---|---|
-| `src/main.m` | the app: it starts BeeWare's embedded Python on its own thread, which serves `gui/main.py` as Flet's web app on 127.0.0.1:8560, and shows it in a full-screen WKWebView |
+| `src/main.m` | the app: it starts BeeWare's embedded Python on its own thread, which serves `gui/main.py` as Flet's web app on 127.0.0.1:8560 under a secret path new at each launch, and shows it in a full-screen WKWebView |
 | `main.m` RadioBridge | CoreBluetooth: it scans for the service, connects, subscribes to TX, and carries the stream on a local socket, 127.0.0.1:47821. It writes its state to `Documents/.radio` (off, denied, scanning, connecting, ready) and the board's name to `.radio-name` |
 | `main.m` FileBridge | a second local socket, 127.0.0.1:47822: `pick 0/1` (the document picker), `save PATH` (the export sheet), `open URL` (Safari) and `awake 0/1` (the screen stays on during a run) |
 | `src/python/ios_gui.py` | sets the environment (`POKEUDS_PLATFORM=ios`, the data in Documents), loads pycryptodome's code from Frameworks, and starts the interface |

@@ -22,6 +22,10 @@ import java.net.URL;
 public class PokeudsActivity extends Activity {
     private static final String TAG = "PokeUDS";
     static final int PORT = 8550;
+    /** The secret path the interface is served under (gui/main.py), so no other app on the phone can use it. Static: the
+     *  server outlives an Activity that Android closes and opens again. */
+    private static final String TOKEN = token();
+    private static final String ADDRESS = "http://127.0.0.1:" + PORT + "/" + TOKEN + "/";
     private static final int PICK = 10;
     private WebView web;
     private ValueCallback<Uri[]> picking;
@@ -92,12 +96,19 @@ public class PokeudsActivity extends Activity {
         startServer();
     }
 
+    private static String token() {
+        byte[] bytes = new byte[24];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return android.util.Base64.encodeToString(bytes,
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+    }
+
     private void startServer() {
         String files = getFilesDir().getAbsolutePath(), natives = getApplicationInfo().nativeLibraryDir;
         new Thread(() -> {
             try {
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
-                Python.getInstance().getModule("android_gui").callAttr("serve", PORT, files, natives);
+                Python.getInstance().getModule("android_gui").callAttr("serve", PORT, files, natives, TOKEN);
             } catch (Exception error) { Log.e(TAG, "The interface stopped", error); }
         }, "pokeuds-gui").start();
         new Thread(this::waitForServer, "pokeuds-wait").start();
@@ -115,7 +126,7 @@ public class PokeudsActivity extends Activity {
     private void waitForServer() {
         for (int attempt = 0; attempt < 600; attempt++) {
             try {
-                HttpURLConnection connection = (HttpURLConnection)new URL("http://127.0.0.1:" + PORT + "/").openConnection();
+                HttpURLConnection connection = (HttpURLConnection)new URL(ADDRESS).openConnection();
                 connection.setConnectTimeout(500);
                 if (connection.getResponseCode() == 200) {
                     main.post(() -> { serverUp = true; loadInterface(); });
@@ -153,7 +164,7 @@ public class PokeudsActivity extends Activity {
     private void loadInterface() {
         if (!serverUp || !probed || loaded || notice != null) return;
         loaded = true;
-        web.loadUrl("http://127.0.0.1:" + PORT + "/");
+        web.loadUrl(ADDRESS);
         watchFirstFrame(0);
     }
 

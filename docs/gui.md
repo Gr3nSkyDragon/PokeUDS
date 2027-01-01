@@ -364,6 +364,8 @@ a second PokeUDS that has one too) and leaves (docs/online.md, The DS games).
 
 ## Screenshots
 
-`POKEUDS_GUI_WEB=8550 python -m gui` serves the app to a browser instead of opening a window. Add `POKEUDS_GUI_HOST=0.0.0.0` to
-reach it from another machine (a phone on the same network, a preview pane); it has no login, so only
-do that on a network you trust.
+`POKEUDS_GUI_WEB=8550 python -m gui` serves the app to a browser instead of opening a window, to this computer only. It prints
+the address to open, which ends in a secret path, new at each start; any other path answers Not Found. `POKEUDS_GUI_TOKEN`
+sets the path instead (16 or more letters, digits, `-` or `_`). Add `POKEUDS_GUI_HOST=0.0.0.0` to reach it from another machine
+(a phone on the same network, a preview pane), at that computer's address and the same path. There is no login and the
+connection is not encrypted, so only do that on a network you trust.

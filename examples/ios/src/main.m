@@ -25,6 +25,15 @@ static NSString *const SERVICE = @"6e6f6301-7364-4955-b9a5-55445342524b";
 static NSString *const RX = @"6e6f6302-7364-4955-b9a5-55445342524b";
 static NSString *const TX = @"6e6f6303-7364-4955-b9a5-55445342524b";
 
+// The secret path the interface is served under (gui/main.py), new at each launch, so no other app can use it.
+static NSString *gui_token(void)
+{
+    static NSString *token;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ token = NSUUID.UUID.UUIDString; });
+    return token;
+}
+
 static NSString *documents(void)
 {
     return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
@@ -301,6 +310,8 @@ static void run_python(void)
     setenv("POKEUDS_IOS_RADIO", [NSString stringWithFormat:@"socket://127.0.0.1:%d", RADIO_PORT].UTF8String, 1);
     if ([NSProcessInfo.processInfo.arguments containsObject:@"--selftest"]) setenv("POKEUDS_IOS_SELFTEST", "1", 1);
     setenv("POKEUDS_GUI_WEB", [NSString stringWithFormat:@"%d", GUI_PORT].UTF8String, 1);
+    setenv("POKEUDS_GUI_HOST", "127.0.0.1", 1);
+    setenv("POKEUDS_GUI_TOKEN", gui_token().UTF8String, 1);
 
     PyPreConfig preconfig;
     PyConfig config;
@@ -393,7 +404,7 @@ static void start_pkhex(void)
 // The server is up once the port answers; Python's first start takes a few seconds.
 - (void)waitForServer
 {
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%d/", GUI_PORT]];
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%d/%@/", GUI_PORT, gui_token()]];
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(e ? 0.3 * NSEC_PER_SEC : 0)), dispatch_get_main_queue(), ^{
             if (e) [self waitForServer];

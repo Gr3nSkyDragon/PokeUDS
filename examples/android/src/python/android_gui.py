@@ -59,10 +59,11 @@ def _pkhex_finds_openssl(home, native_dir):
         part for part in (str(folder), str(native_dir), os.environ.get("LD_LIBRARY_PATH")) if part)
 
 
-def serve(port, files_dir, native_dir):
+def serve(port, files_dir, native_dir, token):
     signal.signal = _signal_on_main_thread_only
     home = Path(files_dir)
     os.environ.update(HOME=str(home), POKEUDS_DATA=str(home / "data"), POKEUDS_GUI_WEB=str(port),
+                      POKEUDS_GUI_HOST="127.0.0.1", POKEUDS_GUI_TOKEN=str(token),
                       POKEUDS_PLATFORM="android", POKEUDS_PKHEX=str(Path(native_dir) / "libpokeuds_pkhex.so"))
     _pkhex_finds_openssl(home, native_dir)
     import shutil

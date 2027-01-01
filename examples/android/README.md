@@ -12,7 +12,7 @@ still being tested on real phones.
 
 | piece | what it does |
 |---|---|
-| `PokeudsActivity` | starts the embedded Python (Chaquopy), which serves `gui/main.py` as Flet's web app on 127.0.0.1:8550, and shows it in a full-screen WebView |
+| `PokeudsActivity` | starts the embedded Python (Chaquopy), which serves `gui/main.py` as Flet's web app on 127.0.0.1:8550 under a secret path new at each launch, and shows it in a full-screen WebView |
 | `src/python/android_gui.py` | sets the environment (`POKEUDS_PLATFORM=android`, the data in the app's private files) and starts the interface |
 | `pokeuds/app/android.py` | the board as a pyserial port, `android://board`: `serial.Serial`, `serial_for_url` and the port list reach `UsbStream.java`, so the radio, the Board page and esptool run unchanged; Android's file pickers in place of Flet's; links open in the browser |
 | `pokeuds/app/runner.py` `InProcess` | runs a trade on the app's own interpreter, since Android starts no second Python; it holds stdout, argv and the environment while it runs, and Stop raises KeyboardInterrupt in its thread |
