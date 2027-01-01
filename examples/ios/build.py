@@ -36,7 +36,7 @@ MIN_IOS = "15.0"
 # what it pulls in are left out (a board is flashed from a computer), and FastAPI (pydantic-core has no iOS build) is
 # examples/android/src/python/fastapi.
 PACKAGES = ("pyserial==3.5", "certifi==2026.10.23", "flet==1.1.2", "flet-web==1.1.2", "repath==0.9.0", "six==1.17.0",
-            "oauthlib==4.0.0", "httpx==0.28.1", "httpcore==1.0.9", "anyio==4.15.1", "sniffio==1.3.1", "idna==3.20",
+            "oauthlib==4.0.1", "httpx==0.28.1", "httpcore==1.0.9", "anyio==4.15.1", "sniffio==1.3.1", "idna==3.20",
             "typing_extensions==4.16.0", "starlette==1.7.0", "uvicorn==0.54.0", "h11==0.16.0", "click==8.5.0",
             "websockets==17.4")
 CRYPTO = "pycryptodome==3.21.0"

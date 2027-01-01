@@ -76,7 +76,7 @@ chaquopy {
             install './wheels/msgpack-1.2.4-py3-none-any.whl'
             install 'repath==0.9.0'
             install 'six==1.17.0'
-            install 'oauthlib==4.0.0'
+            install 'oauthlib==4.0.1'
             install 'httpx==0.28.1'
             install 'httpcore==1.0.9'
             install 'anyio==4.15.1'
@@ -93,7 +93,8 @@ chaquopy {
             install './wheels/esp_pylib-1.2.1-py3-none-any.whl'
             install './wheels/reedsolo-1.7.0-py3-none-any.whl'
             install './wheels/intelhex-2.3.0-py2.py3-none-any.whl'
-            install 'cryptography==42.0.8'
+            // No cryptography: Chaquopy's newest build (42.0.8) has known flaws, and only espsecure and Flet's security
+            // helpers import it, which the app never runs.
             install 'cffi==1.17.1'
             install 'pycparser==2.22'
             install 'pyyaml==6.0.3'

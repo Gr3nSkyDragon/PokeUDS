@@ -1,0 +1,3 @@
+# What builds the Android and iOS apps' local wheels, pinned for a release (.github/workflows/release.yml).
+setuptools==84.2.1
+wheel==0.48.0

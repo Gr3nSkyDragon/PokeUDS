@@ -1,0 +1,4 @@
+# What a release build needs beyond the app. requirements-release.txt pins all of it (docs/release.md).
+-r requirements-gui.txt
+pyinstaller
+pytest

@@ -20,6 +20,16 @@ was not acquired by Runner of type hosted", and the release job does not run (a 
 other builds carry on regardless; open the run and choose **Re-run failed jobs** to build the missing one, after
 which the release job makes the draft.
 
+The Windows and Mac builds install exactly what `requirements-release.txt` lists, checked by hash, so a package that
+changes on PyPI cannot slip into a release. After changing `requirements.txt`, `requirements-gui.txt` or
+`requirements-build.txt`, or to take updates, make it again (`pip install uv`) and commit it:
+
+```bash
+uv pip compile requirements-build.txt --universal --python-version 3.13 --generate-hashes --no-annotate --upgrade -o requirements-release.txt
+```
+
+The workflows name each GitHub Action by its commit, with the version beside it: to update one, change both.
+
 The notes are `docs/releases/<tag>.md` when that file exists (else just a title), followed by
 `docs/releases/downloads.md`, which says which file to download. There is no Linux app: Linux runs from source.
 
