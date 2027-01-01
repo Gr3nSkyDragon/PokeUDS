@@ -143,6 +143,20 @@ def test_gui_pages_build(data, offers, monkeypatch):
     assert name_problem("POKEUDS") == "" and name_problem("TOOLONGNAME") and name_problem("")
 
 
+def test_trainer_page_shows_the_chosen_features_panel(data):
+    pytest.importorskip("flet")
+    from gui.app import App
+    from gui.views.trainer import FEATURES, TrainerView
+
+    view = TrainerView(App(None, Settings()))
+    assert [f.key for f in FEATURES] == list(view.panels) == ["friend_safari", "c_gear"]
+    for feature in FEATURES:
+        view.pick(feature.key)
+        view.control()
+        title = view._panel().content.controls[0].controls[0]
+        assert view.feature is feature and title.value == feature.label
+
+
 def test_the_packaged_app_runs_trades_through_its_own_exe(monkeypatch):
     """PokeUDS.exe has no ``python -m pokeuds``: a trade child is the exe with --cli (packaging/pokeuds_app.py)."""
     from pokeuds.app import runner

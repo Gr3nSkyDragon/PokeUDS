@@ -11,6 +11,8 @@ from typing import Callable
 
 import flet as ft
 
+from pokeuds.app import i18n
+
 from .. import theme as t
 from ..translate import translate
 
@@ -128,6 +130,21 @@ class View:
     def save(self) -> None:
         self.app.save()
         self.refresh()
+
+
+def list_group(text: str, first: bool) -> ft.Control:
+    """A group's small heading in a page's list on the left (the Trade page's games, the Trainer page's features)."""
+    return ft.Container(t.label(i18n.tr(text).upper(), size=11, weight=ft.FontWeight.W_600),
+                        padding=ft.Padding(8, 2 if first else 14, 8, 4))
+
+
+def list_row(text: str, chosen: bool, on_click, *after: ft.Control, disabled: bool = False) -> ft.Control:
+    """An entry under a ``list_group``, lit when it is the one chosen; ``after`` stands at its right."""
+    return ft.Container(
+        ft.Row([ft.Text(text, size=14, color=t.TEXT, weight=ft.FontWeight.W_600 if chosen else None, expand=True), *after],
+               spacing=6),
+        bgcolor=t.ACCENT_SOFT if chosen else None, border_radius=10, padding=ft.Padding(12, 10, 12, 10),
+        on_click=on_click, ink=True, disabled=disabled)
 
 
 def open_folder(path: str) -> None:

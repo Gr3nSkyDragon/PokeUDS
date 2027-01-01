@@ -19,7 +19,7 @@ from pokeuds.radio.esp32 import board_ports as esp32_ports
 
 from .. import theme as t
 from .builder import BuilderPanel
-from .common import View, awaiting, open_folder, update
+from .common import View, awaiting, list_group, list_row, open_folder, update
 from .log import LogBox, copy_log, open_logs
 from .rows import LongRows
 from .sprite import sprite
@@ -396,17 +396,12 @@ class TradeView(View):
         for entry in catalog.ENTRIES:
             if entry.group != group:
                 group = entry.group
-                rows.append(ft.Container(t.label(i18n.tr(group).upper(), size=11, weight=ft.FontWeight.W_600),
-                                         padding=ft.Padding(8, 14 if rows else 2, 8, 4)))
+                rows.append(list_group(group, first=not rows))
             chosen = entry is self.entry
-            rows.append(ft.Container(
-                ft.Row([ft.Text(entry.name, size=14, color=t.TEXT, weight=ft.FontWeight.W_600 if chosen else None,
-                                expand=True),
-                        t.pill("planned" if entry.key in catalog.DS_KEYS else "alpha", t.MUTED)
-                        if not entry.complete else ft.Container()], spacing=6),
-                bgcolor=t.ACCENT_SOFT if chosen else None, border_radius=10, padding=ft.Padding(12, 10, 12, 10),
-                on_click=lambda e, k=entry.key: self.pick_game(k), ink=True,
-                disabled=self.app.busy() and not chosen))
+            rows.append(list_row(
+                entry.name, chosen, lambda e, k=entry.key: self.pick_game(k),
+                t.pill("planned" if entry.key in catalog.DS_KEYS else "alpha", t.MUTED)
+                if not entry.complete else ft.Container(), disabled=self.app.busy() and not chosen))
             rows += self._tool_rows(entry.key)
         reg = plugins.registry()
         for plugin, game in reg.games.values():           # a plugin's own games, after the built-in ones
