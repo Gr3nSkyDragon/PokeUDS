@@ -26,9 +26,10 @@ from .views.gts import GtsView
 from .views.plugins import PluginsView
 from .views.settings import SettingsView
 from .views.trade import TradeView
+from .views.trainer import TrainerView
 
 PHONE = android.active() or ios.active()   # the phone apps (examples/android, examples/ios): no Download Play, no self-update
-PAGES = (TradeView, GiftsView, *(() if PHONE else (DownloadPlayView,)), GtsView, BankView)   # the rail's top
+PAGES = (TradeView, GiftsView, TrainerView, *(() if PHONE else (DownloadPlayView,)), GtsView, BankView)   # the rail's top
 BOTTOM = (PluginsView, BoardView, DocsView, SettingsView)   # the rail's foot, Settings last; Debug before it when on
 # The desktop rails' sizes (_fit_rails): an entry with its label, the logo above the top one with its padding, some room
 # to spare in each rail, and the padding under the foot. Measured at about 62 a destination in Flet 1.1.
